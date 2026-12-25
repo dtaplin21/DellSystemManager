@@ -85,7 +85,7 @@ Create a `.env.test` file or set these environment variables:
 ```env
 PLAYWRIGHT_TEST_BASE_URL=http://localhost:3000
 TEST_USER_EMAIL=test@example.com
-TEST_USER_PASSWORD=testpassword123
+TEST_USER_PASSWORD=YOUR_TEST_PASSWORD
 ```
 
 ## Writing Tests
@@ -98,7 +98,7 @@ import { AuthHelpers } from '../helpers/auth-helpers';
 
 test.describe('Feature Name', () => {
   test.beforeEach(async ({ page }) => {
-    await AuthHelpers.login(page, 'test@example.com', 'password');
+    await AuthHelpers.login(page, 'test@example.com', 'YOUR_TEST_PASSWORD');
   });
 
   test('should do something', async ({ page }) => {

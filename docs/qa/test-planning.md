@@ -163,7 +163,7 @@ test('should login successfully with valid credentials', async ({ page }) => {
 
 **Test Data**:
 - Valid email: `test@example.com`
-- Valid password: `password123`
+- Valid password: `YOUR_TEST_PASSWORD`
 
 **Expected Result**: User is logged in and redirected to dashboard
 
@@ -200,7 +200,7 @@ Test data is managed in `tests/fixtures/test-data.ts`:
 export const testUsers = {
   admin: {
     email: 'admin@example.com',
-    password: 'password123',
+    password: 'YOUR_TEST_PASSWORD',
   },
   // ...
 };

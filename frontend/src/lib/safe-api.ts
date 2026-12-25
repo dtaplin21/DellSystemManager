@@ -1,7 +1,60 @@
 import { AsbuiltRecord, AsbuiltSummary, AsbuiltImportResult, PanelAsbuiltSummary, AsbuiltDomain } from '@/types/asbuilt';
 import { makeAuthenticatedRequest } from './api';
+import { getCurrentSession, getSupabaseClient } from './supabase';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003';
+
+async function resolveAccessToken(): Promise<string | null> {
+  try {
+    const session = await getCurrentSession();
+    if (session?.access_token) {
+      return session.access_token;
+    }
+  } catch (error) {
+    console.error('Error getting current session for safe API:', error);
+  }
+
+  try {
+    const { data: { session } } = await getSupabaseClient().auth.getSession();
+    if (session?.access_token) {
+      return session.access_token;
+    }
+  } catch (error) {
+    console.error('Error getting supabase session for safe API:', error);
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (!key || (!key.includes('auth-token') && !key.includes('supabase'))) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          const token = parsed?.access_token || parsed?.currentSession?.access_token;
+          if (typeof token === 'string' && token.trim()) {
+            return token;
+          }
+        } catch {
+          // Ignore non-JSON storage values.
+        }
+      }
+    } catch (error) {
+      console.error('Error reading persisted token for safe API:', error);
+    }
+  }
+
+  return null;
+}
+
+async function resolveAuthorizationHeader(): Promise<Record<string, string>> {
+  const token = await resolveAccessToken();
+  if (typeof token !== 'string' || token.trim() === '') {
+    throw new Error('No authentication token found. Please log in.');
+  }
+  return { Authorization: `Bearer ${token.trim()}` };
+}
 
 class SafeAPI {
   private async makeRequest<T>(
@@ -9,31 +62,28 @@ class SafeAPI {
     options: RequestInit = {}
 ): Promise<T> {
   try {
-      // Check if we're in development mode (running on localhost)
-      const isDevelopment = process.env.NODE_ENV === 'development' || 
-                           (typeof window !== 'undefined' && window.location.hostname === 'localhost');
-      
+      const authHeaders = await resolveAuthorizationHeader();
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
+        ...authHeaders,
         ...(options.headers as Record<string, string>),
       };
-      
-      // Add development bypass header if in development mode
-      if (isDevelopment) {
-        headers['x-dev-bypass'] = 'true';
-        console.log('🔧 [SAFE-API] Development mode - using bypass header for:', endpoint);
-      } else {
-        console.log('🔧 [SAFE-API] Production mode - no bypass header for:', endpoint);
+
+      const authorization = headers.Authorization;
+      if (typeof authorization !== 'string' || !/^Bearer\s+\S+/.test(authorization)) {
+        throw new Error('No authentication token found. Please log in.');
       }
       
       const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        ...options,
         headers,
         credentials: 'include',
-        ...options,
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const error = new Error(`HTTP error! status: ${response.status}`) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
       }
 
       const data = await response.json();
@@ -174,15 +224,7 @@ class SafeAPI {
       };
     } catch (error) {
       console.error('Error in getAsbuiltSafe:', error);
-      // Return empty summary on error
-      return {
-        panelId,
-        panelNumber: panelId,
-        totalRecords: 0,
-        domains: [],
-        lastUpdated: new Date().toISOString(),
-        confidence: 0
-      };
+      throw error;
     }
   }
 }

@@ -576,7 +576,7 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
           placementType, // Structured: "Single Panel" or "Seam Between Panels"
           locationDistance, // Structured: distance in feet
           locationDirection // Structured: "North", "South", "East", "West"
-        });
+        }, req.user.id);
         
         asbuiltRecordId = record.id;
         logger.info('[MOBILE] As-built record created', {

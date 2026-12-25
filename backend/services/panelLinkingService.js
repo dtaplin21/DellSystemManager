@@ -255,7 +255,7 @@ class PanelLinkingService {
       if (importResult.success && importResult.records && importResult.records.length > 0) {
         for (const record of importResult.records) {
           try {
-            await this.asbuiltService.createRecord(record);
+            await this.asbuiltService.createRecord(record, userId);
             recordsLinked++;
             console.log(`✅ [PANEL_LINKING] Created ${domain} record for panel ${record.panelId}`);
           } catch (insertError) {
@@ -308,7 +308,7 @@ class PanelLinkingService {
             };
             
             try {
-              const insertedRecord = await this.asbuiltService.createRecord(record);
+              const insertedRecord = await this.asbuiltService.createRecord(record, userId);
               recordsLinked++;
               console.log(`✅ [PANEL_LINKING] Created ${data.domain} record for panel ${data.panelNumber}`);
             } catch (insertError) {
@@ -561,7 +561,7 @@ class PanelLinkingService {
       let recordsCreated = 0;
       for (const record of testRecords) {
         try {
-          const createdRecord = await this.asbuiltService.createRecord(record);
+          const createdRecord = await this.asbuiltService.createRecord(record, userId);
           recordsCreated++;
           console.log(`✅ [PANEL_LINKING] Created ${record.domain} record for panel ${record.mappedData.panelNumber || record.mappedData.panelNumbers}`);
         } catch (error) {

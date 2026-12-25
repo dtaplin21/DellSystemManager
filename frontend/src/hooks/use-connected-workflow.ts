@@ -1,5 +1,17 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useToast } from './use-toast';
+import { getRequiredAuthHeaders } from '@/lib/api';
+
+async function connectedWorkflowFetch(url: string, options: RequestInit = {}) {
+  const authHeaders = await getRequiredAuthHeaders();
+  return fetch(url, {
+    ...options,
+    headers: {
+      ...(options.headers || {}),
+      ...authHeaders,
+    },
+  });
+}
 
 interface WorkflowStatus {
   projectId: string;
@@ -65,7 +77,7 @@ export const useConnectedWorkflow = (projectId: string) => {
   const getStatus = useCallback(async () => {
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/connected-workflow/status/${projectId}`);
+      const response = await connectedWorkflowFetch(`/api/connected-workflow/status/${projectId}`);
       const data = await response.json();
       
       if (data.success) {
@@ -89,7 +101,7 @@ export const useConnectedWorkflow = (projectId: string) => {
   const triggerWorkflow = useCallback(async (workflowType: string, triggerSource?: string) => {
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/connected-workflow/trigger/${projectId}`, {
+      const response = await connectedWorkflowFetch(`/api/connected-workflow/trigger/${projectId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -135,7 +147,7 @@ export const useConnectedWorkflow = (projectId: string) => {
   const autoTriggerWorkflows = useCallback(async (changeType: string, componentType: string, data: any) => {
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/connected-workflow/auto-trigger/${projectId}`, {
+      const response = await connectedWorkflowFetch(`/api/connected-workflow/auto-trigger/${projectId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -184,7 +196,7 @@ export const useConnectedWorkflow = (projectId: string) => {
         ? `/api/connected-workflow/insights/${projectId}?insightType=${insightType}`
         : `/api/connected-workflow/insights/${projectId}`;
         
-      const response = await fetch(url);
+      const response = await connectedWorkflowFetch(url);
       const data = await response.json();
       
       if (data.success) {
@@ -214,7 +226,7 @@ export const useConnectedWorkflow = (projectId: string) => {
         ? `/api/connected-workflow/recommendations/${projectId}?category=${category}`
         : `/api/connected-workflow/recommendations/${projectId}`;
         
-      const response = await fetch(url);
+      const response = await connectedWorkflowFetch(url);
       const data = await response.json();
       
       if (data.success) {
@@ -240,7 +252,7 @@ export const useConnectedWorkflow = (projectId: string) => {
         ? `/api/connected-workflow/excel-export/${projectId}?documentName=${encodeURIComponent(documentName)}`
         : `/api/connected-workflow/excel-export/${projectId}`;
         
-      const response = await fetch(url);
+      const response = await connectedWorkflowFetch(url);
       const data = await response.json();
       
       if (data.success) {
@@ -267,7 +279,7 @@ export const useConnectedWorkflow = (projectId: string) => {
   const updateContext = useCallback(async (componentType: string, data: any, action: string) => {
     try {
       setIsLoading(true);
-      const response = await fetch(`/api/connected-workflow/update-context/${projectId}`, {
+      const response = await connectedWorkflowFetch(`/api/connected-workflow/update-context/${projectId}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

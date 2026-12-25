@@ -1,7 +1,14 @@
 const { Client } = require('pg');
+const path = require('path');
 
-// Use the Supabase connection string from backend .env
-const connectionString = 'postgresql://postgres.chfdozvsvltdmglcuoqf:Qualitydata790@aws-0-us-east-2.pooler.supabase.com:6543/postgres';
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+
+const connectionString = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+
+if (!connectionString) {
+  console.error('Missing required environment variable: DATABASE_URL or SUPABASE_DB_URL');
+  process.exit(1);
+}
 
 const PROJECT_ID = '69fc302b-166d-4543-9990-89c4b1e0ed59'; // The project from your console logs
 

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { apiClient } from '@/lib/apiClient';
+import { getRequiredAuthHeaders } from '@/lib/api';
 import { authManager, AuthState } from '@/lib/authManager';
 import { 
   Panel, 
@@ -42,6 +43,11 @@ interface UsePanelDataReturn {
 }
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003';
+
+async function resolvePanelAuthorizationHeader(): Promise<string> {
+  const authHeaders = await getRequiredAuthHeaders();
+  return authHeaders.Authorization;
+}
 
 export function usePanelData({ projectId, featureFlags = {} }: UsePanelDataOptions): UsePanelDataReturn {
   const flags = useMemo(() => ({ ...DEFAULT_FEATURE_FLAGS, ...featureFlags }), [featureFlags]);
@@ -89,9 +95,15 @@ export function usePanelData({ projectId, featureFlags = {} }: UsePanelDataOptio
   const fetchBackendData = useCallback(async (): Promise<PanelLayout | null> => {
     try {
       debugLog('🔍 [usePanelData] Fetching backend data for project', projectId);
-      debugLog('🔍 [usePanelData] Backend URL:', `${BACKEND_URL}/api/panel-layout/ssr-layout/${projectId}`);
-      
-      const response = await fetch(`${BACKEND_URL}/api/panel-layout/ssr-layout/${projectId}`);
+      debugLog('🔍 [usePanelData] Backend URL:', `${BACKEND_URL}/api/panel-layout/get-layout/${projectId}`);
+
+      const authorization = await resolvePanelAuthorizationHeader();
+      const response = await fetch(`${BACKEND_URL}/api/panel-layout/get-layout/${projectId}`, {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: authorization,
+        },
+      });
       debugLog('🔍 [usePanelData] Response status:', response.status, response.ok);
       
       if (!response.ok) {
@@ -326,8 +338,7 @@ export function usePanelData({ projectId, featureFlags = {} }: UsePanelDataOptio
       debugLog('🔍 [usePanelData] ✅ Data state set to loaded with', mergedPanels.length, 'panels');
 
       debugLog('Data loaded successfully', { 
-        panelCount: mergedPanels.length,
-        hasLocalPositions: Object.keys(localPositions).length > 0
+        panelCount: mergedPanels.length
       });
 
     } catch (error) {

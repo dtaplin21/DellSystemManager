@@ -107,7 +107,7 @@ export const createAsbuiltPersistenceStep = (): WorkflowStep => {
               panelId: record.panelId,
               domain: record.domain,
               rawData: rawDataPayload
-            });
+            }, context.userId);
 
             if (existingRecord?.id) {
               reused += 1;
@@ -120,7 +120,7 @@ export const createAsbuiltPersistenceStep = (): WorkflowStep => {
               projectId: context.projectId,
               sourceDocId,
               createdBy
-            });
+            }, context.userId);
 
             if (created?.id) {
               recordIds.push(created.id);

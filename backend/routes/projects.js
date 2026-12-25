@@ -3,6 +3,7 @@ const { v4: uuidv4 } = require('uuid');
 const router = express.Router();
 const fs = require('fs');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
 const { supabase, pool, queryWithRetry } = require('../db');
 
 // Simple validation function
@@ -86,22 +87,23 @@ router.get('/', auth, async (req, res, next) => {
   }
 });
 
-// Get project by ID (authenticated)
-router.get('/:id', async (req, res, next) => {
-  // Apply auth middleware for production
-  try {
-    await auth(req, res, () => {});
-  } catch (error) {
-    return res.status(401).json({ 
-      message: 'Access denied. No token provided.',
-      code: 'NO_TOKEN'
-    });
-  }
-  
+function formatProject(project) {
+  return {
+    id: project.id,
+    name: project.name,
+    description: project.description,
+    status: project.status,
+    location: project.location,
+    created_at: project.created_at,
+    updated_at: project.updated_at,
+  };
+}
+
+// Get project by ID (SSR route retained, now authenticated and owner-scoped)
+router.get('/ssr/:id', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { id } = req.params;
-    
-    // Get project for authenticated user using direct PostgreSQL query with retry
+
     const result = await queryWithRetry(
       `SELECT id, name, description, location, status, created_at, updated_at 
        FROM projects 
@@ -109,54 +111,35 @@ router.get('/:id', async (req, res, next) => {
       [id, req.user.id],
       3
     );
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'Project not found' });
     }
-    
-    const project = result.rows[0];
-    res.status(200).json({
-      id: project.id,
-      name: project.name,
-      description: project.description,
-      status: project.status,
-      location: project.location,
-      created_at: project.created_at,
-      updated_at: project.updated_at,
-    });
+
+    res.status(200).json(formatProject(result.rows[0]));
   } catch (error) {
     next(error);
   }
 });
 
-// Get project by ID (SSR - no auth required)
-router.get('/ssr/:id', async (req, res, next) => {
+// Get project by ID (authenticated)
+router.get('/:id', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { id } = req.params;
-    
-    // Get project without user authentication for SSR using direct PostgreSQL query with retry
+
     const result = await queryWithRetry(
       `SELECT id, name, description, location, status, created_at, updated_at 
        FROM projects 
-       WHERE id = $1`,
-      [id],
+       WHERE id = $1 AND user_id = $2`,
+      [id, req.user.id],
       3
     );
-    
+
     if (result.rows.length === 0) {
       return res.status(404).json({ message: 'Project not found' });
     }
-    
-    const project = result.rows[0];
-    res.status(200).json({
-      id: project.id,
-      name: project.name,
-      description: project.description,
-      status: project.status,
-      location: project.location,
-      created_at: project.created_at,
-      updated_at: project.updated_at,
-    });
+
+    res.status(200).json(formatProject(result.rows[0]));
   } catch (error) {
     next(error);
   }
@@ -229,7 +212,7 @@ router.post('/', auth, async (req, res, next) => {
 });
 
 // Update project
-router.patch('/:id', auth, async (req, res, next) => {
+router.patch('/:id', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { id } = req.params;
     const updateData = req.body;
@@ -311,7 +294,7 @@ router.patch('/:id', auth, async (req, res, next) => {
 });
 
 // Delete project
-router.delete('/:id', auth, async (req, res, next) => {
+router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');

@@ -43,9 +43,14 @@ export function useLinerSystem(projectId: string) {
     
     saveTimeoutRef.current = setTimeout(async () => {
       try {
-        await fetch(`/api/panels/${rollId}`, {  // Keep your existing API endpoint
+        const { getRequiredAuthHeaders } = await import('@/lib/api');
+        const authHeaders = await getRequiredAuthHeaders();
+        const response = await fetch(`/api/panels/${rollId}`, {  // Keep your existing API endpoint
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+          },
           body: JSON.stringify({
             // Convert to your backend format
             x: updates.x,
@@ -57,6 +62,9 @@ export function useLinerSystem(projectId: string) {
             panel_number: updates.panelNumber
           })
         });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
         setState(prev => ({ ...prev, isDirty: false }));
       } catch (err) {
         console.error('Failed to save roll:', err);
@@ -200,8 +208,21 @@ export function useLinerSystem(projectId: string) {
       try {
         setIsLoading(true);
         
-        // Load rolls from backend (using your existing API)
-        const response = await fetch(`/api/panel-layout/ssr-layout/${projectId}`);
+        // Load rolls from the authenticated owner-scoped layout endpoint
+        const { getRequiredAuthHeaders } = await import('@/lib/api');
+        const authHeaders = await getRequiredAuthHeaders();
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panel-layout/get-layout/${projectId}`,
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              ...authHeaders,
+            },
+          }
+        );
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
         const backendData = await response.json();
         
         let rolls: LinerRoll[] = [];

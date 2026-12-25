@@ -6,11 +6,11 @@ const fs = require('fs');
 const axios = require('axios');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
 const { db } = require('../db');
 const { projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { wsSendToRoom } = require('../services/websocket');
-const config = require('../config/env');
 const panelLayoutService = require('../services/panelLayoutService');
 
 // Constants for default layout
@@ -141,7 +141,7 @@ const mapPanelToCanonical = (panel) => ({
 */
 
 // Get panel layout for a project
-router.get('/layout/:projectId', async (req, res, next) => {
+router.get('/layout/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   console.log('🔍 [PANELS] === GET /layout/:projectId START ===');
   console.log('🔍 [PANELS] Request params:', req.params);
   console.log('🔍 [PANELS] Request headers:', {
@@ -150,54 +150,14 @@ router.get('/layout/:projectId', async (req, res, next) => {
     userAgent: req.headers?.['user-agent']?.substring(0, 50) + '...'
   });
   
-  // Apply auth middleware for production
-  try {
-    await auth(req, res, () => {});
-    console.log('✅ [PANELS] Auth middleware passed, user:', req.user?.id);
-  } catch (error) {
-    console.log('❌ [PANELS] Auth middleware failed:', error.message);
-    return res.status(401).json({ 
-      message: 'Access denied. No token provided.',
-      code: 'NO_TOKEN'
-    });
-  }
-  
   try {
     const { projectId } = req.params;
     
     console.log('🔍 [PANELS] Processing GET for project:', projectId);
-    
-    // Basic ID validation
-    if (!projectId || projectId.length === 0) {
-      console.error('❌ [PANELS] Invalid project ID:', projectId);
-      return res.status(400).json({ message: 'Invalid project ID' });
-    }
-    
-    // Verify project access - allow dev bypass to skip ownership check
-    const isDevBypass = config.isDevelopment && req.headers['x-dev-bypass'] === 'true';
-    console.log('🔍 [PANELS] Verifying project access for user:', req.user.id, 'devBypass:', isDevBypass);
-    
-    let [project] = await db
-      .select()
-      .from(projects)
-      .where(
-        isDevBypass 
-          ? eq(projects.id, projectId)  // In dev bypass, just check if project exists
-          : and(
-              eq(projects.id, projectId),
-              eq(projects.userId, req.user.id)
-            )
-      );
-    
+    console.log('🔍 [PANELS] Verifying project access for user:', req.user.id);
+
+    const project = req.project;
     console.log('🔍 [PANELS] Project found:', project ? 'YES' : 'NO');
-    if (project) {
-      console.log('🔍 [PANELS] Project details:', { id: project.id, name: project.name, userId: project.userId });
-    }
-    
-    if (!project) {
-      console.error('❌ [PANELS] Project not found or access denied');
-      return res.status(404).json({ message: 'Project not found' });
-    }
     
     // Get panel layout - explicitly select columns including cardinalDirection (after migration)
     let [panelLayout] = await db
@@ -222,7 +182,7 @@ router.get('/layout/:projectId', async (req, res, next) => {
       projectId: panelLayout?.projectId
     });
     
-    // If layout doesn't exist, create a default one
+    // If layout doesn't exist, create a default one only after ownership succeeds
     if (!panelLayout) {
       console.log('🔍 [PANELS] Creating new panel layout for project:', projectId);
       [panelLayout] = await db
@@ -312,7 +272,7 @@ router.get('/layout/:projectId', async (req, res, next) => {
 });
 
 // Update panel layout for a project
-router.patch('/layout/:projectId', async (req, res, next) => {
+router.patch('/layout/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   console.log('🔍 [PANELS] === PATCH /layout/:projectId START ===');
   console.log('🔍 [PANELS] Request params:', req.params);
   console.log('🔍 [PANELS] Request body:', req.body);
@@ -321,18 +281,6 @@ router.patch('/layout/:projectId', async (req, res, next) => {
     contentType: req.headers?.['content-type'],
     userAgent: req.headers?.['user-agent']?.substring(0, 50) + '...'
   });
-  
-  // Apply auth middleware for production
-  try {
-    await auth(req, res, () => {});
-    console.log('✅ [PANELS] Auth middleware passed, user:', req.user?.id);
-  } catch (error) {
-    console.log('❌ [PANELS] Auth middleware failed:', error.message);
-    return res.status(401).json({ 
-      message: 'Access denied. No token provided.',
-      code: 'NO_TOKEN'
-    });
-  }
   
   try {
     const { projectId } = req.params;
@@ -352,31 +300,9 @@ router.patch('/layout/:projectId', async (req, res, next) => {
       console.log('🔍 [PANELS] Last panel:', updateData.panels[updateData.panels.length - 1]);
     }
     
-    // Basic ID validation
-    if (!projectId || projectId.length === 0) {
-      console.error('❌ [PANELS] Invalid project ID:', projectId);
-      return res.status(400).json({ message: 'Invalid project ID' });
-    }
-    
-    // Verify project access
     console.log('🔍 [PANELS] Verifying project access for user:', req.user.id);
-    let [project] = await db
-      .select()
-      .from(projects)
-      .where(and(
-        eq(projects.id, projectId),
-        eq(projects.userId, req.user.id)
-      ));
-    
+    const project = req.project;
     console.log('🔍 [PANELS] Project found:', project ? 'YES' : 'NO');
-    if (project) {
-      console.log('🔍 [PANELS] Project details:', { id: project.id, name: project.name, userId: project.userId });
-    }
-    
-    if (!project) {
-      console.error('❌ [PANELS] Project not found or access denied');
-      return res.status(404).json({ message: 'Project not found' });
-    }
     
     // Get existing panel layout - explicitly select columns including cardinalDirection (after migration)
     let [existingLayout] = await db
@@ -612,16 +538,19 @@ router.patch('/layout/:projectId', async (req, res, next) => {
 });
 
 // Debug endpoint to test panel operations
-router.get('/debug/:projectId', async (req, res, next) => {
+router.get('/debug/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     console.log('🔍 [DEBUG] Debug endpoint called for project:', projectId);
     
-    // Check if project exists
+    // Check if project exists and belongs to the authenticated owner
     let [project] = await db
       .select()
       .from(projects)
-      .where(eq(projects.id, projectId));
+      .where(and(
+        eq(projects.id, projectId),
+        eq(projects.userId, req.user.id)
+      ));
     
     console.log('🔍 [DEBUG] Project found:', project ? 'YES' : 'NO');
     
@@ -713,32 +642,9 @@ router.get('/debug/:projectId', async (req, res, next) => {
 });
 
 // Get panel requirements for a project
-router.get('/requirements/:projectId', async (req, res, next) => {
-  // Apply auth middleware for production
-  try {
-    await auth(req, res, () => {});
-  } catch (error) {
-    return res.status(401).json({ 
-      message: 'Access denied. No token provided.',
-      code: 'NO_TOKEN'
-    });
-  }
-  
+router.get('/requirements/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    
-    // Verify project access
-    let [project] = await db
-      .select()
-      .from(projects)
-      .where(and(
-        eq(projects.id, projectId),
-        eq(projects.userId, req.user.id)
-      ));
-    
-    if (!project) {
-      return res.status(404).json({ message: 'Project not found' });
-    }
     
     // Get panel requirements from the database
     const { data: requirements, error } = await db
@@ -778,7 +684,7 @@ const imageUpload = multer({
 
 // POST /api/panels/image-analysis/:projectId
 // Analyze an image and extract panel information
-router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), async (req, res, next) => {
+router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), requireProjectAccess, async (req, res, next) => {
   console.log('🔍 [IMAGE ANALYSIS] === POST /image-analysis/:projectId START ===');
   
   try {
@@ -865,7 +771,7 @@ router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), asy
 
 // POST /api/panels/sync-from-forms/:projectId
 // Sync forms to panel layout (manual trigger)
-router.post('/sync-from-forms/:projectId', auth, async (req, res, next) => {
+router.post('/sync-from-forms/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   console.log('🔍 [SYNC FORMS] === POST /sync-from-forms/:projectId START ===');
   
   try {
@@ -899,7 +805,7 @@ router.post('/sync-from-forms/:projectId', auth, async (req, res, next) => {
     const formToPanelService = require('../services/formToPanelService');
     
     // Sync forms to panel layout
-    const syncResult = await formToPanelService.syncFormsToPanelLayout(projectId);
+    const syncResult = await formToPanelService.syncFormsToPanelLayout(projectId, req.user.id);
     
     if (!syncResult.success) {
       return res.status(500).json({
@@ -925,7 +831,7 @@ router.post('/sync-from-forms/:projectId', auth, async (req, res, next) => {
 
 // POST /api/panels/populate-from-analysis/:projectId
 // Populate panel layout from AI analysis results and form data
-router.post('/populate-from-analysis/:projectId', auth, async (req, res, next) => {
+router.post('/populate-from-analysis/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   console.log('🔍 [POPULATE PANELS] === POST /populate-from-analysis/:projectId START ===');
   
   try {
@@ -1061,108 +967,115 @@ router.post('/populate-from-analysis/:projectId', auth, async (req, res, next) =
   }
 });
 
+function handlePanelServiceError(error, res, next) {
+  if (error?.code === 'PROJECT_NOT_FOUND' || error?.code === 'AUTH_USER_REQUIRED' || error?.status === 404 || error?.status === 401) {
+    return mapOwnerScopedError(error, res, next);
+  }
+  return next(error);
+}
+
 // ==================== PATCH ENDPOINTS ====================
 
 // Get all patches for a project
-router.get('/:projectId/patches', auth, async (req, res, next) => {
+router.get('/:projectId/patches', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    const patches = await panelLayoutService.getPatches(projectId);
+    const patches = await panelLayoutService.getPatches(projectId, req.user.id);
     res.json({ success: true, patches });
   } catch (error) {
     console.error('Error getting patches:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Create a patch
-router.post('/:projectId/patches', auth, async (req, res, next) => {
+router.post('/:projectId/patches', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    const patch = await panelLayoutService.createPatch(projectId, req.body);
+    const patch = await panelLayoutService.createPatch(projectId, req.body, req.user.id);
     res.status(201).json({ success: true, patch });
   } catch (error) {
     console.error('Error creating patch:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Update a patch
-router.put('/:projectId/patches/:patchId', auth, async (req, res, next) => {
+router.put('/:projectId/patches/:patchId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, patchId } = req.params;
-    const patch = await panelLayoutService.updatePatch(projectId, patchId, req.body);
+    const patch = await panelLayoutService.updatePatch(projectId, patchId, req.body, req.user.id);
     res.json({ success: true, patch });
   } catch (error) {
     console.error('Error updating patch:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Delete a patch
-router.delete('/:projectId/patches/:patchId', auth, async (req, res, next) => {
+router.delete('/:projectId/patches/:patchId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, patchId } = req.params;
-    await panelLayoutService.deletePatch(projectId, patchId);
+    await panelLayoutService.deletePatch(projectId, patchId, req.user.id);
     res.json({ success: true, message: 'Patch deleted successfully' });
   } catch (error) {
     console.error('Error deleting patch:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // ==================== DESTRUCTIVE TEST ENDPOINTS ====================
 
 // Get all destructive tests for a project
-router.get('/:projectId/destructive-tests', auth, async (req, res, next) => {
+router.get('/:projectId/destructive-tests', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    const destructiveTests = await panelLayoutService.getDestructiveTests(projectId);
+    const destructiveTests = await panelLayoutService.getDestructiveTests(projectId, req.user.id);
     res.json({ success: true, destructiveTests });
   } catch (error) {
     console.error('Error getting destructive tests:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Create a destructive test
-router.post('/:projectId/destructive-tests', auth, async (req, res, next) => {
+router.post('/:projectId/destructive-tests', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
-    const destructiveTest = await panelLayoutService.createDestructiveTest(projectId, req.body);
+    const destructiveTest = await panelLayoutService.createDestructiveTest(projectId, req.body, req.user.id);
     res.status(201).json({ success: true, destructiveTest });
   } catch (error) {
     console.error('Error creating destructive test:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Update a destructive test
-router.put('/:projectId/destructive-tests/:testId', auth, async (req, res, next) => {
+router.put('/:projectId/destructive-tests/:testId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, testId } = req.params;
-    const destructiveTest = await panelLayoutService.updateDestructiveTest(projectId, testId, req.body);
+    const destructiveTest = await panelLayoutService.updateDestructiveTest(projectId, testId, req.body, req.user.id);
     res.json({ success: true, destructiveTest });
   } catch (error) {
     console.error('Error updating destructive test:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Delete a destructive test
-router.delete('/:projectId/destructive-tests/:testId', auth, async (req, res, next) => {
+router.delete('/:projectId/destructive-tests/:testId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, testId } = req.params;
-    await panelLayoutService.deleteDestructiveTest(projectId, testId);
+    await panelLayoutService.deleteDestructiveTest(projectId, testId, req.user.id);
     res.json({ success: true, message: 'Destructive test deleted successfully' });
   } catch (error) {
     console.error('Error deleting destructive test:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 
 // Get cardinal direction for panel layout
-router.get('/layout/:projectId/cardinal-direction', auth, async (req, res, next) => {
+router.get('/layout/:projectId/cardinal-direction', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     
@@ -1204,7 +1117,7 @@ router.get('/layout/:projectId/cardinal-direction', auth, async (req, res, next)
 });
 
 // Update cardinal direction for panel layout
-router.put('/layout/:projectId/cardinal-direction', auth, async (req, res, next) => {
+router.put('/layout/:projectId/cardinal-direction', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     const { cardinalDirection } = req.body;
@@ -1232,8 +1145,8 @@ router.put('/layout/:projectId/cardinal-direction', auth, async (req, res, next)
       );
       
       if (updateResult.rows.length === 0) {
-        // Create panel layout if it doesn't exist
-        await panelLayoutService.getOrCreateLayout(projectId);
+        // Create panel layout if it doesn't exist, after ownership has succeeded
+        await panelLayoutService.getOrCreateLayout(projectId, req.user.id);
         await client.query(
           `UPDATE panel_layouts 
            SET cardinal_direction = $1
@@ -1252,7 +1165,7 @@ router.put('/layout/:projectId/cardinal-direction', auth, async (req, res, next)
     }
   } catch (error) {
     console.error('Error updating cardinal direction:', error);
-    next(error);
+    handlePanelServiceError(error, res, next);
   }
 });
 

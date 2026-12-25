@@ -2,18 +2,19 @@
 
 ## Overview
 
-Your Redis service (`geosyntec-redis`) is available and running. To connect your worker service to Redis, you need to set the `REDIS_URL` environment variable.
+Your Redis service is available and running. To connect your worker service to Redis, you need to set the `REDIS_URL` environment variable from the provider dashboard or secret store.
 
 ## Step-by-Step Instructions
 
 ### 1. Get Your Internal Redis URL
 
-From your Redis dashboard:
-- **Internal Redis URL**: `redis://red-d5e4rg7pm1nc73cefnl0:6379`
+From your Redis dashboard or secret store, copy the current connection value. Do not paste live URLs or service identifiers into this document.
+
+- **Internal Redis URL**: `YOUR_REDIS_URL`
 - **Region**: Oregon
 - **Status**: ✓ Available
 
-**Important**: Use the **Internal** URL (not External) for services in the same region. This is more secure and faster.
+**Important**: Use the **Internal** URL (not External) for services in the same region. This is more secure and faster. Set `REDIS_URL` from the provider dashboard or secret store.
 
 ### 2. Add REDIS_URL to Worker Service
 
@@ -23,7 +24,7 @@ From your Redis dashboard:
 4. Click **Add Environment Variable**
 5. Set:
    - **Key**: `REDIS_URL`
-   - **Value**: `redis://red-d5e4rg7pm1nc73cefnl0:6379`
+   - **Value**: `YOUR_REDIS_URL` (copy the live value from the Redis dashboard or secret store)
 6. Click **Save Changes**
 
 ### 3. Verify Both Services Are in Same Region
@@ -85,8 +86,8 @@ If you see errors:
 - Worker: Oregon (must match)
 
 **Check 3**: Verify service names
-- Redis service ID: `red-d5e4rg7pm1nc73cefnl0`
-- URL format: `redis://red-d5e4rg7pm1nc73cefnl0:6379`
+- Redis service ID: `YOUR_REDIS_SERVICE_ID` (from the Redis dashboard)
+- URL format: `YOUR_REDIS_URL` (from the provider dashboard or secret store)
 
 **Check 4**: Check Redis status
 - Go to Redis dashboard → Verify status is "Available"

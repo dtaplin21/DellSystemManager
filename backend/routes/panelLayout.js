@@ -2,9 +2,22 @@ const express = require('express');
 const router = express.Router();
 const panelLayoutService = require('../services/panelLayoutService');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
+
+function handleRouteError(error, res, next, fallbackMessage) {
+  if (error?.code === 'PROJECT_NOT_FOUND' || error?.code === 'AUTH_USER_REQUIRED' || error?.status === 404 || error?.status === 401) {
+    return mapOwnerScopedError(error, res, next);
+  }
+
+  console.error(fallbackMessage, error);
+  return res.status(500).json({
+    error: fallbackMessage,
+    details: error.message
+  });
+}
 
 // Create a single panel
-router.post('/create-panel', auth, async (req, res) => {
+router.post('/create-panel', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, panelData } = req.body;
 
@@ -16,7 +29,7 @@ router.post('/create-panel', auth, async (req, res) => {
       return res.status(400).json({ error: 'Panel data is required' });
     }
 
-    const newPanel = await panelLayoutService.createPanel(projectId, panelData);
+    const newPanel = await panelLayoutService.createPanel(projectId, panelData, req.user.id);
 
     res.json({
       success: true,
@@ -25,16 +38,12 @@ router.post('/create-panel', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error creating panel:', error);
-    res.status(500).json({
-      error: 'Failed to create panel',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to create panel');
   }
 });
 
 // Move a panel to a new position
-router.post('/move-panel', auth, async (req, res) => {
+router.post('/move-panel', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, panelId, newPosition } = req.body;
 
@@ -44,7 +53,7 @@ router.post('/move-panel', auth, async (req, res) => {
       });
     }
 
-    const updatedPanel = await panelLayoutService.movePanel(projectId, panelId, newPosition);
+    const updatedPanel = await panelLayoutService.movePanel(projectId, panelId, newPosition, req.user.id);
 
     res.json({
       success: true,
@@ -59,6 +68,9 @@ router.post('/move-panel', auth, async (req, res) => {
       stack: error.stack,
       name: error.name
     });
+    if (error?.code === 'PROJECT_NOT_FOUND' || error?.code === 'AUTH_USER_REQUIRED') {
+      return mapOwnerScopedError(error, res, next);
+    }
     res.status(500).json({
       error: 'Failed to move panel',
       details: error.message,
@@ -68,7 +80,7 @@ router.post('/move-panel', auth, async (req, res) => {
 });
 
 // Delete a panel
-router.delete('/delete-panel', auth, async (req, res) => {
+router.delete('/delete-panel', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, panelId } = req.body;
 
@@ -78,7 +90,7 @@ router.delete('/delete-panel', auth, async (req, res) => {
       });
     }
 
-    const result = await panelLayoutService.deletePanel(projectId, panelId);
+    const result = await panelLayoutService.deletePanel(projectId, panelId, req.user.id);
 
     res.json({
       success: true,
@@ -87,16 +99,12 @@ router.delete('/delete-panel', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error deleting panel:', error);
-    res.status(500).json({
-      error: 'Failed to delete panel',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to delete panel');
   }
 });
 
 // Get layout for a project (authenticated)
-router.get('/get-layout/:projectId', auth, async (req, res) => {
+router.get('/get-layout/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
 
@@ -104,7 +112,7 @@ router.get('/get-layout/:projectId', auth, async (req, res) => {
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
-    const layout = await panelLayoutService.getLayout(projectId);
+    const layout = await panelLayoutService.getLayout(projectId, req.user.id);
 
     res.json({
       success: true,
@@ -113,16 +121,12 @@ router.get('/get-layout/:projectId', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error getting layout:', error);
-    res.status(500).json({
-      error: 'Failed to get layout',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to get layout');
   }
 });
 
-// Get layout for a project (SSR - no auth required)
-router.get('/ssr-layout/:projectId', async (req, res) => {
+// Get layout for a project (SSR route retained, now authenticated and owner-scoped)
+router.get('/ssr-layout/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
 
@@ -130,7 +134,7 @@ router.get('/ssr-layout/:projectId', async (req, res) => {
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
-    const layout = await panelLayoutService.getLayout(projectId);
+    const layout = await panelLayoutService.getLayout(projectId, req.user.id);
 
     res.json({
       success: true,
@@ -139,16 +143,12 @@ router.get('/ssr-layout/:projectId', async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error getting layout for SSR:', error);
-    res.status(500).json({
-      error: 'Failed to get layout',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to get layout');
   }
 });
 
 // Batch operations (create multiple panels)
-router.post('/batch-operations', auth, async (req, res) => {
+router.post('/batch-operations', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, operations } = req.body;
 
@@ -164,7 +164,7 @@ router.post('/batch-operations', auth, async (req, res) => {
       try {
         switch (operation.type) {
           case 'CREATE_PANEL':
-            const newPanel = await panelLayoutService.createPanel(projectId, operation.payload);
+            const newPanel = await panelLayoutService.createPanel(projectId, operation.payload, req.user.id);
             results.push({ success: true, type: 'CREATE_PANEL', panel: newPanel });
             break;
 
@@ -196,7 +196,8 @@ router.post('/batch-operations', auth, async (req, res) => {
               const movedPanel = await panelLayoutService.movePanel(
                 projectId, 
                 operation.payload.panelId, 
-                operation.payload.newPosition
+                operation.payload.newPosition,
+                req.user.id
               );
               results.push({ success: true, type: 'MOVE_PANEL', panel: movedPanel });
             } catch (error) {
@@ -212,7 +213,8 @@ router.post('/batch-operations', auth, async (req, res) => {
           case 'DELETE_PANEL':
             const deleteResult = await panelLayoutService.deletePanel(
               projectId, 
-              operation.payload.panelId
+              operation.payload.panelId,
+              req.user.id
             );
             results.push({ success: true, type: 'DELETE_PANEL', result: deleteResult });
             break;
@@ -240,16 +242,12 @@ router.post('/batch-operations', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error in batch operations:', error);
-    res.status(500).json({
-      error: 'Failed to execute batch operations',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to execute batch operations');
   }
 });
 
 // Optimize layout
-router.post('/optimize', auth, async (req, res) => {
+router.post('/optimize', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, constraints } = req.body;
 
@@ -257,7 +255,7 @@ router.post('/optimize', auth, async (req, res) => {
       return res.status(400).json({ error: 'Project ID is required' });
     }
 
-    const optimizedPanels = await panelLayoutService.optimizeLayout(projectId, constraints);
+    const optimizedPanels = await panelLayoutService.optimizeLayout(projectId, constraints, req.user.id);
 
     res.json({
       success: true,
@@ -266,16 +264,12 @@ router.post('/optimize', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error optimizing layout:', error);
-    res.status(500).json({
-      error: 'Failed to optimize layout',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to optimize layout');
   }
 });
 
 // Execute AI-generated layout actions
-router.post('/execute-ai-layout', auth, async (req, res) => {
+router.post('/execute-ai-layout', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId, actions } = req.body;
 
@@ -291,7 +285,7 @@ router.post('/execute-ai-layout', auth, async (req, res) => {
       try {
         switch (action.type) {
           case 'CREATE_PANEL':
-            const newPanel = await panelLayoutService.createPanel(projectId, action.payload);
+            const newPanel = await panelLayoutService.createPanel(projectId, action.payload, req.user.id);
             results.push({ 
               success: true, 
               type: 'CREATE_PANEL', 
@@ -330,7 +324,8 @@ router.post('/execute-ai-layout', auth, async (req, res) => {
               const movedPanel = await panelLayoutService.movePanel(
                 projectId, 
                 action.payload.panelId, 
-                action.payload.newPosition
+                action.payload.newPosition,
+                req.user.id
               );
               results.push({ 
                 success: true, 
@@ -352,7 +347,8 @@ router.post('/execute-ai-layout', auth, async (req, res) => {
           case 'DELETE_PANEL':
             const deleteResult = await panelLayoutService.deletePanel(
               projectId, 
-              action.payload.panelId
+              action.payload.panelId,
+              req.user.id
             );
             results.push({ 
               success: true, 
@@ -396,12 +392,8 @@ router.post('/execute-ai-layout', auth, async (req, res) => {
     });
 
   } catch (error) {
-    console.error('Error executing AI layout:', error);
-    res.status(500).json({
-      error: 'Failed to execute AI layout',
-      details: error.message
-    });
+    return handleRouteError(error, res, next, 'Failed to execute AI layout');
   }
 });
 
-module.exports = router; 
+module.exports = router;

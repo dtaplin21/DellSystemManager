@@ -1,8 +1,0 @@
-{
-  "out": "./drizzle",
-  "schema": "./db/schema.js",
-  "dialect": "postgresql",
-  "dbCredentials": {
-    "connectionString": "postgresql://postgres.chfdozvsvltdmglcuoqf:Qualitydata790@aws-0-us-east-2.pooler.supabase.com:6543/postgres"
-  }
-} 

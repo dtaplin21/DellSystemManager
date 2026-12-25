@@ -14,9 +14,15 @@ require('dotenv').config();
 
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const testUserPassword = process.env.TEST_USER_PASSWORD;
 
 if (!supabaseUrl || !supabaseServiceKey) {
   console.error('❌ Missing Supabase credentials in .env file');
+  process.exit(1);
+}
+
+if (!testUserPassword) {
+  console.error('❌ Missing TEST_USER_PASSWORD in environment');
   process.exit(1);
 }
 
@@ -25,7 +31,7 @@ const supabase = createClient(supabaseUrl, supabaseServiceKey);
 async function createTestUser() {
   const testUser = {
     email: 'test@example.com',
-    password: 'TestPassword123!',
+    password: testUserPassword,
     displayName: 'Test User',
     company: 'Test Company'
   };
@@ -66,8 +72,7 @@ async function createTestUser() {
     console.log('✅ User created in local database:', user.id);
     console.log('\n🎉 Test user created successfully!');
     console.log('📧 Email:', testUser.email);
-    console.log('🔑 Password:', testUser.password);
-    console.log('\nYou can now log in with these credentials.');
+    console.log('\nYou can now log in with the password from TEST_USER_PASSWORD.');
 
   } catch (error) {
     console.error('❌ Error creating test user:', error);

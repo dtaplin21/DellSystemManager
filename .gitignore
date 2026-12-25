@@ -57,6 +57,10 @@ htmlcov/
 *.egg-info/
 *.egg
 
+# Local GitHub App key and MCP binary. Never commit these.
+.grok/secrets/
+.grok/bin/
+
 # IDE and Editor files
 .vscode/
 .idea/

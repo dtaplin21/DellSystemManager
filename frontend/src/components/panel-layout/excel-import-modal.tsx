@@ -127,21 +127,14 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         formData.append('importScope', 'project-wide');
       }
 
-      // Use proper authentication - try real auth first, fallback to dev bypass
-      const { getSupabaseClient } = await import('@/lib/supabase');
-      const supabase = getSupabaseClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      let headers: Record<string, string> = {};
-      
-      if (session?.access_token) {
-        // Use real authentication
-        headers['Authorization'] = `Bearer ${session.access_token}`;
-        console.log('🔧 [IMPORT] Using real authentication for import');
-      } else {
-        // Fallback to development bypass
-        headers['x-dev-bypass'] = 'true';
-        console.log('🔧 [IMPORT] Using development bypass for import');
+      const { getAuthHeaders } = await import('@/lib/api');
+      const authHeaders = await getAuthHeaders();
+      const headers: Record<string, string> = {
+        ...authHeaders,
+      };
+
+      if (!headers.Authorization) {
+        throw new Error('Authentication required. Please log in.');
       }
 
       const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/asbuilt/import`, {

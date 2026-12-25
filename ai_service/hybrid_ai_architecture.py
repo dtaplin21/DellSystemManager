@@ -449,8 +449,9 @@ class PanelManipulationTool(BaseTool):
             or resolved_base_url
         )
         headers = dict(default_headers or {})
-        if "x-dev-bypass" not in headers and os.getenv("DISABLE_DEV_BYPASS") != "1":
-            headers["x-dev-bypass"] = "true"
+        headers.pop("x-dev-bypass", None)
+        if auth_token and "Authorization" not in headers:
+            headers["Authorization"] = f"Bearer {auth_token}"
 
         init_data: Dict[str, Any] = {
             "base_url": resolved_base_url,
@@ -467,8 +468,9 @@ class PanelManipulationTool(BaseTool):
         self.base_url = (self.base_url or "http://localhost:8003").rstrip("/")
         self.browser_base_url = (self.browser_base_url or self.base_url).rstrip("/")
         self.default_headers = dict(self.default_headers or {})
-        if "x-dev-bypass" not in self.default_headers and os.getenv("DISABLE_DEV_BYPASS") != "1":
-            self.default_headers["x-dev-bypass"] = "true"
+        self.default_headers.pop("x-dev-bypass", None)
+        if self.auth_token and "Authorization" not in self.default_headers:
+            self.default_headers["Authorization"] = f"Bearer {self.auth_token}"
         self.caller_session = dict(self.caller_session or {})
 
         self._session = requests.Session()

@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
-import { fetchProjectById } from '@/lib/api';
+import { fetchProjectById, makeAuthenticatedRequest } from '@/lib/api';
 import ProjectEditModal from '@/components/project-edit-modal.jsx'
 import { updateProject } from '@/lib/api'
 import ImageAnalysisTab from '@/components/image-analysis/image-analysis-tab'
@@ -51,9 +51,9 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
         const data = await fetchProjectById(id);
         setProject(data);
         
-        // Fetch cardinal direction
+        // Fetch cardinal direction from the authenticated panels endpoint
         try {
-          const dirResponse = await fetch(`/api/projects/${id}/cardinal-direction`);
+          const dirResponse = await makeAuthenticatedRequest(`/api/panels/layout/${id}/cardinal-direction`);
           if (dirResponse.ok) {
             const dirData = await dirResponse.json();
             if (dirData.success && dirData.cardinalDirection) {
@@ -82,7 +82,7 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
     
     setIsUpdatingDirection(true);
     try {
-      const response = await fetch(`/api/projects/${id}/cardinal-direction`, {
+      const response = await makeAuthenticatedRequest(`/api/panels/layout/${id}/cardinal-direction`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cardinalDirection: direction })

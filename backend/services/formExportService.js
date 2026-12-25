@@ -12,9 +12,9 @@ class FormExportService {
   /**
    * Export a single form as Excel
    */
-  async exportFormAsExcel(recordId) {
+  async exportFormAsExcel(recordId, userId) {
     try {
-      const record = await this.asbuiltService.getRecordById(recordId);
+      const record = await this.asbuiltService.getRecordById(recordId, userId);
       
       if (!record) {
         throw new Error('Form record not found');
@@ -70,7 +70,7 @@ class FormExportService {
   /**
    * Export all forms for a project as Excel
    */
-  async exportProjectFormsAsExcel(projectId) {
+  async exportProjectFormsAsExcel(projectId, userId) {
     try {
       // Get all forms with pagination
       let allRecords = [];
@@ -79,7 +79,7 @@ class FormExportService {
       let hasMore = true;
 
       while (hasMore) {
-        const batch = await this.asbuiltService.getProjectRecords(projectId, limit, offset);
+        const batch = await this.asbuiltService.getProjectRecords(projectId, userId, limit, offset);
         allRecords = allRecords.concat(batch);
         offset += limit;
         hasMore = batch.length === limit;
@@ -160,9 +160,9 @@ class FormExportService {
   /**
    * Export a single form as PDF
    */
-  async exportFormAsPDF(recordId) {
+  async exportFormAsPDF(recordId, userId) {
     try {
-      const record = await this.asbuiltService.getRecordById(recordId);
+      const record = await this.asbuiltService.getRecordById(recordId, userId);
       
       if (!record) {
         throw new Error('Form record not found');
@@ -191,7 +191,7 @@ class FormExportService {
   /**
    * Export all forms for a project as PDF
    */
-  async exportProjectFormsAsPDF(projectId) {
+  async exportProjectFormsAsPDF(projectId, userId) {
     try {
       // Get all forms with pagination
       let allRecords = [];
@@ -200,7 +200,7 @@ class FormExportService {
       let hasMore = true;
 
       while (hasMore) {
-        const batch = await this.asbuiltService.getProjectRecords(projectId, limit, offset);
+        const batch = await this.asbuiltService.getProjectRecords(projectId, userId, limit, offset);
         allRecords = allRecords.concat(batch);
         offset += limit;
         hasMore = batch.length === limit;

@@ -16,7 +16,7 @@ These are required for E2E tests to authenticate:
 
 #### `TEST_USER_PASSWORD`
 - **Description**: Password for the test user account
-- **Example**: `user123`
+- **Example**: `YOUR_TEST_PASSWORD`
 - **Required**: Yes (for E2E tests)
 - **Where to get**: Set when creating the test user
 
@@ -79,7 +79,7 @@ gh auth login
 
 # Set secrets
 gh secret set TEST_USER_EMAIL --body "playwright-e2e-1767906508@example.com"
-gh secret set TEST_USER_PASSWORD --body "user123"
+gh secret set TEST_USER_PASSWORD --body "YOUR_TEST_PASSWORD"
 gh secret set RUN_LIVE_AI_TESTS --body "false"
 ```
 
@@ -163,11 +163,11 @@ Create a test workflow or check existing workflow runs:
 ```bash
 # 1. Create test user in Supabase dashboard
 # Email: playwright-e2e-test@example.com
-# Password: TestPassword123!
+# Password: YOUR_TEST_PASSWORD
 
 # 2. Set secrets via GitHub CLI
 gh secret set TEST_USER_EMAIL --body "playwright-e2e-test@example.com"
-gh secret set TEST_USER_PASSWORD --body "TestPassword123!"
+gh secret set TEST_USER_PASSWORD --body "YOUR_TEST_PASSWORD"
 
 # 3. (Optional) Set custom test URL
 gh secret set PLAYWRIGHT_TEST_BASE_URL --body "https://staging.dellsystemmanager.vercel.app"

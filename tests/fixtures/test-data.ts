@@ -9,10 +9,25 @@ const isRemoteTarget =
   !baseUrlForTests.includes('localhost') &&
   !baseUrlForTests.includes('127.0.0.1');
 
-if (isRemoteTarget && (!process.env.TEST_USER_EMAIL || !process.env.TEST_USER_PASSWORD)) {
+const testUserPassword = process.env.TEST_USER_PASSWORD;
+
+if (!testUserPassword) {
   throw new Error(
     [
-      'E2E tests are targeting a deployed URL but TEST_USER_EMAIL/TEST_USER_PASSWORD are not set.',
+      'TEST_USER_PASSWORD is required for E2E tests.',
+      '',
+      'Fix: create a local .env.playwright file (not committed) with:',
+      '  TEST_USER_PASSWORD=your-supabase-test-user-password',
+      '',
+      'Or export TEST_USER_PASSWORD in your shell before running Playwright.',
+    ].join('\n')
+  );
+}
+
+if (isRemoteTarget && !process.env.TEST_USER_EMAIL) {
+  throw new Error(
+    [
+      'E2E tests are targeting a deployed URL but TEST_USER_EMAIL is not set.',
       `Target: ${baseUrlForTests}`,
       '',
       'Fix: create a local .env.playwright file (not committed) with:',
@@ -27,7 +42,7 @@ if (isRemoteTarget && (!process.env.TEST_USER_EMAIL || !process.env.TEST_USER_PA
 export const testUsers = {
   admin: {
     email: process.env.TEST_USER_EMAIL || 'test@example.com',
-    password: process.env.TEST_USER_PASSWORD || 'testpassword123',
+    password: testUserPassword,
   },
   // Add more test users as needed
 };

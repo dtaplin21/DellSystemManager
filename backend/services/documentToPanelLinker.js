@@ -179,7 +179,7 @@ class DocumentToPanelLinker {
       if (importResult.records && importResult.records.length > 0) {
         for (const record of importResult.records) {
           try {
-            const insertedRecord = await this.asbuiltService.createRecord(record);
+            const insertedRecord = await this.asbuiltService.createRecord(record, userId);
             linkedRecords.push(insertedRecord);
           } catch (insertError) {
             console.error(`❌ [DOCUMENT_LINKER] Error inserting record:`, insertError);
@@ -231,7 +231,7 @@ class DocumentToPanelLinker {
             };
             
             try {
-              const insertedRecord = await this.asbuiltService.createRecord(record);
+              const insertedRecord = await this.asbuiltService.createRecord(record, userId);
               linkedRecords.push(insertedRecord);
             } catch (insertError) {
               console.error(`❌ [DOCUMENT_LINKER] Error inserting PDF record:`, insertError);

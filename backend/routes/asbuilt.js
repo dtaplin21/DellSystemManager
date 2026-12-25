@@ -5,7 +5,27 @@ const AsbuiltService = require('../services/asbuiltService');
 const AsbuiltImportAI = require('../services/asbuiltImportAI');
 const formExportService = require('../services/formExportService');
 const { supabase } = require('../lib/supabase-server');
+const { queryWithRetry } = require('../db');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
+
+function handleAsbuiltError(error, res, fallback) {
+  if (error?.code === 'PROJECT_NOT_FOUND' || error?.status === 404 || error?.message === 'Project not found') {
+    return res.status(404).json({ message: 'Project not found' });
+  }
+  if (error?.code === 'AUTH_USER_REQUIRED' || error?.status === 401) {
+    return res.status(401).json({
+      message: 'Access denied. No token provided.',
+      code: 'NO_TOKEN'
+    });
+  }
+  console.error(fallback, error);
+  return res.status(500).json({
+    success: false,
+    error: fallback,
+    message: error.message
+  });
+}
 
 // Initialize the services
 const asbuiltService = new AsbuiltService();
@@ -35,7 +55,7 @@ const upload = multer({
  * @desc Get as-built records with query parameters (projectId, panelId, asbuiltRecordId)
  * @access Private
  */
-router.get('/records', auth, async (req, res) => {
+router.get('/records', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, panelId, asbuiltRecordId } = req.query;
     
@@ -52,7 +72,7 @@ router.get('/records', auth, async (req, res) => {
     // If asbuiltRecordId is provided, fetch that specific record
     if (asbuiltRecordId) {
       console.log(`👁️ [ASBUILT] Fetching record ${asbuiltRecordId} for project ${projectId}`);
-      const record = await asbuiltService.getRecordById(asbuiltRecordId);
+      const record = await asbuiltService.getRecordById(asbuiltRecordId, req.user.id);
       if (record && record.project_id === projectId) {
         records = [record];
       }
@@ -60,12 +80,12 @@ router.get('/records', auth, async (req, res) => {
     // If panelId is provided, fetch all records for that panel
     else if (panelId) {
       console.log(`🔍 [ASBUILT] Fetching records for project ${projectId}, panel ${panelId}`);
-      records = await asbuiltService.getPanelRecords(projectId, panelId);
+      records = await asbuiltService.getPanelRecords(projectId, panelId, req.user.id);
     }
     // Otherwise, fetch all records for the project
     else {
       console.log(`🔍 [ASBUILT] Fetching all records for project ${projectId}`);
-      records = await asbuiltService.getProjectRecords(projectId);
+      records = await asbuiltService.getProjectRecords(projectId, req.user.id);
     }
     
     res.json({
@@ -74,12 +94,7 @@ router.get('/records', auth, async (req, res) => {
       count: records?.length || 0
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error fetching records:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to fetch records',
-      message: error.message 
-    });
+    return handleAsbuiltError(error, res, 'Failed to fetch records');
   }
 });
 
@@ -94,7 +109,7 @@ router.get('/records/:recordId', auth, async (req, res) => {
     
     console.log(`👁️ [ASBUILT] Fetching record ${recordId}`);
     
-    const record = await asbuiltService.getRecordById(recordId);
+    const record = await asbuiltService.getRecordById(recordId, req.user.id);
     
     if (!record) {
       return res.status(404).json({
@@ -108,11 +123,7 @@ router.get('/records/:recordId', auth, async (req, res) => {
       record
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error fetching record:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to fetch record'
-    });
+    return handleAsbuiltError(error, res, 'Failed to fetch record');
   }
 });
 
@@ -121,25 +132,20 @@ router.get('/records/:recordId', auth, async (req, res) => {
  * @desc Get project summary statistics
  * @access Private
  */
-router.get('/:projectId/summary', auth, async (req, res) => {
+router.get('/:projectId/summary', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
     console.log(`📊 [ASBUILT] Fetching summary for project ${projectId}`);
     
-    const summary = await asbuiltService.getProjectSummary(projectId);
+    const summary = await asbuiltService.getProjectSummary(projectId, req.user.id);
     
     res.json({
       success: true,
       summary
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error fetching summary:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to fetch summary',
-      message: error.message 
-    });
+    return handleAsbuiltError(error, res, 'Failed to fetch summary');
   }
 });
 
@@ -148,7 +154,7 @@ router.get('/:projectId/summary', auth, async (req, res) => {
  * @desc Get all file metadata for a project
  * @access Private
  */
-router.get('/:projectId/files', auth, async (req, res) => {
+router.get('/:projectId/files', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
@@ -184,13 +190,13 @@ router.get('/:projectId/files', auth, async (req, res) => {
  * @desc Get all as-built records for a specific panel
  * @access Private
  */
-router.get('/:projectId/:panelId', auth, async (req, res) => {
+router.get('/:projectId/:panelId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, panelId } = req.params;
     
     console.log(`🔍 [ASBUILT] Fetching records for project ${projectId}, panel ${panelId}`);
     
-    const records = await asbuiltService.getPanelRecords(projectId, panelId);
+    const records = await asbuiltService.getPanelRecords(projectId, panelId, req.user.id);
     
     res.json({
       success: true,
@@ -198,12 +204,7 @@ router.get('/:projectId/:panelId', auth, async (req, res) => {
       count: records.length
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error fetching panel records:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch panel records',
-      message: error.message
-    });
+    return handleAsbuiltError(error, res, 'Failed to fetch panel records');
   }
 });
 
@@ -212,7 +213,7 @@ router.get('/:projectId/:panelId', auth, async (req, res) => {
  * @desc Get all as-built records for a project
  * @access Private
  */
-router.get('/:projectId', auth, async (req, res) => {
+router.get('/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { limit = 100, offset = 0, domain } = req.query;
@@ -221,9 +222,9 @@ router.get('/:projectId', auth, async (req, res) => {
     
     let records;
     if (domain) {
-      records = await asbuiltService.getRecordsByDomain(projectId, domain);
+      records = await asbuiltService.getRecordsByDomain(projectId, domain, req.user.id);
     } else {
-      records = await asbuiltService.getProjectRecords(projectId, parseInt(limit), parseInt(offset));
+      records = await asbuiltService.getProjectRecords(projectId, req.user.id, parseInt(limit), parseInt(offset));
     }
     
     res.json({
@@ -232,12 +233,7 @@ router.get('/:projectId', auth, async (req, res) => {
       count: records.length
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error fetching project records:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to fetch project records',
-      message: error.message 
-    });
+    return handleAsbuiltError(error, res, 'Failed to fetch project records');
   }
 });
 
@@ -246,7 +242,7 @@ router.get('/:projectId', auth, async (req, res) => {
  * @desc Create a new as-built record
  * @access Private
  */
-router.post('/:projectId/:panelId', auth, async (req, res) => {
+router.post('/:projectId/:panelId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, panelId } = req.params;
     const recordData = {
@@ -258,7 +254,7 @@ router.post('/:projectId/:panelId', auth, async (req, res) => {
     
     console.log(`📝 [ASBUILT] Creating record for project ${projectId}, panel ${panelId}`);
     
-    const record = await asbuiltService.createRecord(recordData);
+    const record = await asbuiltService.createRecord(recordData, req.user.id);
     
     res.status(201).json({
       success: true,
@@ -286,7 +282,7 @@ router.put('/:recordId', auth, async (req, res) => {
     
     console.log(`✏️ [ASBUILT] Updating record ${recordId}`);
     
-    const record = await asbuiltService.updateRecord(recordId, updateData);
+    const record = await asbuiltService.updateRecord(recordId, updateData, req.user.id);
     
     if (!record) {
       return res.status(404).json({
@@ -300,12 +296,7 @@ router.put('/:recordId', auth, async (req, res) => {
       record
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error updating record:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to update record', 
-      message: error.message 
-    });
+    return handleAsbuiltError(error, res, 'Failed to update record');
   }
 });
 
@@ -320,7 +311,7 @@ router.delete('/:recordId', auth, async (req, res) => {
     
     console.log(`🗑️ [ASBUILT] Deleting record ${recordId}`);
     
-    const record = await asbuiltService.deleteRecord(recordId);
+    const record = await asbuiltService.deleteRecord(recordId, req.user.id);
     
     if (!record) {
       return res.status(404).json({
@@ -334,12 +325,7 @@ router.delete('/:recordId', auth, async (req, res) => {
       message: 'Record deleted successfully'
     });
   } catch (error) {
-    console.error('❌ [ASBUILT] Error deleting record:', error);
-    res.status(500).json({ 
-      success: false,
-      error: 'Failed to delete record',
-      message: error.message 
-    });
+    return handleAsbuiltError(error, res, 'Failed to delete record');
   }
 });
 
@@ -348,7 +334,7 @@ router.delete('/:recordId', auth, async (req, res) => {
  * @desc Import Excel file and create as-built records
  * @access Private
  */
-router.post('/import', auth, upload.single('excelFile'), async (req, res) => {
+router.post('/import', auth, upload.single('excelFile'), requireProjectAccess, async (req, res) => {
   try {
     const { projectId, importScope } = req.body;
     const userId = req.user?.id;
@@ -421,7 +407,7 @@ router.post('/import', auth, upload.single('excelFile'), async (req, res) => {
                 ...recordData,
                 projectId,
                 createdBy: userId
-              });
+              }, userId);
               allCreatedRecords.push(record);
               
               // Track detected panels
@@ -569,6 +555,13 @@ router.delete('/files/:fileId', auth, async (req, res) => {
   try {
     const { fileId } = req.params;
     const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({
+        message: 'Access denied. No token provided.',
+        code: 'NO_TOKEN'
+      });
+    }
     
     console.log(`🗑️ [ASBUILT] Deleting file ${fileId}`);
     
@@ -585,20 +578,27 @@ router.delete('/files/:fileId', auth, async (req, res) => {
         error: 'File not found'
       });
     }
-    
-    // Check if user has permission to delete this file
-    if (fileData.uploaded_by !== userId) {
-      return res.status(403).json({
-        success: false,
-        error: 'Unauthorized to delete this file'
-      });
+
+    if (!fileData.project_id) {
+      return res.status(404).json({ message: 'Project not found' });
+    }
+
+    const ownership = await queryWithRetry(
+      `SELECT id FROM projects WHERE id = $1 AND user_id = $2 LIMIT 1`,
+      [fileData.project_id, userId],
+      3
+    );
+
+    if (!ownership.rows.length) {
+      return res.status(404).json({ message: 'Project not found' });
     }
     
-    // Delete associated records first
+    // Delete associated records first, scoped to the owned project
     const { error: recordsError } = await supabase
       .from('asbuilt_records')
       .delete()
-      .eq('source_doc_id', fileId);
+      .eq('source_doc_id', fileId)
+      .eq('project_id', fileData.project_id);
     
     if (recordsError) {
       console.error('❌ [ASBUILT] Error deleting associated records:', recordsError);
@@ -612,7 +612,8 @@ router.delete('/files/:fileId', auth, async (req, res) => {
     const { error: deleteError } = await supabase
       .from('file_metadata')
       .delete()
-      .eq('id', fileId);
+      .eq('id', fileId)
+      .eq('project_id', fileData.project_id);
     
     if (deleteError) {
       console.error('❌ [ASBUILT] Error deleting file metadata:', deleteError);
@@ -649,7 +650,7 @@ router.get('/records/:recordId/export/excel', auth, async (req, res) => {
     
     console.log(`📊 [ASBUILT] Exporting form ${recordId} as Excel`);
     
-    const buffer = await formExportService.exportFormAsExcel(recordId);
+    const buffer = await formExportService.exportFormAsExcel(recordId, req.user.id);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="form-${recordId}.xlsx"`);
@@ -676,7 +677,7 @@ router.get('/records/:recordId/export/pdf', auth, async (req, res) => {
     
     console.log(`📊 [ASBUILT] Exporting form ${recordId} as PDF`);
     
-    const result = await formExportService.exportFormAsPDF(recordId);
+    const result = await formExportService.exportFormAsPDF(recordId, req.user.id);
     
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);
@@ -697,13 +698,13 @@ router.get('/records/:recordId/export/pdf', auth, async (req, res) => {
  * @desc Export all project forms as Excel
  * @access Private
  */
-router.get('/:projectId/export/excel', auth, async (req, res) => {
+router.get('/:projectId/export/excel', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
     console.log(`📊 [ASBUILT] Exporting all forms for project ${projectId} as Excel`);
     
-    const buffer = await formExportService.exportProjectFormsAsExcel(projectId);
+    const buffer = await formExportService.exportProjectFormsAsExcel(projectId, req.user.id);
     
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="project-forms-${projectId}.xlsx"`);
@@ -724,13 +725,13 @@ router.get('/:projectId/export/excel', auth, async (req, res) => {
  * @desc Export all project forms as PDF (HTML for now)
  * @access Private
  */
-router.get('/:projectId/export/pdf', auth, async (req, res) => {
+router.get('/:projectId/export/pdf', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
     console.log(`📊 [ASBUILT] Exporting all forms for project ${projectId} as PDF`);
     
-    const result = await formExportService.exportProjectFormsAsPDF(projectId);
+    const result = await formExportService.exportProjectFormsAsPDF(projectId, req.user.id);
     
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${result.filename}"`);

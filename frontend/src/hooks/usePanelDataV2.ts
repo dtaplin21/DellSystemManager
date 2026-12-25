@@ -78,7 +78,17 @@ export function usePanelData({ projectId, featureFlags = {} }: UsePanelDataOptio
     try {
       debugLogRef.current('Fetching data from backend', { projectId });
       
-      const response = await fetch(`/api/panel-layout/${projectId}`);
+      const { getRequiredAuthHeaders } = await import('@/lib/api');
+      const authHeaders = await getRequiredAuthHeaders();
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panel-layout/get-layout/${projectId}`,
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+          },
+        }
+      );
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
@@ -270,13 +280,19 @@ export function usePanelData({ projectId, featureFlags = {} }: UsePanelDataOptio
       
       debugLogRef.current('Saving data to backend', { panelCount: layout.panels.length });
       
-      const response = await fetch(`/api/panel-layout/${projectId}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(layout),
-      });
+      const { getRequiredAuthHeaders } = await import('@/lib/api');
+      const authHeaders = await getRequiredAuthHeaders();
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panels/layout/${projectId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders,
+          },
+          body: JSON.stringify(layout),
+        }
+      );
       
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);

@@ -13,27 +13,27 @@ class AIWorkflowOrchestrator {
   /**
    * Orchestrate comprehensive AI workflow for a project
    */
-  async orchestrateProjectWorkflow(projectId, workflowType = 'comprehensive') {
+  async orchestrateProjectWorkflow(projectId, workflowType = 'comprehensive', userId) {
     try {
       console.log(`Starting AI workflow for project ${projectId}: ${workflowType}`);
       
       // Get project context
-      const context = await projectContextStore.getProjectContext(projectId);
+      const context = await projectContextStore.getProjectContext(projectId, userId);
       
       // Get cross-component insights
-      const crossInsights = await projectContextStore.getCrossComponentInsights(projectId);
+      const crossInsights = await projectContextStore.getCrossComponentInsights(projectId, userId);
       
       let workflowResults = {};
       
       switch (workflowType) {
         case 'comprehensive':
-          workflowResults = await this.runComprehensiveWorkflow(context, crossInsights);
+          workflowResults = await this.runComprehensiveWorkflow(context, crossInsights, userId);
           break;
         case 'document_analysis':
           workflowResults = await this.runDocumentAnalysisWorkflow(context);
           break;
         case 'handwritten_analysis':
-          workflowResults = await this.runHandwrittenDocumentWorkflow(context);
+          workflowResults = await this.runHandwrittenDocumentWorkflow(context, userId);
           break;
         case 'specification_compliance':
           workflowResults = await this.runSpecificationComplianceWorkflow(context);
@@ -55,7 +55,7 @@ class AIWorkflowOrchestrator {
       }
       
       // Store AI insights
-      await this.storeWorkflowResults(projectId, workflowResults);
+      await this.storeWorkflowResults(projectId, workflowResults, userId);
       
       return {
         success: true,
@@ -75,7 +75,7 @@ class AIWorkflowOrchestrator {
    * Comprehensive workflow that analyzes all components with project management focus
    * FORMS ARE PRIMARY SOURCE OF TRUTH - Use forms first, then fall back to documents
    */
-  async runComprehensiveWorkflow(context, crossInsights) {
+  async runComprehensiveWorkflow(context, crossInsights, userId) {
     const results = {};
     
     // Step 1: Specification Compliance Check (uses forms if available)
@@ -99,7 +99,7 @@ class AIWorkflowOrchestrator {
     if ((!context.forms || context.forms.length === 0)) {
       const handwrittenDocs = context.documents.filter(doc => doc.type === 'handwritten');
       if (handwrittenDocs.length > 0) {
-        results.handwrittenAnalysis = await this.processHandwrittenDocuments(context, handwrittenDocs);
+        results.handwrittenAnalysis = await this.processHandwrittenDocuments(context, handwrittenDocs, userId);
       }
     }
     
@@ -234,7 +234,7 @@ class AIWorkflowOrchestrator {
   /**
    * Process handwritten documents and create organized Excel files
    */
-  async processHandwrittenDocuments(context, handwrittenDocs) {
+  async processHandwrittenDocuments(context, handwrittenDocs, userId) {
     try {
       const results = [];
       
@@ -248,7 +248,7 @@ class AIWorkflowOrchestrator {
         const organizedData = await this.organizeHandwrittenData(textExtraction, context);
         
         // Create Excel file
-        const excelFile = await this.createExcelFromHandwrittenData(organizedData, doc.name, context.project.id);
+        const excelFile = await this.createExcelFromHandwrittenData(organizedData, doc.name, context.project.id, userId);
         
         results.push({
           documentName: doc.name,
@@ -361,7 +361,7 @@ class AIWorkflowOrchestrator {
   /**
    * Create Excel file from organized handwritten data
    */
-  async createExcelFromHandwrittenData(organizedData, documentName, projectId) {
+  async createExcelFromHandwrittenData(organizedData, documentName, projectId, userId) {
     try {
       // This would integrate with a library like ExcelJS or similar
       // For now, we'll create a structured data object that can be converted to Excel
@@ -419,7 +419,7 @@ class AIWorkflowOrchestrator {
       };
       
       // Store the Excel data for download
-      await projectContextStore.addAIInsight(projectId, 'excel_export', excelData);
+      await projectContextStore.addAIInsight(projectId, 'excel_export', excelData, userId);
       
       return excelData;
     } catch (error) {
@@ -623,13 +623,13 @@ class AIWorkflowOrchestrator {
   /**
    * Handwritten document workflow
    */
-  async runHandwrittenDocumentWorkflow(context) {
+  async runHandwrittenDocumentWorkflow(context, userId) {
     const handwrittenDocs = context.documents.filter(doc => doc.type === 'handwritten');
     if (handwrittenDocs.length === 0) {
       throw new Error('No handwritten documents available for processing');
     }
     
-    return await this.processHandwrittenDocuments(context, handwrittenDocs);
+    return await this.processHandwrittenDocuments(context, handwrittenDocs, userId);
   }
 
   /**
@@ -967,11 +967,11 @@ class AIWorkflowOrchestrator {
   /**
    * Store workflow results in project context
    */
-  async storeWorkflowResults(projectId, results) {
+  async storeWorkflowResults(projectId, results, userId) {
     try {
       // Store each type of insight
       for (const [insightType, insight] of Object.entries(results)) {
-        await projectContextStore.addAIInsight(projectId, insightType, insight);
+        await projectContextStore.addAIInsight(projectId, insightType, insight, userId);
       }
     } catch (error) {
       console.error('Failed to store workflow results:', error);

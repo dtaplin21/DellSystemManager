@@ -2,6 +2,7 @@ console.log('✅ connected-workflow.js route file loaded');
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
 const aiWorkflowOrchestrator = require('../services/ai-workflow-orchestrator');
 const structuredWorkflowOrchestrator = require('../services/structured-workflow-orchestrator');
 const projectContextStore = require('../services/project-context-store');
@@ -9,17 +10,61 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 
+function mapConnectedWorkflowAuthError(error, res) {
+  if (!error) {
+    return false;
+  }
+
+  if (error.code === 'PROJECT_NOT_FOUND' || error.status === 404 || error.message === 'Project not found') {
+    res.status(404).json({ message: 'Project not found' });
+    return true;
+  }
+
+  if (error.code === 'AUTH_USER_REQUIRED' || error.status === 401) {
+    res.status(401).json({
+      message: 'Access denied. No token provided.',
+      code: 'NO_TOKEN'
+    });
+    return true;
+  }
+
+  return false;
+}
+
+function forwardedAuthHeaders(req) {
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+
+  if (typeof req.headers?.authorization === 'string' && req.headers.authorization.trim() !== '') {
+    headers.Authorization = req.headers.authorization;
+  }
+
+  return headers;
+}
+
+function isOwnerScopedFailure(error) {
+  return (
+    error?.code === 'PROJECT_NOT_FOUND' ||
+    error?.code === 'AUTH_USER_REQUIRED' ||
+    error?.status === 404 ||
+    error?.status === 401 ||
+    error?.message === 'Project not found'
+  );
+}
+
 /**
  * GET /api/connected-workflow/status/:projectId
  * Get the current status of connected workflows for a project
  */
-router.get('/status/:projectId', async (req, res) => {
+router.get('/status/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
+    const userId = req.user.id;
     
-    const context = await projectContextStore.getProjectContext(projectId);
-    const crossInsights = await projectContextStore.getCrossComponentInsights(projectId);
-    const aiInsights = await projectContextStore.getAIInsights(projectId);
+    const context = await projectContextStore.getProjectContext(projectId, userId);
+    const crossInsights = await projectContextStore.getCrossComponentInsights(projectId, userId);
+    const aiInsights = await projectContextStore.getAIInsights(projectId, userId);
     
     res.json({
       success: true,
@@ -45,6 +90,9 @@ router.get('/status/:projectId', async (req, res) => {
       ]
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error getting workflow status:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -54,17 +102,18 @@ router.get('/status/:projectId', async (req, res) => {
  * POST /api/connected-workflow/trigger/:projectId
  * Trigger a specific workflow for a project
  */
-router.post('/trigger/:projectId', async (req, res) => {
+router.post('/trigger/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { workflowType = 'comprehensive', triggerSource } = req.body;
+    const userId = req.user.id;
     
     console.log(`Triggering ${workflowType} workflow for project ${projectId} from ${triggerSource}`);
     
     if (workflowType === 'asbuilt_automation') {
       const runResult = await structuredWorkflowOrchestrator.runAsbuiltAutomation({
         projectId,
-        userId: req.user?.id,
+        userId,
         excelPath: req.body?.excelPath,
         domain: req.body?.domain,
         fileId: req.body?.fileId,
@@ -84,7 +133,7 @@ router.post('/trigger/:projectId', async (req, res) => {
       });
     }
 
-    const results = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType);
+    const results = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType, userId);
     
     res.json({
       success: true,
@@ -95,6 +144,9 @@ router.post('/trigger/:projectId', async (req, res) => {
       timestamp: new Date().toISOString()
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error triggering workflow:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -104,10 +156,11 @@ router.post('/trigger/:projectId', async (req, res) => {
  * POST /api/connected-workflow/auto-trigger/:projectId
  * Automatically trigger appropriate workflows based on data changes
  */
-router.post('/auto-trigger/:projectId', async (req, res) => {
+router.post('/auto-trigger/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { changeType, componentType, data } = req.body;
+    const userId = req.user.id;
     
     console.log(`Auto-triggering workflows for project ${projectId} due to ${changeType} in ${componentType}`);
     
@@ -151,8 +204,11 @@ router.post('/auto-trigger/:projectId', async (req, res) => {
     for (const workflowType of workflowsToTrigger) {
       try {
         console.log(`Triggering ${workflowType} workflow`);
-        results[workflowType] = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType);
+        results[workflowType] = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType, userId);
       } catch (error) {
+        if (isOwnerScopedFailure(error)) {
+          throw error;
+        }
         console.error(`Error in ${workflowType} workflow:`, error);
         results[workflowType] = { error: error.message };
       }
@@ -168,6 +224,9 @@ router.post('/auto-trigger/:projectId', async (req, res) => {
       timestamp: new Date().toISOString()
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error in auto-trigger:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -177,16 +236,17 @@ router.post('/auto-trigger/:projectId', async (req, res) => {
  * GET /api/connected-workflow/insights/:projectId
  * Get AI insights and recommendations for a project
  */
-router.get('/insights/:projectId', async (req, res) => {
+router.get('/insights/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { insightType } = req.query;
+    const userId = req.user.id;
     
     let insights;
     if (insightType) {
-      insights = await projectContextStore.getAIInsight(projectId, insightType);
+      insights = await projectContextStore.getAIInsight(projectId, insightType, userId);
     } else {
-      insights = await projectContextStore.getAIInsights(projectId);
+      insights = await projectContextStore.getAIInsights(projectId, userId);
     }
     
     res.json({
@@ -197,6 +257,9 @@ router.get('/insights/:projectId', async (req, res) => {
       timestamp: new Date().toISOString()
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error getting insights:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -206,12 +269,13 @@ router.get('/insights/:projectId', async (req, res) => {
  * GET /api/connected-workflow/excel-export/:projectId
  * Get Excel export data for handwritten documents
  */
-router.get('/excel-export/:projectId', async (req, res) => {
+router.get('/excel-export/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { documentName } = req.query;
+    const userId = req.user.id;
     
-    const excelData = await projectContextStore.getAIInsight(projectId, 'excel_export');
+    const excelData = await projectContextStore.getAIInsight(projectId, 'excel_export', userId);
     
     if (!excelData) {
       return res.status(404).json({ 
@@ -249,6 +313,9 @@ router.get('/excel-export/:projectId', async (req, res) => {
       timestamp: new Date().toISOString()
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error getting Excel export:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -258,22 +325,21 @@ router.get('/excel-export/:projectId', async (req, res) => {
  * POST /api/connected-workflow/update-context/:projectId
  * Update project context and trigger relevant workflows
  */
-router.post('/update-context/:projectId', async (req, res) => {
+router.post('/update-context/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { componentType, data, action } = req.body;
+    const userId = req.user.id;
     
     console.log(`Updating context for project ${projectId}: ${action} ${componentType}`);
     
     // Update the project context
-    await projectContextStore.updateProjectContext(projectId, componentType, data, action);
+    await projectContextStore.updateProjectContext(projectId, componentType, data, action, userId);
     
     // Trigger relevant workflows based on the update
     const autoTriggerResponse = await fetch(`${req.protocol}://${req.get('host')}/api/connected-workflow/auto-trigger/${projectId}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: forwardedAuthHeaders(req),
       body: JSON.stringify({
         changeType: action,
         componentType,
@@ -293,6 +359,9 @@ router.post('/update-context/:projectId', async (req, res) => {
       timestamp: new Date().toISOString()
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error updating context:', error);
     res.status(500).json({ success: false, error: error.message });
   }
@@ -302,13 +371,14 @@ router.post('/update-context/:projectId', async (req, res) => {
  * GET /api/connected-workflow/recommendations/:projectId
  * Get AI recommendations for a project
  */
-router.get('/recommendations/:projectId', async (req, res) => {
+router.get('/recommendations/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { category } = req.query;
+    const userId = req.user.id;
     
     // Get project management insights
-    const context = await projectContextStore.getProjectContext(projectId);
+    const context = await projectContextStore.getProjectContext(projectId, userId);
     const projectManagement = await aiWorkflowOrchestrator.runProjectManagementWorkflow(context);
     
     // Get action items
@@ -346,22 +416,26 @@ router.get('/recommendations/:projectId', async (req, res) => {
       });
     }
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error getting recommendations:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
 // AI Q&A endpoint for project-specific questions
-router.post('/ask-question/:projectId', async (req, res) => {
+router.post('/ask-question/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { question } = req.body;
+    const userId = req.user.id;
     if (!question) {
       return res.status(400).json({ error: 'No question provided.' });
     }
 
     // Get project context
-    const context = await projectContextStore.getProjectContext(projectId);
+    const context = await projectContextStore.getProjectContext(projectId, userId);
 
     // Compose context summary for the AI
     const contextSummary = `Project: ${context.project.name}\n` +
@@ -391,6 +465,9 @@ router.post('/ask-question/:projectId', async (req, res) => {
       references: [] // Optionally, add document references if you extract them
     });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('AI Q&A error:', error);
     res.status(500).json({ error: 'Failed to answer question.' });
   }
@@ -435,7 +512,7 @@ const upload = multer({
 });
 
 // Document upload endpoint
-router.post('/upload-document/:projectId', auth, upload.single('file'), async (req, res) => {
+router.post('/upload-document/:projectId', auth, requireProjectAccess, upload.single('file'), async (req, res) => {
   console.log('=== Document Upload Request Received ===');
   console.log('Request headers:', {
     'content-type': req.headers['content-type'],
@@ -448,6 +525,7 @@ router.post('/upload-document/:projectId', auth, upload.single('file'), async (r
   
   try {
     const { projectId } = req.params;
+    const userId = req.user.id;
     console.log('Project ID:', projectId);
     console.log('User info:', {
       id: req.user?.id,
@@ -479,15 +557,18 @@ router.post('/upload-document/:projectId', auth, upload.single('file'), async (r
       size: file.size,
       path: file.path,
       uploadedAt: new Date(),
-      uploadedBy: req.user ? req.user.id : 'anonymous',
+      uploadedBy: userId,
     };
     
     console.log('💾 Saving document metadata to projectContextStore:', docMeta);
-    await projectContextStore.updateDocuments(projectId, docMeta, 'add');
+    await projectContextStore.updateDocuments(projectId, docMeta, 'add', userId);
     console.log('✅ Document metadata saved successfully.');
     
     res.json({ success: true, document: docMeta });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('❌ Document upload failed:', error);
     console.error('Error stack:', error.stack);
     console.error('Error details:', {
@@ -500,15 +581,19 @@ router.post('/upload-document/:projectId', auth, upload.single('file'), async (r
 });
 
 // Get documents for a project
-router.get('/documents/:projectId', async (req, res) => {
+router.get('/documents/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
-    const context = await projectContextStore.getProjectContext(projectId);
+    const userId = req.user.id;
+    const context = await projectContextStore.getProjectContext(projectId, userId);
     res.json({ success: true, documents: context.documents });
   } catch (error) {
+    if (mapConnectedWorkflowAuthError(error, res)) {
+      return;
+    }
     console.error('Error fetching documents:', error);
     res.status(500).json({ success: false, error: error.message });
   }
 });
 
-module.exports = router; 
+module.exports = router;

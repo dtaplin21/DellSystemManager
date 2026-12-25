@@ -2,6 +2,20 @@ const { Pool } = require('pg');
 const { v4: uuidv4 } = require('uuid');
 require('dotenv').config();
 
+function authUserRequiredError() {
+  const error = new Error('Authenticated user ID is required');
+  error.code = 'AUTH_USER_REQUIRED';
+  error.status = 401;
+  return error;
+}
+
+function projectNotFoundError() {
+  const error = new Error('Project not found');
+  error.code = 'PROJECT_NOT_FOUND';
+  error.status = 404;
+  return error;
+}
+
 class AsbuiltService {
   constructor() {
     this.pool = new Pool({
@@ -10,10 +24,67 @@ class AsbuiltService {
     });
   }
 
+  _requireUserId(userId) {
+    if (typeof userId !== 'string' || userId.trim() === '') {
+      throw authUserRequiredError();
+    }
+    return userId;
+  }
+
+  /**
+   * Privileged pool connections bypass RLS, so every operation must prove
+   * projects.id + projects.user_id before reading or writing child rows.
+   */
+  async _assertOwnedProject(client, projectId, userId) {
+    this._requireUserId(userId);
+    if (!projectId) {
+      throw projectNotFoundError();
+    }
+
+    const result = await client.query(
+      `SELECT id FROM projects WHERE id = $1 AND user_id = $2`,
+      [projectId, userId]
+    );
+
+    if (!result.rows.length) {
+      throw projectNotFoundError();
+    }
+
+    return result.rows[0];
+  }
+
+  async _getOwnedRecord(client, recordId, userId) {
+    this._requireUserId(userId);
+    if (!recordId) {
+      return null;
+    }
+
+    const recordResult = await client.query(
+      `SELECT * FROM asbuilt_records WHERE id = $1`,
+      [recordId]
+    );
+
+    if (!recordResult.rows.length) {
+      return null;
+    }
+
+    const record = recordResult.rows[0];
+    const ownerResult = await client.query(
+      `SELECT id FROM projects WHERE id = $1 AND user_id = $2`,
+      [record.project_id, userId]
+    );
+
+    if (!ownerResult.rows.length) {
+      return null;
+    }
+
+    return record;
+  }
+
   /**
    * Create a new as-built record
    */
-  async createRecord(recordData) {
+  async createRecord(recordData, userId) {
     const client = await this.pool.connect();
     try {
       const {
@@ -32,6 +103,8 @@ class AsbuiltService {
         locationDistance, // Structured: distance in feet
         locationDirection // Structured: "north", "south", "east", "west"
       } = recordData;
+
+      await this._assertOwnedProject(client, projectId, userId);
 
       // Generate locationDescription from structured fields if not provided
       let finalLocationDescription = locationDescription;
@@ -90,7 +163,7 @@ class AsbuiltService {
         JSON.stringify(mappedData),
         aiConfidence,
         requiresReview || false,
-        createdBy,
+        createdBy || userId,
         source,
         'pending', // New forms start as pending
         finalLocationDescription || null,
@@ -109,9 +182,11 @@ class AsbuiltService {
   /**
    * Find existing record matching project, panel, domain, and raw_data payload.
    */
-  async findRecordByRawData({ projectId, panelId, domain, rawData }) {
+  async findRecordByRawData({ projectId, panelId, domain, rawData }, userId) {
     const client = await this.pool.connect();
     try {
+      await this._assertOwnedProject(client, projectId, userId);
+
       const query = `
         SELECT id
         FROM asbuilt_records
@@ -133,9 +208,11 @@ class AsbuiltService {
   /**
    * Get all records for a specific panel
    */
-  async getPanelRecords(projectId, panelId) {
+  async getPanelRecords(projectId, panelId, userId) {
     const client = await this.pool.connect();
     try {
+      await this._assertOwnedProject(client, projectId, userId);
+
       const query = `
         SELECT * FROM asbuilt_records 
         WHERE project_id = $1 AND panel_id = $2
@@ -152,9 +229,11 @@ class AsbuiltService {
   /**
    * Get records by domain
    */
-  async getRecordsByDomain(projectId, domain) {
+  async getRecordsByDomain(projectId, domain, userId) {
     const client = await this.pool.connect();
     try {
+      await this._assertOwnedProject(client, projectId, userId);
+
       const query = `
         SELECT * FROM asbuilt_records 
         WHERE project_id = $1 AND domain = $2
@@ -171,9 +250,11 @@ class AsbuiltService {
   /**
    * Get project summary statistics
    */
-  async getProjectSummary(projectId) {
+  async getProjectSummary(projectId, userId) {
     const client = await this.pool.connect();
     try {
+      await this._assertOwnedProject(client, projectId, userId);
+
       // Get domain statistics
       const domainQuery = `
         SELECT 
@@ -221,30 +302,16 @@ class AsbuiltService {
   }
 
   /**
-   * Get all records for a project
-   */
-  async getProjectRecords(projectId) {
-    const client = await this.pool.connect();
-    try {
-      const query = `
-        SELECT * FROM asbuilt_records 
-        WHERE project_id = $1
-        ORDER BY created_at DESC
-      `;
-      
-      const result = await client.query(query, [projectId]);
-      return result.rows;
-    } finally {
-      client.release();
-    }
-  }
-
-  /**
    * Update a record
    */
-  async updateRecord(recordId, updateData) {
+  async updateRecord(recordId, updateData, userId) {
     const client = await this.pool.connect();
     try {
+      const ownedRecord = await this._getOwnedRecord(client, recordId, userId);
+      if (!ownedRecord) {
+        return undefined;
+      }
+
       const {
         mappedData,
         aiConfidence,
@@ -259,6 +326,7 @@ class AsbuiltService {
           requires_review = $3,
           updated_at = NOW()
         WHERE id = $4
+          AND project_id = $5
         RETURNING *
       `;
 
@@ -266,7 +334,8 @@ class AsbuiltService {
         JSON.stringify(mappedData),
         aiConfidence,
         requiresReview,
-        recordId
+        recordId,
+        ownedRecord.project_id
       ];
 
       const result = await client.query(query, values);
@@ -279,11 +348,16 @@ class AsbuiltService {
   /**
    * Delete a record
    */
-  async deleteRecord(recordId) {
+  async deleteRecord(recordId, userId) {
     const client = await this.pool.connect();
     try {
-      const query = 'DELETE FROM asbuilt_records WHERE id = $1 RETURNING *';
-      const result = await client.query(query, [recordId]);
+      const ownedRecord = await this._getOwnedRecord(client, recordId, userId);
+      if (!ownedRecord) {
+        return undefined;
+      }
+
+      const query = 'DELETE FROM asbuilt_records WHERE asbuilt_records.id = $1 AND asbuilt_records.project_id = $2 RETURNING *';
+      const result = await client.query(query, [recordId, ownedRecord.project_id]);
       return result.rows[0];
     } finally {
       client.release();
@@ -293,9 +367,11 @@ class AsbuiltService {
   /**
    * Get all records for a project
    */
-  async getProjectRecords(projectId, limit = 100, offset = 0) {
+  async getProjectRecords(projectId, userId, limit = 100, offset = 0) {
     const client = await this.pool.connect();
     try {
+      await this._assertOwnedProject(client, projectId, userId);
+
       const query = `
         SELECT * FROM asbuilt_records 
         WHERE project_id = $1
@@ -319,21 +395,14 @@ class AsbuiltService {
   /**
    * Get a single as-built record by ID
    */
-  async getRecordById(recordId) {
+  async getRecordById(recordId, userId) {
     const client = await this.pool.connect();
     try {
-      const query = `
-        SELECT * FROM asbuilt_records 
-        WHERE id = $1
-      `;
+      const record = await this._getOwnedRecord(client, recordId, userId);
       
-      const result = await client.query(query, [recordId]);
-      
-      if (result.rows.length === 0) {
+      if (!record) {
         return null;
       }
-      
-      const record = result.rows[0];
       
       // Parse JSON fields (they come as strings from PostgreSQL)
       record.raw_data = typeof record.raw_data === 'string' ? JSON.parse(record.raw_data) : record.raw_data;

@@ -25,10 +25,12 @@ export async function findPanelIdByIdentifier(
     console.log('🔍 [Reconciliation] Looking up panel by identifier:', identifier);
     
     // Try to get panel layout from backend
+    const { getRequiredAuthHeaders } = await import('./api');
+    const authHeaders = await getRequiredAuthHeaders();
     const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panels/layout/${projectId}`, {
       headers: {
         'Content-Type': 'application/json',
-        ...(process.env.NODE_ENV === 'development' && { 'x-dev-bypass': 'true' }),
+        ...authHeaders,
       },
       credentials: 'include',
     });

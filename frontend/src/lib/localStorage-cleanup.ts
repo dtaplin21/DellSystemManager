@@ -58,12 +58,14 @@ export async function cleanupStalePanelIds(
     // Fetch valid panel IDs from backend
     onProgress?.('🔄 Fetching valid panel IDs from database...');
     
+    const { getRequiredAuthHeaders } = await import('./api');
+    const authHeaders = await getRequiredAuthHeaders();
     const response = await fetch(
       `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panels/layout/${projectId}`,
       {
         headers: {
           'Content-Type': 'application/json',
-          ...(process.env.NODE_ENV === 'development' && { 'x-dev-bypass': 'true' }),
+          ...authHeaders,
         },
         credentials: 'include',
       }

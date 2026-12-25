@@ -417,7 +417,7 @@ router.post('/chat', auth, async (req, res) => {
           {
             headers: {
               'Content-Type': 'application/json',
-              ...(req.headers['x-dev-bypass'] && { 'x-dev-bypass': req.headers['x-dev-bypass'] })
+              ...(req.headers.authorization && { Authorization: req.headers.authorization })
             },
             timeout: 300000 // Increased to 5 minutes (300s) for AI operations - accounts for cold starts (30-60s), OpenAI processing (30-120s), browser automation (30-60s), and network latency
           }
@@ -516,7 +516,7 @@ router.post('/chat', auth, async (req, res) => {
       }
     }
 
-    const layout = await panelLayoutService.getLayout(projectId);
+    const layout = await panelLayoutService.getLayout(projectId, req.user.id);
     let updatedPanels = layout?.panels || [];
     const normalizedMessage = userMessage.toLowerCase();
     let handled = false;
@@ -536,7 +536,7 @@ router.post('/chat', auth, async (req, res) => {
       const strategyMatch = normalizedMessage.match(/material|labor|grid|balanced/);
       const strategy = strategyMatch ? strategyMatch[0].trim() : 'balanced';
 
-      const optimizedPanels = await panelLayoutService.optimizeLayout(projectId, { strategy });
+      const optimizedPanels = await panelLayoutService.optimizeLayout(projectId, { strategy }, req.user.id);
       updatedPanels = optimizedPanels;
       handled = true;
       actionContext = { lastAction: 'optimize' };
@@ -570,8 +570,8 @@ router.post('/chat', auth, async (req, res) => {
         panelPayload.position = coordinates;
       }
 
-      const newPanel = await panelLayoutService.createPanel(projectId, panelPayload);
-      updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+      const newPanel = await panelLayoutService.createPanel(projectId, panelPayload, req.user.id);
+      updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
       handled = true;
       const panelIdentifier = newPanel.panelNumber || newPanel.id;
       actionContext = { lastAction: 'create', panelNumber: panelIdentifier };
@@ -618,8 +618,8 @@ router.post('/chat', auth, async (req, res) => {
             const movedPanel = await panelLayoutService.movePanel(projectId, getPreferredPanelIdentifier(panel), {
               x: newPosition.x,
               y: newPosition.y
-            });
-            updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+            }, req.user.id);
+            updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
             handled = true;
             const panelIdentifier = movedPanel.panelNumber || movedPanel.id;
             actionContext = { lastAction: 'move', panelNumber: panelIdentifier };
@@ -672,8 +672,8 @@ router.post('/chat', auth, async (req, res) => {
             const resizedPanel = await panelLayoutService.updatePanelProperties(projectId, getPreferredPanelIdentifier(panel), {
               width,
               height
-            });
-            updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+            }, req.user.id);
+            updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
             handled = true;
             const panelIdentifier = resizedPanel.panelNumber || resizedPanel.id;
             actionContext = { lastAction: 'resize', panelNumber: panelIdentifier };
@@ -710,8 +710,8 @@ router.post('/chat', auth, async (req, res) => {
             reply = `Tell me the rotation angle, for example "Rotate panel ${panel.panelNumber || panel.id} by 15 degrees".`;
             handled = true;
           } else {
-            const rotatedPanel = await panelLayoutService.updatePanelProperties(projectId, getPreferredPanelIdentifier(panel), { rotation });
-            updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+            const rotatedPanel = await panelLayoutService.updatePanelProperties(projectId, getPreferredPanelIdentifier(panel), { rotation }, req.user.id);
+            updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
             handled = true;
             const panelIdentifier = rotatedPanel.panelNumber || rotatedPanel.id;
             actionContext = { lastAction: 'rotate', panelNumber: panelIdentifier };
@@ -743,8 +743,8 @@ router.post('/chat', auth, async (req, res) => {
           reply = `I could not find panel ${identifier}.`;
           handled = true;
         } else {
-          await panelLayoutService.deletePanel(projectId, panel.id);
-          updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+          await panelLayoutService.deletePanel(projectId, panel.id, req.user.id);
+          updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
           handled = true;
           actionContext = { lastAction: 'delete' };
 
@@ -809,7 +809,8 @@ router.post('/chat', auth, async (req, res) => {
               const movedPanel = await panelLayoutService.movePanel(
                 projectId,
                 operation.payload.panelId,
-                operation.payload.newPosition
+                operation.payload.newPosition,
+                req.user.id
               );
               batchResults.push({ success: true, panelId: operation.payload.panelId });
             } catch (error) {
@@ -821,7 +822,7 @@ router.post('/chat', auth, async (req, res) => {
             }
           }
           
-          updatedPanels = (await panelLayoutService.getLayout(projectId)).panels;
+          updatedPanels = (await panelLayoutService.getLayout(projectId, req.user.id)).panels;
           handled = true;
           actionContext = { lastAction: 'reorder', panelCount: operations.length };
 
@@ -1250,7 +1251,7 @@ router.post('/automate-layout', requireAuth, async (req, res) => {
 });
 
 // New endpoint to execute AI-generated layout actions
-router.post('/execute-ai-layout', requireAuth, async (req, res) => {
+router.post('/execute-ai-layout', auth, async (req, res) => {
   try {
     const { projectId, actions } = req.body;
 
@@ -1269,7 +1270,7 @@ router.post('/execute-ai-layout', requireAuth, async (req, res) => {
       try {
         switch (action.type) {
           case 'CREATE_PANEL':
-            const newPanel = await panelLayoutService.createPanel(projectId, action.data || action.payload);
+            const newPanel = await panelLayoutService.createPanel(projectId, action.data || action.payload, req.user.id);
             results.push({ 
               success: true, 
               type: 'CREATE_PANEL', 
@@ -1309,7 +1310,8 @@ router.post('/execute-ai-layout', requireAuth, async (req, res) => {
             const movedPanel = await panelLayoutService.movePanel(
               projectId, 
               moveData.panelId, 
-              moveData.newPosition
+              moveData.newPosition,
+              req.user.id
             );
             results.push({ 
               success: true, 
@@ -1322,7 +1324,8 @@ router.post('/execute-ai-layout', requireAuth, async (req, res) => {
           case 'DELETE_PANEL':
             const deleteResult = await panelLayoutService.deletePanel(
               projectId, 
-              (action.data || action.payload).panelId
+              (action.data || action.payload).panelId,
+              req.user.id
             );
             results.push({ 
               success: true, 

@@ -1,14 +1,23 @@
 const { createClient } = require('@supabase/supabase-js');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
+const path = require('path');
+
+require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
 // Configuration
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const DATABASE_URL = process.env.DATABASE_URL;
+const IMPORT_TEMP_PASSWORD = process.env.IMPORT_TEMP_PASSWORD || process.env.TEMP_USER_PASSWORD;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DATABASE_URL) {
   console.error('Missing required environment variables');
+  process.exit(1);
+}
+
+if (!IMPORT_TEMP_PASSWORD) {
+  console.error('Missing required environment variable: IMPORT_TEMP_PASSWORD or TEMP_USER_PASSWORD');
   process.exit(1);
 }
 
@@ -48,7 +57,7 @@ async function importUsers() {
         // Note: We need to use the service role key to create users with existing passwords
         const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
           email: user.email,
-          password: 'temporary-password-123', // We'll update this in the next step
+          password: IMPORT_TEMP_PASSWORD,
           email_confirm: true,
           user_metadata: {
             display_name: user.display_name,

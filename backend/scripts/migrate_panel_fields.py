@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 import psycopg2
 from uuid import uuid4
 
@@ -26,8 +28,15 @@ def map_panel_to_canonical(panel):
         'color': panel.get('color') or panel.get('fill', '#3b82f6'),
     }
 
+def get_database_url():
+    database_url = os.environ.get('DATABASE_URL') or os.environ.get('SUPABASE_DB_URL')
+    if not database_url:
+        print('Missing required environment variable: DATABASE_URL or SUPABASE_DB_URL', file=sys.stderr)
+        sys.exit(1)
+    return database_url
+
 def migrate():
-    conn = psycopg2.connect('postgresql://user:password@localhost:5432/yourdb')
+    conn = psycopg2.connect(get_database_url())
     cur = conn.cursor()
     cur.execute('SELECT id, panels FROM panel_layouts')
     rows = cur.fetchall()

@@ -5,14 +5,21 @@ const { v4: uuidv4 } = require('uuid');
 class FormToPanelService {
   constructor() {
     this.asbuiltService = new AsbuiltService();
-    this.panelLayoutService = new PanelLayoutService();
+    this.panelLayoutService = PanelLayoutService;
   }
 
   /**
    * Read all forms for a project and generate panel creation instructions
    */
-  async generatePanelCreationInstructions(projectId) {
+  async generatePanelCreationInstructions(projectId, userId) {
     try {
+      if (typeof userId !== 'string' || userId.trim() === '') {
+        const error = new Error('Authenticated user ID is required');
+        error.code = 'AUTH_USER_REQUIRED';
+        error.status = 401;
+        throw error;
+      }
+
       // Get all forms for the project (with pagination to get all)
       let allRecords = [];
       let offset = 0;
@@ -20,7 +27,7 @@ class FormToPanelService {
       let hasMore = true;
 
       while (hasMore) {
-        const batch = await this.asbuiltService.getProjectRecords(projectId, limit, offset);
+        const batch = await this.asbuiltService.getProjectRecords(projectId, userId, limit, offset);
         allRecords = allRecords.concat(batch);
         offset += limit;
         hasMore = batch.length === limit;
@@ -188,7 +195,14 @@ class FormToPanelService {
   /**
    * Convert form instructions to actual panels in panel layout
    */
-  async createPanelsFromInstructions(projectId, instructions) {
+  async createPanelsFromInstructions(projectId, instructions, userId) {
+    if (typeof userId !== 'string' || userId.trim() === '') {
+      const error = new Error('Authenticated user ID is required');
+      error.code = 'AUTH_USER_REQUIRED';
+      error.status = 401;
+      throw error;
+    }
+
     const results = {
       panelsCreated: 0,
       repairsAdded: 0,
@@ -216,7 +230,7 @@ class FormToPanelService {
               sourceType: panelInstruction.sourceType,
               ...panelInstruction.metadata
             }
-          });
+          }, userId);
           results.panelsCreated++;
         } catch (error) {
           results.errors.push({
@@ -275,13 +289,13 @@ class FormToPanelService {
   /**
    * Sync all forms to panel layout for a project
    */
-  async syncFormsToPanelLayout(projectId) {
+  async syncFormsToPanelLayout(projectId, userId) {
     try {
       // Generate instructions from forms
-      const instructions = await this.generatePanelCreationInstructions(projectId);
+      const instructions = await this.generatePanelCreationInstructions(projectId, userId);
 
       // Create panels from instructions
-      const results = await this.createPanelsFromInstructions(projectId, instructions);
+      const results = await this.createPanelsFromInstructions(projectId, instructions, userId);
 
       return {
         success: true,

@@ -3,16 +3,78 @@ const { panelLayouts, projects } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { v4: uuidv4 } = require('uuid');
 
+function authUserRequiredError() {
+  const error = new Error('Authenticated user ID is required');
+  error.code = 'AUTH_USER_REQUIRED';
+  error.status = 401;
+  return error;
+}
+
+function projectNotFoundError() {
+  const error = new Error('Project not found');
+  error.code = 'PROJECT_NOT_FOUND';
+  error.status = 404;
+  return error;
+}
+
 class PanelLayoutService {
+  _requireUserId(userId) {
+    if (typeof userId !== 'string' || userId.trim() === '') {
+      throw authUserRequiredError();
+    }
+    return userId;
+  }
+
+  _parseJsonArray(value) {
+    if (Array.isArray(value)) {
+      return value;
+    }
+    if (typeof value === 'string') {
+      return JSON.parse(value || '[]');
+    }
+    return [];
+  }
+
+  /**
+   * Verify the authenticated user owns the project before any child read/write.
+   * Privileged DB roles bypass RLS, so this check is mandatory.
+   */
+  async _assertOwnedProject(projectId, userId) {
+    this._requireUserId(userId);
+    if (!projectId) {
+      throw projectNotFoundError();
+    }
+
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, projectId),
+        eq(projects.userId, userId)
+      ));
+
+    if (!project) {
+      throw projectNotFoundError();
+    }
+
+    return project;
+  }
+
+  async _getOwnedLayout(projectId, userId) {
+    await this._assertOwnedProject(projectId, userId);
+    const [existingLayout] = await db
+      .select()
+      .from(panelLayouts)
+      .where(eq(panelLayouts.projectId, projectId));
+    return existingLayout || null;
+  }
+
   /**
    * Check if a panel exists in the project
    */
-  async checkPanelExists(projectId, panelId) {
+  async checkPanelExists(projectId, panelId, userId) {
     try {
-      const [existingLayout] = await db
-        .select()
-        .from(panelLayouts)
-        .where(eq(panelLayouts.projectId, projectId));
+      const existingLayout = await this._getOwnedLayout(projectId, userId);
 
       if (!existingLayout) {
         return false;
@@ -20,11 +82,7 @@ class PanelLayoutService {
 
       let currentPanels = [];
       try {
-        if (Array.isArray(existingLayout.panels)) {
-          currentPanels = existingLayout.panels;
-        } else if (typeof existingLayout.panels === 'string') {
-          currentPanels = JSON.parse(existingLayout.panels || '[]');
-        }
+        currentPanels = this._parseJsonArray(existingLayout.panels);
       } catch (error) {
         console.error('Error parsing panels in checkPanelExists:', error);
         return false;
@@ -37,6 +95,9 @@ class PanelLayoutService {
         `panel-${projectId}-${p.x}-${p.y}-${p.width}-${p.height}` === panelId
       );
     } catch (error) {
+      if (error.code === 'AUTH_USER_REQUIRED' || error.code === 'PROJECT_NOT_FOUND') {
+        throw error;
+      }
       console.error('Error checking panel existence:', error);
       return false;
     }
@@ -45,17 +106,9 @@ class PanelLayoutService {
   /**
    * Create a single panel in the layout
    */
-  async createPanel(projectId, panelData) {
+  async createPanel(projectId, panelData, userId) {
     try {
-      // Validate project exists
-      const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-      if (!project) {
-        throw new Error('Project not found');
-      }
+      const project = await this._assertOwnedProject(projectId, userId);
 
       // Get existing panel layout or create new one
       let [existingLayout] = await db
@@ -151,13 +204,15 @@ class PanelLayoutService {
   /**
    * Move a panel to a new position
    */
-  async movePanel(projectId, panelId, newPosition) {
+  async movePanel(projectId, panelId, newPosition, userId) {
     try {
       console.log('🔍 [movePanel] Starting panel move:', {
         projectId,
         panelId,
         newPosition
       });
+
+      this._requireUserId(userId);
 
       // Validate panelId parameter
       if (!panelId || typeof panelId !== 'string' || panelId.trim() === '') {
@@ -213,6 +268,8 @@ class PanelLayoutService {
           throw new Error('Invalid rotation: must be a finite number');
         }
       }
+
+      await this._assertOwnedProject(projectId, userId);
 
       const [existingLayout] = await db
         .select()
@@ -345,8 +402,10 @@ class PanelLayoutService {
   /**
    * Update panel properties such as dimensions, rotation, or metadata
    */
-  async updatePanelProperties(projectId, panelIdentifier, updates = {}) {
+  async updatePanelProperties(projectId, panelIdentifier, updates = {}, userId) {
     try {
+      this._requireUserId(userId);
+
       if (!projectId) {
         throw new Error('Project ID is required');
       }
@@ -365,6 +424,8 @@ class PanelLayoutService {
       if (!hasAllowedField) {
         throw new Error(`No valid update fields provided. Allowed fields: ${Array.from(ALLOWED_FIELDS).join(', ')}`);
       }
+
+      await this._assertOwnedProject(projectId, userId);
 
       const [existingLayout] = await db
         .select()
@@ -477,9 +538,11 @@ class PanelLayoutService {
   /**
    * Delete a panel from the layout
    */
-  async deletePanel(projectId, panelId) {
+  async deletePanel(projectId, panelId, userId) {
     try {
       console.log('🔍 [deletePanel] Starting deletion:', { projectId, panelId });
+
+      await this._assertOwnedProject(projectId, userId);
       
       const [existingLayout] = await db
         .select()
@@ -540,13 +603,14 @@ class PanelLayoutService {
   /**
    * Create multiple panels in batch
    */
-  async batchCreatePanels(projectId, panelsArray) {
+  async batchCreatePanels(projectId, panelsArray, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
       const results = [];
       
       for (const panelData of panelsArray) {
         try {
-          const newPanel = await this.createPanel(projectId, panelData);
+          const newPanel = await this.createPanel(projectId, panelData, userId);
           results.push({ success: true, panel: newPanel });
         } catch (error) {
           results.push({ success: false, error: error.message, panelData });
@@ -563,8 +627,10 @@ class PanelLayoutService {
   /**
    * Get the current layout for a project
    */
-  async getLayout(projectId) {
+  async getLayout(projectId, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       // Explicitly select columns including cardinalDirection (after migration)
       const [layout] = await db
         .select({
@@ -617,11 +683,72 @@ class PanelLayoutService {
   }
 
   /**
+   * Return the existing layout or create a default one after ownership succeeds.
+   */
+  async getOrCreateLayout(projectId, userId) {
+    try {
+      const project = await this._assertOwnedProject(projectId, userId);
+
+      let [layout] = await db
+        .select()
+        .from(panelLayouts)
+        .where(eq(panelLayouts.projectId, projectId));
+
+      if (!layout) {
+        const inserted = await db.insert(panelLayouts).values({
+          id: uuidv4(),
+          projectId,
+          panels: [],
+          patches: [],
+          destructiveTests: [],
+          width: project.layoutWidth || 4000,
+          height: project.layoutHeight || 4000,
+          scale: project.scale || 1,
+          lastUpdated: new Date()
+        }).returning();
+        layout = Array.isArray(inserted) ? inserted[0] : inserted;
+      }
+
+      if (!layout) {
+        const [created] = await db
+          .select()
+          .from(panelLayouts)
+          .where(eq(panelLayouts.projectId, projectId));
+        layout = created;
+      }
+
+      let currentPanels = [];
+      try {
+        currentPanels = this._parseJsonArray(layout?.panels);
+      } catch (error) {
+        console.error('Error parsing panels in getOrCreateLayout:', error);
+        currentPanels = [];
+      }
+
+      return {
+        id: layout?.id,
+        projectId,
+        panels: currentPanels,
+        patches: Array.isArray(layout?.patches) ? layout.patches : [],
+        destructiveTests: Array.isArray(layout?.destructiveTests) ? layout.destructiveTests : [],
+        width: parseFloat(layout?.width) || 4000,
+        height: parseFloat(layout?.height) || 4000,
+        scale: parseFloat(layout?.scale) || 1.0,
+        lastUpdated: layout?.lastUpdated
+      };
+    } catch (error) {
+      console.error('Error getting or creating layout:', error);
+      throw error;
+    }
+  }
+
+  /**
    * Optimize layout based on constraints
    */
-  async optimizeLayout(projectId, constraints = {}) {
+  async optimizeLayout(projectId, constraints = {}, userId) {
     try {
-      const layout = await this.getLayout(projectId);
+      await this._assertOwnedProject(projectId, userId);
+      const layout = await this.getLayout(projectId, userId);
       const { panels: currentPanels } = layout;
 
       // Apply optimization logic based on constraints
@@ -739,7 +866,6 @@ class PanelLayoutService {
    * Balanced optimization
    */
   optimizeBalanced(panels, spacing = 10) {
-    // Combine material and labor efficiency, preserving all properties
     const materialOptimized = this.optimizeMaterialEfficiency(panels);
     return this.optimizeGridLayout(materialOptimized, spacing);
   }
@@ -749,12 +875,9 @@ class PanelLayoutService {
   /**
    * Get all patches for a project
    */
-  async getPatches(projectId) {
+  async getPatches(projectId, userId) {
     try {
-      const [existingLayout] = await db
-        .select()
-        .from(panelLayouts)
-        .where(eq(panelLayouts.projectId, projectId));
+      const existingLayout = await this._getOwnedLayout(projectId, userId);
 
       if (!existingLayout) {
         return [];
@@ -782,16 +905,9 @@ class PanelLayoutService {
   /**
    * Create a patch
    */
-  async createPatch(projectId, patchData) {
+  async createPatch(projectId, patchData, userId) {
     try {
-      const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-      if (!project) {
-        throw new Error('Project not found');
-      }
+      const project = await this._assertOwnedProject(projectId, userId);
 
       let [existingLayout] = await db
         .select()
@@ -868,8 +984,10 @@ class PanelLayoutService {
   /**
    * Update a patch
    */
-  async updatePatch(projectId, patchId, updates) {
+  async updatePatch(projectId, patchId, updates, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       const [existingLayout] = await db
         .select()
         .from(panelLayouts)
@@ -919,8 +1037,10 @@ class PanelLayoutService {
   /**
    * Delete a patch
    */
-  async deletePatch(projectId, patchId) {
+  async deletePatch(projectId, patchId, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       const [existingLayout] = await db
         .select()
         .from(panelLayouts)
@@ -967,8 +1087,10 @@ class PanelLayoutService {
   /**
    * Get all destructive tests for a project
    */
-  async getDestructiveTests(projectId) {
+  async getDestructiveTests(projectId, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       // Explicitly select columns including cardinalDirection (after migration)
       const [existingLayout] = await db
         .select({
@@ -1012,16 +1134,9 @@ class PanelLayoutService {
   /**
    * Create a destructive test
    */
-  async createDestructiveTest(projectId, testData) {
+  async createDestructiveTest(projectId, testData, userId) {
     try {
-      const [project] = await db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, projectId));
-
-      if (!project) {
-        throw new Error('Project not found');
-      }
+      const project = await this._assertOwnedProject(projectId, userId);
 
       let [existingLayout] = await db
         .select()
@@ -1098,8 +1213,10 @@ class PanelLayoutService {
   /**
    * Update a destructive test
    */
-  async updateDestructiveTest(projectId, testId, updates) {
+  async updateDestructiveTest(projectId, testId, updates, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       // Explicitly select columns including cardinalDirection (after migration)
       const [existingLayout] = await db
         .select({
@@ -1161,8 +1278,10 @@ class PanelLayoutService {
   /**
    * Delete a destructive test
    */
-  async deleteDestructiveTest(projectId, testId) {
+  async deleteDestructiveTest(projectId, testId, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
+
       // Explicitly select columns including cardinalDirection (after migration)
       const [existingLayout] = await db
         .select({
@@ -1217,4 +1336,4 @@ class PanelLayoutService {
   }
 }
 
-module.exports = new PanelLayoutService(); 
+module.exports = new PanelLayoutService();

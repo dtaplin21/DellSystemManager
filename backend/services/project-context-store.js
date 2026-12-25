@@ -1,33 +1,105 @@
 const { db } = require('../db/index');
 const { projects, documents, panelLayouts, qcData } = require('../db/schema');
-const { eq } = require('drizzle-orm');
+const { eq, and } = require('drizzle-orm');
 const { v4: uuidv4 } = require('uuid');
-const AsbuiltService = require('./asbuiltService');
+
+function authUserRequiredError() {
+  const error = new Error('Authenticated user ID is required');
+  error.code = 'AUTH_USER_REQUIRED';
+  error.status = 401;
+  return error;
+}
+
+function projectNotFoundError() {
+  const error = new Error('Project not found');
+  error.code = 'PROJECT_NOT_FOUND';
+  error.status = 404;
+  return error;
+}
 
 class ProjectContextStore {
   constructor() {
     this.contextCache = new Map(); // In-memory cache for active projects
-    this.asbuiltService = new AsbuiltService();
+    this.asbuiltService = null;
+  }
+
+  _getAsbuiltService() {
+    if (!this.asbuiltService) {
+      const AsbuiltService = require('./asbuiltService');
+      this.asbuiltService = new AsbuiltService();
+    }
+    return this.asbuiltService;
+  }
+
+  _requireUserId(userId) {
+    if (typeof userId !== 'string' || userId.trim() === '') {
+      throw authUserRequiredError();
+    }
+    return userId.trim();
+  }
+
+  /**
+   * Privileged DB access bypasses RLS, so every read or write must prove
+   * projects.id + projects.user_id for the authenticated caller first.
+   */
+  async _assertOwnedProject(projectId, userId) {
+    const callerId = this._requireUserId(userId);
+    if (!projectId) {
+      throw projectNotFoundError();
+    }
+
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(and(
+        eq(projects.id, projectId),
+        eq(projects.userId, callerId)
+      ));
+
+    if (!project) {
+      throw projectNotFoundError();
+    }
+
+    return { callerId, project };
+  }
+
+  _cacheKey(projectId, userId) {
+    return `${projectId}::${userId}`;
+  }
+
+  _invalidateProjectCache(projectId) {
+    const prefix = `${projectId}::`;
+    for (const key of Array.from(this.contextCache.keys())) {
+      if (key === projectId || String(key).startsWith(prefix)) {
+        this.contextCache.delete(key);
+      }
+    }
   }
 
   /**
    * Get comprehensive project context for AI workflows
    */
-  async getProjectContext(projectId) {
+  async getProjectContext(projectId, userId) {
     try {
+      const callerId = this._requireUserId(userId);
+      const cacheKey = this._cacheKey(projectId, callerId);
+
       // Check cache first
-      if (this.contextCache.has(projectId)) {
-        return this.contextCache.get(projectId);
+      if (this.contextCache.has(cacheKey)) {
+        return this.contextCache.get(cacheKey);
       }
 
-      // Fetch all project data
+      // Fetch the project only when the caller owns it
       const [project] = await db
         .select()
         .from(projects)
-        .where(eq(projects.id, projectId));
+        .where(and(
+          eq(projects.id, projectId),
+          eq(projects.userId, callerId)
+        ));
 
       if (!project) {
-        throw new Error('Project not found');
+        throw projectNotFoundError();
       }
 
       // Fetch related documents
@@ -57,7 +129,7 @@ class ProjectContextStore {
         let hasMore = true;
         
         while (hasMore) {
-          const batch = await this.asbuiltService.getProjectRecords(projectId, limit, offset);
+          const batch = await this._getAsbuiltService().getProjectRecords(projectId, callerId, limit, offset);
           formsData = formsData.concat(batch);
           offset += limit;
           hasMore = batch.length === limit;
@@ -126,8 +198,8 @@ class ProjectContextStore {
         lastUpdated: new Date().toISOString()
       };
 
-      // Cache the context
-      this.contextCache.set(projectId, context);
+      // Cache the context for this caller only
+      this.contextCache.set(cacheKey, context);
       
       return context;
     } catch (error) {
@@ -139,31 +211,32 @@ class ProjectContextStore {
   /**
    * Update project context when data changes
    */
-  async updateProjectContext(projectId, componentType, data, action) {
+  async updateProjectContext(projectId, componentType, data, action, userId) {
     try {
-      // Invalidate cache
-      this.contextCache.delete(projectId);
+      const { callerId } = await this._assertOwnedProject(projectId, userId);
+      // Invalidate cache only after ownership is confirmed
+      this._invalidateProjectCache(projectId);
       
       // Update specific sections based on component type
       switch (componentType) {
         case 'documents':
-          await this.updateDocuments(projectId, data, action);
+          await this.updateDocuments(projectId, data, action, callerId);
           break;
         case 'panel_layout':
-          await this.updatePanelLayout(projectId, data, action);
+          await this.updatePanelLayout(projectId, data, action, callerId);
           break;
         case 'qc_data':
-          await this.updateQCData(projectId, data, action);
+          await this.updateQCData(projectId, data, action, callerId);
           break;
         case 'project':
-          await this.updateProject(projectId, data, action);
+          await this.updateProject(projectId, data, action, callerId);
           break;
         default:
           console.warn(`Unknown component type: ${componentType}`);
       }
       
       // Refresh context
-      return await this.getProjectContext(projectId);
+      return await this.getProjectContext(projectId, callerId);
     } catch (error) {
       console.error('Error updating project context:', error);
       throw error;
@@ -173,8 +246,9 @@ class ProjectContextStore {
   /**
    * Update documents for a project
    */
-  async updateDocuments(projectId, data, action) {
+  async updateDocuments(projectId, data, action, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
       console.log('🔄 ProjectContextStore: Updating documents for project:', projectId);
       console.log('🔄 Action:', action);
       console.log('🔄 Data:', data);
@@ -201,7 +275,7 @@ class ProjectContextStore {
           
         case 'update':
           console.log('✏️ Updating existing document...');
-          // Update existing document
+          // Update existing document only when it belongs to the owned project
           await db.update(documents)
             .set({
               name: data.name,
@@ -209,15 +283,21 @@ class ProjectContextStore {
               size: data.size,
               path: data.path
             })
-            .where(eq(documents.id, data.id));
+            .where(and(
+              eq(documents.id, data.id),
+              eq(documents.projectId, projectId)
+            ));
           console.log('✅ Document updated successfully');
           break;
           
         case 'delete':
           console.log('🗑️ Deleting document...');
-          // Delete document
+          // Delete document only when it belongs to the owned project
           await db.delete(documents)
-            .where(eq(documents.id, data.id));
+            .where(and(
+              eq(documents.id, data.id),
+              eq(documents.projectId, projectId)
+            ));
           console.log('✅ Document deleted successfully');
           break;
           
@@ -226,7 +306,7 @@ class ProjectContextStore {
       }
       
       // Invalidate cache after any document operation
-      this.contextCache.delete(projectId);
+      this._invalidateProjectCache(projectId);
       console.log('🗂️ Cache invalidated for project:', projectId);
       
     } catch (error) {
@@ -246,8 +326,9 @@ class ProjectContextStore {
   /**
    * Update panel layout for a project
    */
-  async updatePanelLayout(projectId, data, action) {
+  async updatePanelLayout(projectId, data, action, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
       switch (action) {
         case 'create':
         case 'update':
@@ -287,8 +368,9 @@ class ProjectContextStore {
   /**
    * Update QC data for a project
    */
-  async updateQCData(projectId, data, action) {
+  async updateQCData(projectId, data, action, userId) {
     try {
+      await this._assertOwnedProject(projectId, userId);
       switch (action) {
         case 'add':
           // Add new QC record
@@ -308,7 +390,7 @@ class ProjectContextStore {
           });
           break;
         case 'update':
-          // Update existing QC record
+          // Update existing QC record only when it belongs to the owned project
           await db.update(qcData)
             .set({
               type: data.type,
@@ -321,12 +403,18 @@ class ProjectContextStore {
               speed: data.speed,
               notes: data.notes
             })
-            .where(eq(qcData.id, data.id));
+            .where(and(
+              eq(qcData.id, data.id),
+              eq(qcData.projectId, projectId)
+            ));
           break;
         case 'delete':
-          // Delete QC record
+          // Delete QC record only when it belongs to the owned project
           await db.delete(qcData)
-            .where(eq(qcData.id, data.id));
+            .where(and(
+              eq(qcData.id, data.id),
+              eq(qcData.projectId, projectId)
+            ));
           break;
         default:
           console.warn(`Unknown action for QC data: ${action}`);
@@ -340,11 +428,12 @@ class ProjectContextStore {
   /**
    * Update project information
    */
-  async updateProject(projectId, data, action) {
+  async updateProject(projectId, data, action, userId) {
     try {
+      const { callerId } = await this._assertOwnedProject(projectId, userId);
       switch (action) {
         case 'update':
-          // Update project details
+          // Update project details only for the authenticated owner
           await db.update(projects)
             .set({
               name: data.name,
@@ -360,7 +449,10 @@ class ProjectContextStore {
               layoutHeight: data.layoutHeight,
               updatedAt: new Date()
             })
-            .where(eq(projects.id, projectId));
+            .where(and(
+              eq(projects.id, projectId),
+              eq(projects.userId, callerId)
+            ));
           break;
         default:
           console.warn(`Unknown action for project: ${action}`);
@@ -374,9 +466,10 @@ class ProjectContextStore {
   /**
    * Add AI insights to project context
    */
-  async addAIInsight(projectId, insightType, insight) {
+  async addAIInsight(projectId, insightType, insight, userId) {
     try {
-      const context = await this.getProjectContext(projectId);
+      const callerId = this._requireUserId(userId);
+      const context = await this.getProjectContext(projectId, callerId);
       
       if (!context.aiInsights[insightType]) {
         context.aiInsights[insightType] = [];
@@ -389,7 +482,7 @@ class ProjectContextStore {
       });
       
       // Store AI insights in memory cache (since they're not persisted to DB yet)
-      this.contextCache.set(projectId, context);
+      this.contextCache.set(this._cacheKey(projectId, callerId), context);
       
       return context;
     } catch (error) {
@@ -401,9 +494,9 @@ class ProjectContextStore {
   /**
    * Get AI insights for a project
    */
-  async getAIInsights(projectId) {
+  async getAIInsights(projectId, userId) {
     try {
-      const context = await this.getProjectContext(projectId);
+      const context = await this.getProjectContext(projectId, userId);
       return context.aiInsights;
     } catch (error) {
       console.error('Error getting AI insights:', error);
@@ -414,9 +507,9 @@ class ProjectContextStore {
   /**
    * Get specific AI insight type
    */
-  async getAIInsight(projectId, insightType) {
+  async getAIInsight(projectId, insightType, userId) {
     try {
-      const context = await this.getProjectContext(projectId);
+      const context = await this.getProjectContext(projectId, userId);
       return context.aiInsights[insightType] || [];
     } catch (error) {
       console.error('Error getting AI insight:', error);
@@ -427,9 +520,9 @@ class ProjectContextStore {
   /**
    * Get cross-component insights
    */
-  async getCrossComponentInsights(projectId) {
+  async getCrossComponentInsights(projectId, userId) {
     try {
-      const context = await this.getProjectContext(projectId);
+      const context = await this.getProjectContext(projectId, userId);
       
       const insights = {
         documentToPanel: this.analyzeDocumentPanelRelationships(context),
@@ -597,8 +690,12 @@ class ProjectContextStore {
   /**
    * Clear cache for a project
    */
-  clearProjectCache(projectId) {
-    this.contextCache.delete(projectId);
+  clearProjectCache(projectId, userId) {
+    if (typeof userId === 'string' && userId.trim() !== '') {
+      this.contextCache.delete(this._cacheKey(projectId, userId.trim()));
+      return;
+    }
+    this._invalidateProjectCache(projectId);
   }
 
   /**

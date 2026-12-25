@@ -2,24 +2,91 @@ import { getSupabaseClient, getCurrentSession } from './supabase';
 
 import config from './config';
 
-// Helper function to get auth headers using Supabase's native token management
-export const getAuthHeaders = async (): Promise<Record<string, string>> => {
+function readPersistedAccessToken(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+
+  try {
+    const storages: Storage[] = [];
+    if (typeof localStorage !== 'undefined') storages.push(localStorage);
+    if (typeof sessionStorage !== 'undefined') storages.push(sessionStorage);
+
+    for (const storage of storages) {
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (!key) continue;
+        if (!key.includes('auth-token') && !key.includes('supabase')) continue;
+
+        const raw = storage.getItem(key);
+        if (!raw) continue;
+
+        try {
+          const parsed = JSON.parse(raw);
+          const token =
+            parsed?.access_token ||
+            parsed?.currentSession?.access_token ||
+            parsed?.session?.access_token;
+          if (typeof token === 'string' && token.trim()) {
+            return token;
+          }
+        } catch {
+          // Ignore non-JSON storage values.
+        }
+      }
+    }
+  } catch (error) {
+    console.error('Error reading persisted auth token:', error);
+  }
+
+  return null;
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  try {
+    const session = await getCurrentSession();
+    if (session?.access_token) {
+      return session.access_token;
+    }
+  } catch (error) {
+    console.error('Error getting current session:', error);
+  }
+
   try {
     const supabase = getSupabaseClient();
     const { data: { session } } = await supabase.auth.getSession();
-    
     if (session?.access_token) {
-      return {
-        'Authorization': `Bearer ${session.access_token}`
-      };
+      return session.access_token;
     }
-    
-    return {};
   } catch (error) {
-    console.error('Error getting auth headers:', error);
-    return {};
+    console.error('Error getting auth session:', error);
   }
+
+  return readPersistedAccessToken();
+}
+
+// Helper function to get auth headers using Supabase's native token management
+export const getAuthHeaders = async (): Promise<Record<string, string>> => {
+  const token = await getAccessToken();
+  if (token) {
+    return {
+      Authorization: `Bearer ${token}`
+    };
+  }
+
+  return {};
 };
+
+export async function getRequiredAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getAccessToken();
+  if (typeof token !== 'string' || token.trim() === '') {
+    throw new Error('No authentication token found. Please log in.');
+  }
+
+  return {
+    Authorization: `Bearer ${token.trim()}`
+  };
+}
 
 const BACKEND_URL = config.backend.baseUrl;
 
@@ -80,108 +147,20 @@ export async function makeAuthenticatedRequest(url: string, options: RequestInit
     
     console.log('🔍 [AUTH] Normalized Request URL:', requestUrl);
     
-    // In development, try to get real authentication first
-    if (isDevelopment) {
-      try {
-        const { data: { session } } = await getSupabaseClient().auth.getSession();
-        
-        if (session?.access_token) {
-          console.log('🔧 [DEV] Development mode with real user - using real auth');
-          const headers = new Headers(options.headers);
-          headers.set('Authorization', `Bearer ${session.access_token}`);
-          headers.set('Content-Type', 'application/json');
-          
-          // Add timeout to prevent hanging requests
-          // Increase timeout on retry attempts (cold starts take longer)
-          const timeout = baseTimeout * (attempt + 1);
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), timeout);
-          
-          try {
-            const response = await fetch(requestUrl, {
-              method: options.method || 'GET',
-              ...options,
-              headers,
-              signal: controller.signal
-            });
-            
-            clearTimeout(timeoutId);
-            
-            console.log('🔍 [AUTH] Real auth response received:', {
-              status: response.status,
-              statusText: response.statusText,
-              ok: response.ok,
-              attempt: attempt + 1
-            });
-            
-            return response;
-          } catch (fetchError) {
-            clearTimeout(timeoutId);
-            throw fetchError;
-          }
-        }
-      } catch (error) {
-        console.warn('🔧 [DEV] Real auth failed, falling back to bypass:', error);
-      }
-      
-      // Fallback to development bypass if no real session
-      console.log('🔧 [DEV] Development mode - using bypass header (no real session)');
-      const headers = {
-        'Content-Type': 'application/json',
-        'x-dev-bypass': 'true',
-        ...options.headers,
-      };
-      
-      console.log('🔍 [AUTH] Development bypass headers:', headers);
-      
-      // Add timeout to prevent hanging requests
-      // Increase timeout on retry attempts (cold starts take longer)
-      const timeout = baseTimeout * (attempt + 1);
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), timeout);
-      
-      try {
-        const response = await fetch(requestUrl, {
-          method: options.method || 'GET',
-          ...options,
-          headers,
-          signal: controller.signal
-        });
-        
-        clearTimeout(timeoutId);
-        
-        console.log('🔍 [AUTH] Development bypass response received:', {
-          status: response.status,
-          statusText: response.statusText,
-          ok: response.ok,
-          headers: Object.fromEntries(response.headers.entries()),
-          attempt: attempt + 1
-        });
-        
-        return response;
-      } catch (fetchError) {
-        clearTimeout(timeoutId);
-        // Re-throw to let outer catch handle with better error messages
-        throw fetchError;
-      }
-    }
-    
-    // Get the current session
-    const { data: { session } } = await getSupabaseClient().auth.getSession();
+    const accessToken = await getAccessToken();
     console.log('🔍 [AUTH] Session status:', {
-      hasSession: !!session,
-      userId: session?.user?.id,
-      accessToken: session?.access_token ? 'Present' : 'Missing'
+      accessToken: accessToken ? 'Present' : 'Missing',
+      isDevelopment
     });
     
-    if (!session?.access_token) {
+    if (!accessToken) {
       console.error('❌ [AUTH] No access token found in session');
       throw new Error('No authentication token found. Please log in.');
     }
     
     // Prepare headers
     const headers = new Headers(options.headers);
-    headers.set('Authorization', `Bearer ${session.access_token}`);
+    headers.set('Authorization', `Bearer ${accessToken}`);
     headers.set('Content-Type', 'application/json');
     
     console.log('🔍 [AUTH] Request headers prepared:', {
@@ -278,65 +257,11 @@ export async function fetchProjectById(id: string): Promise<any> {
       console.log('🔍 [DEBUG] fetchProjectById response ok:', response.ok);
       
       if (!response.ok) {
-        if (response.status === 401) {
-          console.warn('⚠️ [API] Authentication failed, returning fallback data');
-          // Return fallback data instead of throwing
-          return {
-            id,
-            name: 'Project Loading...',
-            description: 'Unable to load project details',
-            status: 'unknown',
-            client: 'Unknown',
-            location: 'Unknown',
-            startDate: null,
-            endDate: null,
-            area: null,
-            progress: 0,
-            scale: 1.0,
-            layoutWidth: 15000,
-            layoutHeight: 15000,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-        }
-        if (response.status === 404) {
-          console.warn('⚠️ [API] Project not found, returning fallback data');
-          return {
-            id,
-            name: 'Project Not Found',
-            description: 'The requested project could not be found',
-            status: 'not_found',
-            client: 'Unknown',
-            location: 'Unknown',
-            startDate: null,
-            endDate: null,
-            area: null,
-            progress: 0,
-            scale: 1.0,
-            layoutWidth: 15000,
-            layoutHeight: 15000,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString()
-          };
-        }
-        console.warn('⚠️ [API] Backend error, returning fallback data:', response.status, response.statusText);
-        return {
-          id,
-          name: 'Project Loading...',
-          description: 'Unable to load project details due to backend error',
-          status: 'error',
-          client: 'Unknown',
-          location: 'Unknown',
-          startDate: null,
-          endDate: null,
-          area: null,
-          progress: 0,
-          scale: 1.0,
-          layoutWidth: 15000,
-          layoutHeight: 15000,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        };
+        const errorBody = await response.json().catch(() => ({}));
+        const message = errorBody?.message || `Failed to fetch project: ${response.status}`;
+        const error = new Error(message) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
       }
       
       const projectData = await response.json();
@@ -346,45 +271,12 @@ export async function fetchProjectById(id: string): Promise<any> {
       
       return projectData;
     } catch (authError) {
-      console.warn('⚠️ [API] Authenticated request failed, returning fallback data:', authError);
-      return {
-        id,
-        name: 'Project Loading...',
-        description: 'Unable to load project details due to authentication error',
-        status: 'auth_error',
-        client: 'Unknown',
-        location: 'Unknown',
-        startDate: null,
-        endDate: null,
-        area: null,
-        progress: 0,
-        scale: 1.0,
-        layoutWidth: 15000,
-        layoutHeight: 15000,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      };
+      console.error('⚠️ [API] Authenticated project request failed:', authError);
+      throw authError;
     }
   } catch (error) {
     console.error('🔍 [DEBUG] fetchProjectById unexpected error:', error);
-    // Return fallback data instead of throwing to prevent SSR crashes
-    return {
-      id,
-      name: 'Project Loading...',
-      description: 'Unable to load project details due to unexpected error',
-      status: 'error',
-      client: 'Unknown',
-      location: 'Unknown',
-      startDate: null,
-      endDate: null,
-      area: null,
-      progress: 0,
-      scale: 1.0,
-      layoutWidth: 15000,
-      layoutHeight: 15000,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    };
+    throw error;
   }
 }
 
@@ -425,40 +317,11 @@ export async function fetchPanelLayout(projectId: string): Promise<any> {
       });
       
       if (!response.ok) {
-        if (response.status === 401) {
-          console.warn('⚠️ [API] Authentication failed, returning fallback layout');
-          return {
-            id: 'fallback-layout',
-            projectId,
-            panels: [],
-            width: 15000,
-            height: 15000,
-            scale: 1.0,
-            lastUpdated: new Date().toISOString()
-          };
-        }
-        if (response.status === 404) {
-          console.warn('⚠️ [API] Panel layout not found, returning fallback layout');
-          return {
-            id: 'fallback-layout',
-            projectId,
-            panels: [],
-            width: 15000,
-            height: 15000,
-            scale: 1.0,
-            lastUpdated: new Date().toISOString()
-          };
-        }
-        console.warn('⚠️ [API] Backend error, returning fallback layout:', response.status, response.statusText);
-        return {
-          id: 'fallback-layout',
-          projectId,
-          panels: [],
-          width: 15000,
-          height: 15000,
-          scale: 1.0,
-          lastUpdated: new Date().toISOString()
-        };
+        const errorBody = await response.json().catch(() => ({}));
+        const message = errorBody?.message || `Failed to fetch panel layout: ${response.status}`;
+        const error = new Error(message) as Error & { status?: number };
+        error.status = response.status;
+        throw error;
       }
       
       const layoutData = await response.json();
@@ -480,29 +343,12 @@ export async function fetchPanelLayout(projectId: string): Promise<any> {
       console.log('🔍 [API] === fetchPanelLayout END ===');
       return layoutData;
     } catch (authError) {
-      console.warn('⚠️ [API] Authenticated panel layout request failed, returning fallback layout:', authError);
-      return {
-        id: 'fallback-layout',
-        projectId,
-        panels: [],
-        width: 15000,
-        height: 15000,
-        scale: 1.0,
-        lastUpdated: new Date().toISOString()
-      };
+      console.error('⚠️ [API] Authenticated panel layout request failed:', authError);
+      throw authError;
     }
   } catch (error) {
     console.error('❌ [API] fetchPanelLayout unexpected error:', error);
-    // Return fallback data instead of throwing to prevent SSR crashes
-    return {
-      id: 'fallback-layout',
-      projectId,
-      panels: [],
-      width: 15000,
-      height: 15000,
-      scale: 1.0,
-      lastUpdated: new Date().toISOString()
-    };
+    throw error;
   }
 }
 

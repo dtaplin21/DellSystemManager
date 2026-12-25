@@ -1,0 +1,6 @@
+# Gaia Development Agent. The private key stays in .grok/secrets and is gitignored.
+# Refresh /mcps or start a new session after this file changes.
+[mcp_servers.github]
+command = "/Users/dominiquetaplin/Repositories/dellsystemmanager/.grok/bin/github-mcp-server"
+args = ["stdio", "--toolsets", "default,actions", "--app-id", "5963276", "--app-installation-id", "186742571", "--app-private-key-path", "/Users/dominiquetaplin/Repositories/dellsystemmanager/.grok/secrets/gaia-development-agent.pem"]
+enabled = true
