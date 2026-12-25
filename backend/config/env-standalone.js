@@ -36,8 +36,15 @@ const EnvSchema = z
     if (!env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['SUPABASE_SERVICE_ROLE_KEY'],
+        path: ['SUPABASE_ANON_KEY'],
         message: 'Either SUPABASE_SERVICE_ROLE_KEY, SUPABASE_KEY, or SUPABASE_ANON_KEY must be provided'
+      });
+    }
+    if (!env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SUPABASE_ANON_KEY'],
+        message: 'SUPABASE_KEY or SUPABASE_ANON_KEY is required for user-scoped operation'
       });
     }
   });

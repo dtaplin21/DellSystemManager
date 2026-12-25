@@ -1,34 +1,31 @@
-const { createClient } = require('@supabase/supabase-js');
+const {
+  createAnonSupabaseClient,
+  createAdminSupabaseClient,
+  createUserScopedSupabaseClient,
+  resolveAnonKey,
+  resolveSupabaseUrl,
+} = require('./supabase-clients');
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseUrl = resolveSupabaseUrl();
+const anonKey = resolveAnonKey();
 
-if (!supabaseUrl || !supabaseServiceKey) {
-  throw new Error('Missing Supabase environment variables: SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
+if (!supabaseUrl || !anonKey) {
+  throw new Error('Missing Supabase environment variables: SUPABASE_URL and an anon key are required');
 }
 
-// Create Supabase client with service role key for server-side operations
-const supabase = createClient(supabaseUrl, supabaseServiceKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false
-  }
-});
+// Default user-request table client uses the anon key. RLS applies with the caller JWT.
+const supabase = createAnonSupabaseClient();
 
-// Middleware to get authenticated user from request
 const getAuthenticatedUser = async (req) => {
   try {
-    // Get token from Authorization header
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return { user: null, error: 'No token provided' };
     }
 
     const token = authHeader.split(' ')[1];
-    
-    // Verify token with Supabase
     const { data: { user }, error } = await supabase.auth.getUser(token);
-    
+
     if (error || !user) {
       return { user: null, error: 'Invalid token' };
     }
@@ -40,17 +37,16 @@ const getAuthenticatedUser = async (req) => {
   }
 };
 
-// Middleware to require authentication
 const requireAuth = async (req, res, next) => {
   const { user, error } = await getAuthenticatedUser(req);
-  
+
   if (error || !user) {
-    return res.status(401).json({ 
+    return res.status(401).json({
       error: 'Unauthorized',
       message: error || 'Authentication required'
     });
   }
-  
+
   req.user = user;
   next();
 };
@@ -58,5 +54,8 @@ const requireAuth = async (req, res, next) => {
 module.exports = {
   supabase,
   getAuthenticatedUser,
-  requireAuth
-}; 
+  requireAuth,
+  createAdminSupabaseClient,
+  createAdminClient: createAdminSupabaseClient,
+  createUserScopedSupabaseClient,
+};

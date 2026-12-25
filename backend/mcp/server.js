@@ -143,7 +143,10 @@ function isolatedTestIdentity(token) {
 
 async function verifySupabaseToken(token) {
   const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
-  const apiKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
+  const apiKey =
+    process.env.SUPABASE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !apiKey || typeof fetch !== 'function') {
     return null;
   }

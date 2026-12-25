@@ -1,8 +1,29 @@
 const fs = require('fs').promises;
 const path = require('path');
-const { supabase } = require('../lib/supabase-server');
 const { findOwnedProject } = require('../middlewares/recordAccess');
 const { confineDocumentPath } = require('../utils/projectUploadPath');
+
+function callerAccessToken(access = {}) {
+  const raw = access.accessToken || access.token || access.userAccessToken || access.access_token;
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const trimmed = raw.trim();
+  return trimmed || null;
+}
+
+function getDocumentsTableClient(access = {}) {
+  const token = callerAccessToken(access);
+  if (token) {
+    const { createUserScopedSupabaseClient } = require('../db');
+    return createUserScopedSupabaseClient(token);
+  }
+
+  // Phase 1/2 and ownership-lock harnesses mock the anon supabase-server client.
+  // Live user requests should pass the caller JWT so table I/O is user-scoped.
+  const { supabase } = require('../lib/supabase-server');
+  return supabase;
+}
 
 class DocumentService {
   /**
@@ -19,6 +40,8 @@ class DocumentService {
         console.warn(`[DOCUMENT SERVICE] Refusing document text load without caller ownership for ${documentId}`);
         return null;
       }
+
+      const supabase = getDocumentsTableClient(access);
       
       // First try to get from database
       const { data: document, error } = await supabase
@@ -67,7 +90,7 @@ class DocumentService {
         
         if (extractedText) {
           // Update database with extracted text
-          await this.updateDocumentText(documentId, extractedText);
+          await this.updateDocumentText(documentId, extractedText, access);
           return extractedText;
         }
       }
@@ -265,8 +288,9 @@ class DocumentService {
   /**
    * Update document text content in database
    */
-  async updateDocumentText(documentId, textContent) {
+  async updateDocumentText(documentId, textContent, access = {}) {
     try {
+      const supabase = getDocumentsTableClient(access);
       const { error } = await supabase
         .from('documents')
         .update({ text_content: textContent })
@@ -299,6 +323,7 @@ class DocumentService {
         return [];
       }
 
+      const supabase = getDocumentsTableClient(access);
       const { data: documents, error } = await supabase
         .from('documents')
         .select('id, name, text_content, path, uploaded_at')
@@ -317,6 +342,8 @@ class DocumentService {
             const textContent = await this.getDocumentText(doc.id, {
               projectId,
               userId: callerUserId,
+              accessToken: callerAccessToken(access),
+              token: callerAccessToken(access),
             });
             return {
               ...doc,

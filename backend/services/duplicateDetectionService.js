@@ -1,19 +1,12 @@
-const { createClient } = require('@supabase/supabase-js');
 const { Pool } = require('pg');
 const OpenAI = require('openai');
 
 class DuplicateDetectionService {
   constructor() {
-    const supabaseUrl = process.env.SUPABASE_URL;
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    
-    if (!supabaseUrl || !supabaseServiceKey) {
-      console.warn('⚠️ [DuplicateDetection] Supabase credentials missing - duplicate detection will run in fallback mode');
-      this.supabase = null;
-    } else {
-      this.supabase = createClient(supabaseUrl, supabaseServiceKey);
-    }
-    
+    // User-request duplicate detection uses the authorized projectId against the
+    // application pool. A privileged table client is not constructed here.
+    this.supabase = null;
+
     const connectionString = process.env.DATABASE_URL;
     if (connectionString) {
       this.pool = new Pool({
@@ -48,8 +41,8 @@ class DuplicateDetectionService {
         dateRange
       });
 
-      if (!this.supabase) {
-        console.warn('⚠️ [DuplicateDetection] Supabase client unavailable, returning empty duplicate set');
+      if (!this.pool) {
+        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, returning empty duplicate set');
         return {
           duplicates: [],
           conflicts: [],
@@ -58,26 +51,24 @@ class DuplicateDetectionService {
         };
       }
 
-      // Build query for existing records
-      let query = this.supabase
-        .from('asbuilt_records')
-        .select('*')
-        .eq('project_id', projectId)
-        .eq('domain', domain)
-        .in('mapped_data->>panelNumber', panelNumbers);
+      const result = await this.pool.query(
+        `SELECT *
+         FROM asbuilt_records
+         WHERE project_id = $1
+           AND domain = $2`,
+        [projectId, domain]
+      );
 
-      // Add date range filter if provided
+      let existingRecords = (result.rows || []).map((row) => this.normalizeRecord(row));
+      existingRecords = existingRecords.filter((record) =>
+        panelNumbers.includes(record.mapped_data?.panelNumber)
+      );
+
       if (dateRange && dateRange.start && dateRange.end) {
-        query = query
-          .gte('mapped_data->>date', dateRange.start)
-          .lte('mapped_data->>date', dateRange.end);
-      }
-
-      const { data: existingRecords, error } = await query;
-
-      if (error) {
-        console.error('❌ [DuplicateDetection] Error fetching existing records:', error);
-        throw error;
+        existingRecords = existingRecords.filter((record) => {
+          const recordDate = record.mapped_data?.date;
+          return recordDate && recordDate >= dateRange.start && recordDate <= dateRange.end;
+        });
       }
 
       console.log('📊 [DuplicateDetection] Found existing records:', existingRecords.length);
@@ -105,22 +96,19 @@ class DuplicateDetectionService {
     try {
       console.log('🤖 [DuplicateDetection] Running AI similarity detection...');
 
-      if (!this.supabase) {
-        console.warn('⚠️ [DuplicateDetection] Supabase client unavailable, skipping similarity detection');
+      if (!this.pool) {
+        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, skipping similarity detection');
         return { similarRecords: [], aiInsights: [], confidence: 0 };
       }
 
-      // Get existing records for comparison
-      const { data: existingRecords, error } = await this.supabase
-        .from('asbuilt_records')
-        .select('*')
-        .eq('project_id', projectId)
-        .eq('domain', domain);
-
-      if (error) {
-        console.error('❌ [DuplicateDetection] Error fetching records for similarity:', error);
-        throw error;
-      }
+      const similarityResult = await this.pool.query(
+        `SELECT *
+         FROM asbuilt_records
+         WHERE project_id = $1
+           AND domain = $2`,
+        [projectId, domain]
+      );
+      const existingRecords = (similarityResult.rows || []).map((row) => this.normalizeRecord(row));
 
       if (existingRecords.length === 0) {
         return { similarRecords: [], aiInsights: [] };
@@ -168,10 +156,12 @@ class DuplicateDetectionService {
             break;
           case 'replace':
             // Delete existing record and keep new one
-            await this.supabase
-              .from('asbuilt_records')
-              .delete()
-              .eq('id', conflict.existingRecordId);
+            if (this.pool) {
+              await this.pool.query(
+                `DELETE FROM asbuilt_records WHERE id = $1`,
+                [conflict.existingRecordId]
+              );
+            }
             
             resolutionResults.push({
               ...conflict,
@@ -338,27 +328,30 @@ class DuplicateDetectionService {
         }
       };
 
-      if (!this.supabase) {
-        console.warn('⚠️ [DuplicateDetection] Supabase client unavailable, skipping import summary persistence');
+      if (!this.pool) {
+        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, skipping import summary persistence');
         return summary;
       }
 
-      // Store summary in database
-      const { error } = await this.supabase
-        .from('import_analyses')
-        .insert([{
-          import_session_id: importSession.id,
-          project_id: projectId,
-          ai_summary: analysisResults.summary,
-          data_quality_score: analysisResults.dataQuality?.score || 0,
-          duplicate_count: analysisResults.duplicates?.length || 0,
-          confidence_score: analysisResults.aiConfidence || 0,
-          recommendations: analysisResults.recommendations || [],
-          insights: analysisResults.insights || []
-        }]);
-
-      if (error) {
-        console.error('❌ [DuplicateDetection] Error storing import summary:', error);
+      try {
+        await this.pool.query(
+          `INSERT INTO import_analyses (
+             import_session_id, project_id, ai_summary, data_quality_score,
+             duplicate_count, confidence_score, recommendations, insights
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [
+            importSession.id,
+            projectId,
+            analysisResults.summary,
+            analysisResults.dataQuality?.score || 0,
+            analysisResults.duplicates?.length || 0,
+            analysisResults.aiConfidence || 0,
+            JSON.stringify(analysisResults.recommendations || []),
+            JSON.stringify(analysisResults.insights || [])
+          ]
+        );
+      } catch (persistError) {
+        console.error('❌ [DuplicateDetection] Error storing import summary:', persistError);
       }
 
       return summary;
@@ -408,23 +401,32 @@ class DuplicateDetectionService {
     return conflicts;
   }
 
+  normalizeRecord(row) {
+    if (!row) {
+      return row;
+    }
+    return {
+      ...row,
+      mapped_data: this.safeParseJSON(row.mapped_data) || row.mapped_data || {},
+    };
+  }
+
   async getProjectHistoryContext(projectId, domain) {
-    if (!this.supabase) {
+    if (!this.pool) {
       return {};
     }
 
     try {
-      const { data, error } = await this.supabase
-        .from('asbuilt_records')
-        .select('mapped_data, created_at')
-        .eq('project_id', projectId)
-        .eq('domain', domain)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) {
-        throw error;
-      }
+      const result = await this.pool.query(
+        `SELECT mapped_data, created_at
+         FROM asbuilt_records
+         WHERE project_id = $1
+           AND domain = $2
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [projectId, domain]
+      );
+      const data = (result.rows || []).map((row) => this.normalizeRecord(row));
 
       if (!data || data.length === 0) {
         return {};

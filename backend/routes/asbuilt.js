@@ -4,10 +4,26 @@ const router = express.Router();
 const AsbuiltService = require('../services/asbuiltService');
 const AsbuiltImportAI = require('../services/asbuiltImportAI');
 const formExportService = require('../services/formExportService');
-const { supabase } = require('../lib/supabase-server');
-const { queryWithRetry } = require('../db');
+const { queryWithRetry, createUserScopedSupabaseClient } = require('../db');
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
+
+function extractRequestAccessToken(req) {
+  const authorizationHeader = req.headers && req.headers.authorization;
+  if (!authorizationHeader || typeof authorizationHeader !== 'string') {
+    return null;
+  }
+  const match = authorizationHeader.match(/^Bearer\s+(\S.*)$/i);
+  if (!match) {
+    return null;
+  }
+  const token = match[1].trim();
+  return token || null;
+}
+
+function userScopedSupabase(req) {
+  return createUserScopedSupabaseClient(extractRequestAccessToken(req));
+}
 
 function handleAsbuiltError(error, res, fallback) {
   if (error?.code === 'PROJECT_NOT_FOUND' || error?.status === 404 || error?.message === 'Project not found') {
@@ -160,6 +176,7 @@ router.get('/:projectId/files', auth, requireProjectAccess, async (req, res) => 
     
     console.log(`📁 [ASBUILT] Fetching file metadata for project ${projectId}`);
     
+    const supabase = userScopedSupabase(req);
     const { data: files, error } = await supabase
       .from('file_metadata')
       .select('*')
@@ -377,7 +394,9 @@ router.post('/import', auth, upload.single('excelFile'), requireProjectAccess, a
           {
             fileName: excelFile.originalname,
             fileSize: excelFile.size,
-            fileType: excelFile.mimetype
+            fileType: excelFile.mimetype,
+            accessToken: extractRequestAccessToken(req),
+            userId
           }
         );
         
@@ -444,6 +463,7 @@ router.post('/import', auth, upload.single('excelFile'), requireProjectAccess, a
         console.log(`📁 [ASBUILT] Creating file metadata for imported Excel file`);
         
         // Create file metadata directly in database
+        const supabase = userScopedSupabase(req);
         const { data: fileData, error: fileError } = await supabase
           .from('file_metadata')
           .insert({
@@ -566,6 +586,7 @@ router.delete('/files/:fileId', auth, async (req, res) => {
     console.log(`🗑️ [ASBUILT] Deleting file ${fileId}`);
     
     // Get file metadata first
+    const supabase = userScopedSupabase(req);
     const { data: fileData, error: fileError } = await supabase
       .from('file_metadata')
       .select('*')

@@ -65,7 +65,11 @@ export const qcData = pgTable('qc_data', {
   createdBy: uuid('created_by').references(() => users.id),
 });
 
-// Documents table - Updated to match backend schema
+// Canonical documents contract: id, project_id, name, type, size, path,
+// uploaded_at, uploaded_by, text_content. Do not add owner_id or created_at.
+// uploaded_by stays varchar(255) so authenticated user UUID strings can be stored.
+// Live uploaded_by type is unknown. UUID conversion and FK are provisional and
+// BLOCKED pending non-production inspection and backfill. Do not add a live foreign key.
 export const documents = pgTable('documents', {
   id: uuid('id').primaryKey().defaultRandom(),
   projectId: uuid('project_id').notNull().references(() => projects.id),
@@ -113,6 +117,8 @@ export const documentsRelations = relations(documents, ({ one }) => ({
     fields: [documents.projectId],
     references: [projects.id],
   }),
+  // uploadedBy -> users.id is not a live foreign key. UUID conversion and FK
+  // remain provisional and BLOCKED pending non-production inspection and backfill.
   uploadedBy: one(users, {
     fields: [documents.uploadedBy],
     references: [users.id],

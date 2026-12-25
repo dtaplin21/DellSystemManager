@@ -26,6 +26,7 @@ const EnvSchema = z
     SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
     SUPABASE_SERVICE_ROLE_KEY: z.string().optional(),
     SUPABASE_KEY: z.string().optional(),
+    SUPABASE_ANON_KEY: z.string().optional(),
     JWT_SECRET: z.string().optional(),
     SUPABASE_JWT_SECRET: z.string().optional(),
     FRONTEND_URL: z.string().optional(),
@@ -37,11 +38,18 @@ const EnvSchema = z
   })
   .passthrough()
   .superRefine((env, ctx) => {
-    if (!env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_KEY) {
+    if (!env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ['SUPABASE_SERVICE_ROLE_KEY'],
-        message: 'Either SUPABASE_SERVICE_ROLE_KEY or SUPABASE_KEY must be provided'
+        path: ['SUPABASE_ANON_KEY'],
+        message: 'Either SUPABASE_SERVICE_ROLE_KEY, SUPABASE_KEY, or SUPABASE_ANON_KEY must be provided'
+      });
+    }
+    if (!env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SUPABASE_ANON_KEY'],
+        message: 'SUPABASE_KEY or SUPABASE_ANON_KEY is required for user-scoped operation'
       });
     }
   });
@@ -70,7 +78,7 @@ const configuration = {
   supabase: {
     url: env.SUPABASE_URL,
     serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || null,
-    anonKey: env.SUPABASE_KEY || null,
+    anonKey: env.SUPABASE_KEY || env.SUPABASE_ANON_KEY || null,
     jwtSecret: env.SUPABASE_JWT_SECRET || null
   },
   secrets: {

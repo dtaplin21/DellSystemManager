@@ -1519,6 +1519,8 @@ router.post('/analyze-panel-requirements', auth, requireProjectAccess, async (re
             const documentText = await documentService.getDocumentText(docId, {
               userId: req.user.id,
               projectId: authorizedProjectId,
+              accessToken: req.headers?.authorization?.replace(/^Bearer\s+/i, ''),
+              token: req.headers?.authorization?.replace(/^Bearer\s+/i, ''),
             });
             const doc = await findProjectDocument(docId, authorizedProjectId);
             if (!doc) {
@@ -1897,6 +1899,8 @@ router.post('/test-document-analysis', auth, requireProjectAccess, async (req, r
                 const documentText = await documentService.getDocumentText(doc.id, {
                   userId: req.user.id,
                   projectId: authorizedProjectId,
+                  accessToken: req.headers?.authorization?.replace(/^Bearer\s+/i, ''),
+                  token: req.headers?.authorization?.replace(/^Bearer\s+/i, ''),
                 });
                 logger.debug(`[TEST] Extracted text length: ${documentText ? documentText.length : 0}`);
                 return {

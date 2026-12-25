@@ -113,7 +113,11 @@ def _isolated_test_identity(token):
 
 def _verify_supabase_token(token):
     supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
-    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    api_key = (
+        os.getenv("SUPABASE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+        or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+    )
     if not supabase_url or not api_key:
         return None
     try:
@@ -227,8 +231,13 @@ def _query_project_owner_id(project_id):
                         pass
 
     supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
-    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")
-    if supabase_url and api_key:
+    api_key = (
+        os.getenv("SUPABASE_KEY")
+        or os.getenv("SUPABASE_ANON_KEY")
+        or os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+    )
+    caller_token = _extract_bearer_token()
+    if supabase_url and api_key and caller_token:
         try:
             import requests as http_requests
 
@@ -237,7 +246,7 @@ def _query_project_owner_id(project_id):
                 params={"id": f"eq.{project_id}", "select": "id,user_id"},
                 headers={
                     "apikey": api_key,
-                    "Authorization": f"Bearer {api_key}",
+                    "Authorization": f"Bearer {caller_token}",
                 },
                 timeout=5,
             )

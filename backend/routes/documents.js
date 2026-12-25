@@ -222,8 +222,21 @@ router.get('/:projectId', auth, requireProjectAccess, async (req, res, next) => 
         return doc;
       })
     );
+
+    const displayUploadedBy = req.user.displayName || req.user.email || req.user.id;
+    const documentsForCaller = enhancedDocuments.map((doc) => {
+      const storedUploader = doc.uploadedBy || doc.uploaded_by;
+      if (storedUploader === req.user.id) {
+        return {
+          ...doc,
+          uploadedBy: displayUploadedBy,
+          uploaded_by: displayUploadedBy,
+        };
+      }
+      return doc;
+    });
     
-    res.status(200).json(enhancedDocuments);
+    res.status(200).json(documentsForCaller);
   } catch (error) {
     next(error);
   }
@@ -315,7 +328,7 @@ router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('docu
         size: file.size,
         path: confinedUploadPath,
         uploadedAt: new Date(),
-        uploadedBy: req.user.displayName || req.user.email,
+        uploadedBy: req.user.id,
         textContent: textContent, // Store extracted text content
       };
       

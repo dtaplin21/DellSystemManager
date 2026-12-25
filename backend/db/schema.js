@@ -65,7 +65,11 @@ const panelLayouts = pgTable('panel_layouts', {
   lastUpdated: timestamp('last_updated').notNull().defaultNow(),
 });
 
-// Documents table
+// Canonical documents contract: id, project_id, name, type, size, path,
+// uploaded_at, uploaded_by, text_content. Do not add owner_id or created_at.
+// uploaded_by stays varchar(255) so authenticated user UUID strings can be stored.
+// Live uploaded_by type is unknown. UUID conversion and FK are provisional and
+// BLOCKED pending non-production inspection and backfill. Do not add a live foreign key.
 const documents = pgTable('documents', {
   id: uuid('id').primaryKey(),
   projectId: uuid('project_id').notNull().references(() => projects.id),

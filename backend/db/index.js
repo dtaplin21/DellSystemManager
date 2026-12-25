@@ -513,43 +513,61 @@ async function queryWithRetry(queryText, params = [], maxRetries = 3) {
 
 const db = drizzle(pool, { schema });
 
-// Initialize Supabase client
+// User-facing Supabase client uses the anon key. Service role is reserved for admin factories.
 const supabaseUrl = config.supabase.url;
-const supabaseKey = config.supabase.serviceRoleKey || config.supabase.anonKey;
+const anonKey = config.supabase.anonKey;
 
-if (!supabaseUrl || !supabaseKey) {
-  throw new Error('Supabase credentials are not configured correctly');
+if (!supabaseUrl || !anonKey) {
+  throw new Error('Supabase URL and anon key are required for user-scoped operations');
 }
 
-if (!config.supabase.serviceRoleKey && config.isDevelopment) {
-  logger.warn('Supabase service role key is not configured. Falling back to anon key which may trigger RLS errors.');
-}
-
-const supabase = createClient(supabaseUrl, supabaseKey, {
+const supabase = createClient(supabaseUrl, anonKey, {
   auth: {
     persistSession: false
   }
 });
 
-// Helper function to create a user-scoped Supabase client for RLS
-// This is needed when RLS policies check auth.uid()
-function createUserScopedSupabaseClient(userAccessToken) {
-  if (!userAccessToken) {
-    // If no token provided, return the service role client (bypasses RLS)
-    return supabase;
+function normalizeUserAccessToken(userAccessToken) {
+  if (typeof userAccessToken !== 'string') {
+    return '';
   }
-  
-  // Create a new client with the user's access token
-  // This allows RLS policies to work correctly
-  return createClient(supabaseUrl, supabaseKey, {
+  return userAccessToken.trim();
+}
+
+// User-scoped client: anon key plus caller JWT. Never falls back to a privileged client.
+function createUserScopedSupabaseClient(userAccessToken) {
+  const token = normalizeUserAccessToken(userAccessToken);
+  if (!token) {
+    throw new Error('User access token is required for user-scoped Supabase access');
+  }
+
+  if (!supabaseUrl || !anonKey) {
+    throw new Error('Supabase URL and anon key are required for user-scoped operations');
+  }
+
+  return createClient(supabaseUrl, anonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false
     },
     global: {
       headers: {
-        Authorization: `Bearer ${userAccessToken}`
+        Authorization: `Bearer ${token}`
       }
+    }
+  });
+}
+
+function createAdminSupabaseClient() {
+  const adminKey = config.supabase.serviceRoleKey;
+  if (!supabaseUrl || !adminKey) {
+    throw new Error('Supabase URL and service role key are required for admin operations');
+  }
+
+  return createClient(supabaseUrl, adminKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false
     }
   });
 }
@@ -922,6 +940,7 @@ module.exports = {
   db,
   supabase,
   createUserScopedSupabaseClient,
+  createAdminSupabaseClient,
   connectToDatabase,
   applyMigrations,
   getMigrationStatus,

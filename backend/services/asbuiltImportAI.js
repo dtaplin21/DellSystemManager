@@ -332,7 +332,12 @@ class AsbuiltImportAI {
       const duplicateCheck = await this.duplicateDetectionService.checkForDuplicates(
         projectId, 
         panelNumbers, 
-        detectedDomain
+        detectedDomain,
+        null,
+        {
+          userId,
+          accessToken: options.accessToken || options.token || null
+        }
       );
 
       console.log(`🔍 [AI] Duplicate check completed:`, {
