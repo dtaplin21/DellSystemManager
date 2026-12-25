@@ -2,6 +2,7 @@ const PanelLookupService = require('./panelLookupService');
 // As-built services removed - functionality simplified
 const { Pool } = require('pg');
 const { classifyFilename } = require('./filenameClassifier');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 require('dotenv').config();
 
 class DocumentToPanelLinker {
@@ -149,7 +150,15 @@ class DocumentToPanelLinker {
 
       // For now, we'll need to read the file from storage
       // This is a simplified version - in production you'd read from actual file storage
-      const fileBuffer = await this.readDocumentFile(document.path);
+      const confinedPath = confineDocumentPath(
+        projectId || document.project_id || document.projectId,
+        document.path
+      );
+      if (!confinedPath) {
+        throw new Error('Could not read document file');
+      }
+
+      const fileBuffer = await this.readDocumentFile(confinedPath);
 
       if (!fileBuffer) {
         throw new Error('Could not read document file');

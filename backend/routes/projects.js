@@ -5,6 +5,7 @@ const fs = require('fs');
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess } = require('../middlewares/projectAccess');
 const { supabase, pool, queryWithRetry } = require('../db');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 // Simple validation function
 const validateProject = (projectData) => {
@@ -319,12 +320,13 @@ router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
         [id]
       );
       for (const doc of documentsResult.rows) {
-        if (doc.path && fs.existsSync(doc.path)) {
+        const confinedPath = confineDocumentPath(id, doc.path);
+        if (confinedPath && fs.existsSync(confinedPath)) {
           try {
-            fs.unlinkSync(doc.path);
-            console.log(`✅ Deleted file: ${doc.path}`);
+            fs.unlinkSync(confinedPath);
+            console.log(`✅ Deleted file: ${confinedPath}`);
           } catch (fileError) {
-            console.warn(`⚠️ Failed to delete file ${doc.path}:`, fileError.message);
+            console.warn(`⚠️ Failed to delete file ${confinedPath}:`, fileError.message);
             // Continue with other files even if one fails
           }
         }

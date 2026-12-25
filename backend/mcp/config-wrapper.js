@@ -40,7 +40,7 @@ const mcpConfig = {
     // Internal MCP - Simple email whitelist
     internal: {
       enabled: process.env.MCP_INTERNAL_ENABLED !== 'false',
-      allowedEmails: (process.env.MCP_ALLOWED_EMAILS || 'dtaplin21+new@gmail.com').split(',').filter(Boolean),
+      allowedEmails: (process.env.MCP_ALLOWED_EMAILS || '').split(',').map((email) => email.trim()).filter(Boolean),
       requireAuth: process.env.MCP_INTERNAL_AUTH !== 'false'
     },
     // External MCP - Full Supabase auth

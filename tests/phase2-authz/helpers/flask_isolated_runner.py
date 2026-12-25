@@ -179,6 +179,10 @@ def install_flask_stubs():
             CALLS.append({"op": "detect_defects_in_image", "kwargs": kwargs})
             return {"success": True, "defects": []}
 
+        def create_panels_from_forms(self, *args, **kwargs):
+            CALLS.append({"op": "create_panels_from_forms", "kwargs": kwargs})
+            return {"panels": []}
+
     openai_service.OpenAIService = OpenAIService
 
     utils = _ensure_module("utils")
@@ -318,6 +322,68 @@ def test_javascript_extraction():
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else "all"
     output = {}
+    if command == "flask-align":
+        load_flask_app()
+        owner_a_auth = {"Authorization": "Bearer synthetic-owner-a-token"}
+        owner_b_auth = {"Authorization": "Bearer synthetic-owner-b-token"}
+        project_a = "11111111-1111-4111-8111-111111111111"
+        project_b = "22222222-2222-4222-8222-222222222222"
+        owner_upload_path = os.environ.get("PHASE2_OWNER_UPLOAD_PATH") or ""
+        leftover_path = os.environ.get("PHASE2_SHARED_ROOT_LEFTOVER_PATH") or ""
+        CALLS.clear()
+        output["owner_extract_owner_upload"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": owner_upload_path, "project_id": project_a},
+            owner_a_auth,
+        )
+        CALLS.clear()
+        output["owner_analyze_owner_upload"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": owner_upload_path}],
+                "project_id": project_a,
+                "question": "read owner upload",
+                "use_hybrid": False,
+            },
+            owner_a_auth,
+        )
+        CALLS.clear()
+        output["foreign_extract_owner_upload"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": owner_upload_path, "project_id": project_b},
+            owner_b_auth,
+        )
+        CALLS.clear()
+        output["foreign_analyze_owner_upload"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": owner_upload_path}],
+                "project_id": project_b,
+                "question": "read foreign upload",
+                "use_hybrid": False,
+            },
+            owner_b_auth,
+        )
+        CALLS.clear()
+        output["foreign_extract_shared_leftover"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": leftover_path, "project_id": project_b},
+            owner_b_auth,
+        )
+        CALLS.clear()
+        output["owner_extract_shared_leftover_as_project_a"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": leftover_path, "project_id": project_a},
+            owner_a_auth,
+        )
+        print(json.dumps(output, default=str))
+        return
     if command in ("all", "browser"):
         output["allowlist"] = test_browser_allowlist()
         output["javascript"] = test_javascript_extraction()
@@ -539,6 +605,91 @@ def main():
             {"panels": [], "user_id": "victim", "user_tier": "admin"},
             {},
         )
+        owner_a_auth = {"Authorization": "Bearer synthetic-owner-a-token"}
+        owner_b_auth = {"Authorization": "Bearer synthetic-owner-b-token"}
+        project_a = "11111111-1111-4111-8111-111111111111"
+        project_b = "22222222-2222-4222-8222-222222222222"
+        omitted_and_foreign = [
+            (
+                "optimize_panels_omitted_project",
+                "/optimize-panels",
+                {"panels": [{"id": "panel-1"}], "strategy": "balanced"},
+                owner_a_auth,
+            ),
+            (
+                "optimize_panels_foreign_project",
+                "/optimize-panels",
+                {"panels": [{"id": "panel-1"}], "strategy": "balanced", "project_id": project_a},
+                owner_b_auth,
+            ),
+            (
+                "chat_omitted_project",
+                "/api/ai/chat",
+                {"message": "Show panels without a project"},
+                owner_a_auth,
+            ),
+            (
+                "hybrid_chat_omitted_project",
+                "/hybrid/chat",
+                {"message": "Show panels without a project"},
+                owner_a_auth,
+            ),
+            (
+                "hybrid_chat_foreign_project",
+                "/hybrid/chat",
+                {"message": "Show owner A panels", "project_id": project_a},
+                owner_b_auth,
+            ),
+            (
+                "detect_defects_omitted_project",
+                "/api/ai/detect-defects",
+                {"image_base64": "c3ludGhldGlj"},
+                owner_a_auth,
+            ),
+            (
+                "detect_defects_foreign_project",
+                "/api/ai/detect-defects",
+                {"image_base64": "c3ludGhldGlj", "project_id": project_a},
+                owner_b_auth,
+            ),
+            (
+                "analyze_image_omitted_project",
+                "/api/ai/analyze-image",
+                {"image_base64": "c3ludGhldGlj", "image_type": "image/png"},
+                owner_a_auth,
+            ),
+            (
+                "extract_asbuilt_omitted_project",
+                "/api/ai/extract-asbuilt-fields",
+                {"image_base64": "c3ludGhldGlj", "form_type": "panel_placement"},
+                owner_a_auth,
+            ),
+            (
+                "extract_asbuilt_foreign_project",
+                "/api/ai/extract-asbuilt-fields",
+                {
+                    "image_base64": "c3ludGhldGlj",
+                    "form_type": "panel_placement",
+                    "project_id": project_a,
+                },
+                owner_b_auth,
+            ),
+            (
+                "create_panels_omitted_project",
+                "/api/ai/create-panels-from-forms",
+                {"forms_data": [{"panelNumber": "A-1"}]},
+                owner_a_auth,
+            ),
+            (
+                "create_panels_foreign_project",
+                "/api/ai/create-panels-from-forms",
+                {"forms_data": [{"panelNumber": "A-1"}], "project_id": project_a},
+                owner_b_auth,
+            ),
+        ]
+        for key, rule, payload, headers in omitted_and_foreign:
+            CALLS.clear()
+            output[key] = invoke(rule, "POST", payload, headers)
         if command == "flask-production":
             CALLS.clear()
             output["production_synthetic_chat"] = invoke(

@@ -2,6 +2,7 @@ const documentService = require('../services/documentService');
 const { db } = require('../db/index');
 const { documents } = require('../db/schema');
 const { eq, isNull } = require('drizzle-orm');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 async function extractExistingDocuments() {
   try {
@@ -32,9 +33,16 @@ async function extractExistingDocuments() {
           errorCount++;
           continue;
         }
+
+        const confinedPath = confineDocumentPath(doc.projectId || doc.project_id, doc.path);
+        if (!confinedPath) {
+          console.warn(`⚠️ Refusing unconfined file path for document: ${doc.name}`);
+          errorCount++;
+          continue;
+        }
         
         // Extract text content
-        const textContent = await documentService.extractTextFromFile(doc.path);
+        const textContent = await documentService.extractTextFromFile(confinedPath);
         
         if (textContent) {
           // Update the document in database

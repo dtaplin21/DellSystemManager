@@ -2,6 +2,7 @@ const { db } = require('../db/index');
 const { projects, documents, panelLayouts, qcData } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { v4: uuidv4 } = require('uuid');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 function authUserRequiredError() {
   const error = new Error('Authenticated user ID is required');
@@ -15,6 +16,21 @@ function projectNotFoundError() {
   error.code = 'PROJECT_NOT_FOUND';
   error.status = 404;
   return error;
+}
+
+function documentPathRejectedError() {
+  const error = new Error('Document path is not allowed');
+  error.code = 'DOCUMENT_PATH_REJECTED';
+  error.status = 400;
+  return error;
+}
+
+function requireConfinedDocumentPath(projectId, filePath) {
+  const confinedPath = confineDocumentPath(projectId, filePath);
+  if (!confinedPath) {
+    throw documentPathRejectedError();
+  }
+  return confinedPath;
 }
 
 class ProjectContextStore {
@@ -263,7 +279,7 @@ class ProjectContextStore {
             name: data.name,
             type: data.type,
             size: data.size,
-            path: data.path,
+            path: requireConfinedDocumentPath(projectId, data && data.path),
             uploadedAt: new Date(),
             uploadedBy: data.uploadedBy
           };
@@ -281,7 +297,7 @@ class ProjectContextStore {
               name: data.name,
               type: data.type,
               size: data.size,
-              path: data.path
+              path: requireConfinedDocumentPath(projectId, data && data.path)
             })
             .where(and(
               eq(documents.id, data.id),

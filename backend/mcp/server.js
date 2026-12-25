@@ -87,9 +87,7 @@ function allowedInternalEmails() {
   if (typeof fromEnv === 'string' && fromEnv.trim()) {
     return fromEnv.split(',').map((email) => email.trim()).filter(Boolean);
   }
-  return Array.isArray(config.auth.internal.allowedEmails)
-    ? config.auth.internal.allowedEmails
-    : [];
+  return [];
 }
 
 function isInternalUser(email) {
@@ -206,13 +204,61 @@ async function assertProjectOwned(projectId, userId) {
   return project;
 }
 
-function isPathInsideUploadRoot(filePath) {
-  const resolved = path.resolve(filePath);
-  const roots = [
+function mcpUploadRoots() {
+  return [
     path.resolve(__dirname, '..', 'uploads'),
     path.resolve(__dirname, '..', '..', 'uploads'),
   ];
-  return roots.some((root) => resolved === root || resolved.startsWith(root + path.sep));
+}
+
+function safeProjectDirectoryName(projectId) {
+  if (typeof projectId !== 'string') {
+    return null;
+  }
+  const value = projectId.trim();
+  if (!value || value.includes('/') || value.includes('\\') || value.includes('..') || value.includes('\0')) {
+    return null;
+  }
+  return value;
+}
+
+function confineImportPathToOwnedProject(projectId, filePath) {
+  const safeProjectId = safeProjectDirectoryName(projectId);
+  if (!safeProjectId || typeof filePath !== 'string' || !filePath || filePath.includes('\0')) {
+    return null;
+  }
+
+  let resolvedFile;
+  try {
+    resolvedFile = path.resolve(filePath);
+    if (fs.existsSync(resolvedFile)) {
+      resolvedFile = fs.realpathSync(resolvedFile);
+    }
+  } catch (error) {
+    return null;
+  }
+
+  for (const root of mcpUploadRoots()) {
+    const projectDir = path.resolve(root, safeProjectId);
+    if (projectDir === root || !projectDir.startsWith(root + path.sep)) {
+      continue;
+    }
+
+    let realProjectDir = projectDir;
+    try {
+      if (fs.existsSync(projectDir)) {
+        realProjectDir = fs.realpathSync(projectDir);
+      }
+    } catch (error) {
+      continue;
+    }
+
+    if (resolvedFile !== realProjectDir && resolvedFile.startsWith(realProjectDir + path.sep)) {
+      return resolvedFile;
+    }
+  }
+
+  return null;
 }
 
 // Input validation schemas
@@ -631,22 +677,23 @@ async function executeTool(toolName, args, requestId, identity) {
       const { projectId, filePath, domain } = args;
       await assertProjectOwned(projectId, identity.id);
 
-      if (!isPathInsideUploadRoot(filePath)) {
+      const confinedPath = confineImportPathToOwnedProject(projectId, filePath);
+      if (!confinedPath) {
         throw new Error('File path is outside the allowed upload root');
       }
       
       // Check if file exists
-      if (!fs.existsSync(filePath)) {
+      if (!fs.existsSync(confinedPath)) {
         throw new Error(`File not found: ${filePath}`);
       }
       
       // Check file size
-      const stats = fs.statSync(filePath);
+      const stats = fs.statSync(confinedPath);
       if (stats.size > config.security.maxFileSize) {
         throw new Error(`File too large: ${stats.size} bytes (max: ${config.security.maxFileSize})`);
       }
       
-      const fileBuffer = fs.readFileSync(filePath);
+      const fileBuffer = fs.readFileSync(confinedPath);
       const { default: AsbuiltImportAI } = await import('../services/asbuiltImportAI.js');
       
       const importService = new AsbuiltImportAI();

@@ -2,6 +2,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const { supabase } = require('../lib/supabase-server');
 const { findOwnedProject } = require('../middlewares/recordAccess');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 class DocumentService {
   /**
@@ -14,8 +15,8 @@ class DocumentService {
       const callerProjectId = access && (access.projectId || access.project_id);
       const callerUserId = access && (access.userId || access.user_id);
 
-      if (!callerUserId && !callerProjectId) {
-        console.warn(`[DOCUMENT SERVICE] Refusing document text load without caller access for ${documentId}`);
+      if (!callerUserId) {
+        console.warn(`[DOCUMENT SERVICE] Refusing document text load without caller ownership for ${documentId}`);
         return null;
       }
       
@@ -42,13 +43,8 @@ class DocumentService {
         return null;
       }
 
-      if (callerUserId) {
-        const ownedProject = await findOwnedProject(documentProjectId, callerUserId);
-        if (!ownedProject) {
-          console.warn(`[DOCUMENT SERVICE] Caller is not authorized for document ${documentId}`);
-          return null;
-        }
-      } else if (!callerProjectId || documentProjectId !== callerProjectId) {
+      const ownedProject = await findOwnedProject(documentProjectId, callerUserId);
+      if (!ownedProject) {
         console.warn(`[DOCUMENT SERVICE] Caller is not authorized for document ${documentId}`);
         return null;
       }
@@ -59,10 +55,15 @@ class DocumentService {
         return document.text_content;
       }
       
-      // If no text content in database, try to extract from file
+      // If no text content in database, try to extract from a confined project file
       if (document.path) {
-        console.log(`[DOCUMENT SERVICE] Extracting text from file: ${document.path}`);
-        const extractedText = await this.extractTextFromFile(document.path);
+        const confinedPath = confineDocumentPath(documentProjectId, document.path);
+        if (!confinedPath) {
+          console.warn(`[DOCUMENT SERVICE] Refusing unconfined document path for ${documentId}`);
+          return null;
+        }
+        console.log(`[DOCUMENT SERVICE] Extracting text from file: ${confinedPath}`);
+        const extractedText = await this.extractTextFromFile(confinedPath);
         
         if (extractedText) {
           // Update database with extracted text
@@ -286,6 +287,18 @@ class DocumentService {
    */
   async getProjectDocuments(projectId, access = {}) {
     try {
+      const callerUserId = access && (access.userId || access.user_id);
+      if (!projectId || !callerUserId) {
+        console.warn(`[DOCUMENT SERVICE] Refusing project document load without caller ownership for ${projectId}`);
+        return [];
+      }
+
+      const ownedProject = await findOwnedProject(projectId, callerUserId);
+      if (!ownedProject) {
+        console.warn(`[DOCUMENT SERVICE] Caller is not authorized for project documents ${projectId}`);
+        return [];
+      }
+
       const { data: documents, error } = await supabase
         .from('documents')
         .select('id, name, text_content, path, uploaded_at')
@@ -303,7 +316,7 @@ class DocumentService {
           if (!doc.text_content && doc.id) {
             const textContent = await this.getDocumentText(doc.id, {
               projectId,
-              userId: access.userId || access.user_id,
+              userId: callerUserId,
             });
             return {
               ...doc,

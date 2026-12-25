@@ -262,13 +262,8 @@ def user_owns_project(user_id, project_id):
 
 
 def enforce_project_scope(data):
-    project_id = _project_id_from_payload(data)
-    if not project_id:
-        return None
-    user_id = authenticated_user_id()
-    if not user_owns_project(user_id, project_id):
-        return jsonify({"error": "Project not found", "success": False}), 404
-    return None
+    _project_id, denied = require_owned_project_id(data)
+    return denied
 
 
 def _safe_project_id(project_id):
@@ -779,9 +774,12 @@ def hybrid_project_setup():
         user_id = authenticated_user_id('default')
         user_tier = authenticated_user_tier('paid_user')
 
-        denied = enforce_project_scope(data)
-        if denied:
-            return denied
+        # New-project setup is not project-scoped unless the caller supplies an existing project id.
+        existing_project_id = _safe_project_id(_project_id_from_payload(data) or "")
+        if existing_project_id:
+            denied = enforce_project_scope(data)
+            if denied:
+                return denied
         
         logger.info(f"Setting up new project for user {user_id} (tier: {user_tier})")
         

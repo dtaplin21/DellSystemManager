@@ -11,6 +11,7 @@ const { db } = require('../db/index');
 const { documents, projects } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const documentService = require('../services/documentService');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 async function loadOwnedDocument(documentId, userId) {
   const [document] = await db
@@ -36,14 +37,44 @@ const validateObjectId = (id) => {
   return id && typeof id === 'string' && id.length > 0;
 };
 
+const uploadRoot = path.resolve(__dirname, '../uploads');
+
+function projectUploadDirectory(projectId) {
+  if (typeof projectId !== 'string') {
+    return null;
+  }
+  const safeProjectId = projectId.trim();
+  if (
+    !safeProjectId ||
+    safeProjectId.includes('/') ||
+    safeProjectId.includes('\\') ||
+    safeProjectId.includes('..') ||
+    safeProjectId.includes('\0')
+  ) {
+    return null;
+  }
+
+  const projectDir = path.resolve(uploadRoot, safeProjectId);
+  if (projectDir === uploadRoot || !projectDir.startsWith(uploadRoot + path.sep)) {
+    return null;
+  }
+  return projectDir;
+}
+
 // Configure multer for file uploads
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const uploadDir = path.join(__dirname, '../uploads');
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
+    const projectDir = projectUploadDirectory(req.params && req.params.projectId);
+    if (!projectDir) {
+      return cb(new Error('Invalid project ID'));
     }
-    cb(null, uploadDir);
+    if (!fs.existsSync(uploadRoot)) {
+      fs.mkdirSync(uploadRoot, { recursive: true });
+    }
+    if (!fs.existsSync(projectDir)) {
+      fs.mkdirSync(projectDir, { recursive: true });
+    }
+    cb(null, projectDir);
   },
   filename: (req, file, cb) => {
     const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1E9)}${path.extname(file.originalname)}`;
@@ -80,8 +111,10 @@ router.get('/download/:documentId', auth, async (req, res, next) => {
     }
 
     const { document } = owned;
+    const documentProjectId = document.projectId || document.project_id;
+    const confinedPath = confineDocumentPath(documentProjectId, document.path);
 
-    if (!document.path || !fs.existsSync(document.path)) {
+    if (!confinedPath || !fs.existsSync(confinedPath)) {
       return res.status(404).json({ message: 'File not found on server' });
     }
 
@@ -121,7 +154,7 @@ router.get('/download/:documentId', auth, async (req, res, next) => {
       res.setHeader('Content-Disposition', `attachment; filename="${document.name}"`);
     }
 
-    const fileStream = fs.createReadStream(document.path);
+    const fileStream = fs.createReadStream(confinedPath);
     fileStream.pipe(res);
   } catch (error) {
     console.error('Error downloading document:', error);
@@ -163,9 +196,13 @@ router.get('/:projectId', auth, requireProjectAccess, async (req, res, next) => 
       projectDocuments.map(async (doc) => {
         // If text content is missing, try to extract it
         if (!doc.textContent && doc.path) {
+          const confinedPath = confineDocumentPath(projectId, doc.path);
+          if (!confinedPath) {
+            return doc;
+          }
           try {
             console.log(`📄 Extracting missing text content for: ${doc.name}`);
-            const extractedText = await documentService.extractTextFromFile(doc.path);
+            const extractedText = await documentService.extractTextFromFile(confinedPath);
             if (extractedText) {
               // Update the document in database
               await db
@@ -254,11 +291,16 @@ router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('docu
     for (const file of req.files) {
       console.log('💾 Saving file to database:', file.originalname);
       
+      const confinedUploadPath = confineDocumentPath(projectId, file.path);
+      if (!confinedUploadPath) {
+        return res.status(400).json({ message: 'Invalid upload path' });
+      }
+
       // Extract text content from the uploaded file
       let textContent = '';
       try {
         console.log('📄 Extracting text content from:', file.originalname);
-        textContent = await documentService.extractTextFromFile(file.path);
+        textContent = await documentService.extractTextFromFile(confinedUploadPath);
         console.log('✅ Text extraction successful, length:', textContent.length);
       } catch (extractError) {
         console.warn('⚠️ Text extraction failed for:', file.originalname, extractError.message);
@@ -271,7 +313,7 @@ router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('docu
         name: file.originalname,
         type: file.mimetype,
         size: file.size,
-        path: file.path,
+        path: confinedUploadPath,
         uploadedAt: new Date(),
         uploadedBy: req.user.displayName || req.user.email,
         textContent: textContent, // Store extracted text content
@@ -300,7 +342,12 @@ router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('docu
           complianceOperationsService.extractPlanGeometry(
             projectId,
             [document.id],
-            { autoRegister: false }
+            {
+              autoRegister: false,
+              authorization: req.headers.authorization,
+              authorizationHeader: req.headers.authorization,
+              userId: req.user && req.user.id,
+            }
           ).catch(err => {
             console.warn('[DOCUMENTS] Plan geometry extraction failed (non-blocking):', err.message);
           });
@@ -365,9 +412,10 @@ router.delete('/:documentId', auth, async (req, res, next) => {
       return res.status(404).json({ message: 'Document not found' });
     }
     
-    // Delete file from storage
-    if (document.path && fs.existsSync(document.path)) {
-      fs.unlinkSync(document.path);
+    // Delete file from storage only when the stored path stays inside the owned project directory
+    const confinedPath = confineDocumentPath(document.projectId, document.path);
+    if (confinedPath && fs.existsSync(confinedPath)) {
+      fs.unlinkSync(confinedPath);
     }
     
     // Delete document from database

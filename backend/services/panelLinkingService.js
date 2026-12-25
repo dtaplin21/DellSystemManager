@@ -6,6 +6,7 @@ const PanelLookupService = require('./panelLookupService');
 const AsbuiltService = require('./asbuiltService');
 const AsbuiltImportAI = require('./asbuiltImportAI');
 const { classifyFilename } = require('./filenameClassifier');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 require('dotenv').config();
 
 class PanelLinkingService {
@@ -217,7 +218,15 @@ class PanelLinkingService {
         return 0;
       }
 
-      const fileBuffer = await this.readDocumentFile(document.path);
+      const confinedPath = confineDocumentPath(
+        projectId || document.project_id || document.projectId,
+        document.path
+      );
+      if (!confinedPath) {
+        throw new Error('Could not read document file');
+      }
+
+      const fileBuffer = await this.readDocumentFile(confinedPath);
       if (!fileBuffer) {
         throw new Error('Could not read document file');
       }

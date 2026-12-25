@@ -10,6 +10,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { sanitizeFilename, hasPathTraversal, resolveInsideDirectory } = require('../utils/sanitizeFilename');
+const { confineDocumentPath } = require('../utils/projectUploadPath');
 
 function mapConnectedWorkflowAuthError(error, res) {
   if (!error) {
@@ -25,6 +26,14 @@ function mapConnectedWorkflowAuthError(error, res) {
     res.status(401).json({
       message: 'Access denied. No token provided.',
       code: 'NO_TOKEN'
+    });
+    return true;
+  }
+
+  if (error.code === 'DOCUMENT_PATH_REJECTED') {
+    res.status(400).json({
+      success: false,
+      error: 'Document path is not allowed',
     });
     return true;
   }
@@ -381,16 +390,28 @@ router.post('/update-context/:projectId', auth, requireProjectAccess, async (req
     const userId = req.user.id;
     
     console.log(`Updating context for project ${projectId}: ${action} ${componentType}`);
+
+    let contextData = data;
+    if (componentType === 'documents' && (action === 'add' || action === 'update')) {
+      const confinedPath = confineDocumentPath(projectId, data && data.path);
+      if (!confinedPath) {
+        return res.status(400).json({
+          success: false,
+          error: 'Document path is not allowed',
+        });
+      }
+      contextData = { ...(data || {}), path: confinedPath };
+    }
     
     // Update the project context
-    await projectContextStore.updateProjectContext(projectId, componentType, data, action, userId);
+    await projectContextStore.updateProjectContext(projectId, componentType, contextData, action, userId);
     
     const workflowsTriggered = await runAutoTriggerWorkflows({
       projectId,
       userId,
       changeType: action,
       componentType,
-      data
+      data: contextData
     });
     
     res.json({
@@ -597,6 +618,14 @@ router.post('/upload-document/:projectId', auth, requireProjectAccess, upload.si
       return res.status(400).json({ success: false, error: 'Invalid upload path' });
     }
     file.path = stored.path && fs.existsSync(file.path) ? file.path : resolvedStoredPath;
+    const confinedStoredPath = confineDocumentPath(projectId, file.path);
+    if (!confinedStoredPath) {
+      if (fs.existsSync(file.path)) {
+        fs.unlinkSync(file.path);
+      }
+      return res.status(400).json({ success: false, error: 'Invalid upload path' });
+    }
+    file.path = confinedStoredPath;
     
     console.log('✅ File received:', {
       originalname: file.originalname,

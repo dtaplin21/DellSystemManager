@@ -2,6 +2,8 @@
 
 process.env.NODE_ENV = 'test';
 
+const fs = require('fs');
+const path = require('path');
 const { assertSafeTestDestinations, classifyDatabaseUrl } = require('./helpers/isolation-guard');
 const { createIsolatedProjectContextRuntime } = require('./helpers/isolated-project-context');
 const {
@@ -13,6 +15,9 @@ const {
   QC_A_ID,
   PANEL_A_ID,
 } = require('./helpers/synthetic-store');
+
+const PROJECT_A_UPLOAD_DIR = path.resolve(__dirname, '../../backend/uploads', PROJECT_A_ID);
+const OWNER_ADDED_DOCUMENT_PATH = path.join(PROJECT_A_UPLOAD_DIR, 'owner-added-document.pdf');
 
 function businessSnapshot(runtime) {
   const store = runtime.runtime.state.store;
@@ -26,13 +31,31 @@ function businessSnapshot(runtime) {
 
 describe('Phase 1 correction: updateProjectContext non-owner must not mutate rows', () => {
   let runtime;
+  let createdProjectUploadDir;
+  let createdOwnerFixtureFile;
 
   beforeAll(() => {
     assertSafeTestDestinations();
+    createdProjectUploadDir = !fs.existsSync(PROJECT_A_UPLOAD_DIR);
+    fs.mkdirSync(PROJECT_A_UPLOAD_DIR, { recursive: true });
+    createdOwnerFixtureFile = !fs.existsSync(OWNER_ADDED_DOCUMENT_PATH);
+    if (createdOwnerFixtureFile) {
+      fs.writeFileSync(OWNER_ADDED_DOCUMENT_PATH, '%PDF-owner-added-document');
+    }
     runtime = createIsolatedProjectContextRuntime();
   });
 
   afterAll(() => {
+    if (createdOwnerFixtureFile && fs.existsSync(OWNER_ADDED_DOCUMENT_PATH)) {
+      fs.unlinkSync(OWNER_ADDED_DOCUMENT_PATH);
+    }
+    if (
+      createdProjectUploadDir &&
+      fs.existsSync(PROJECT_A_UPLOAD_DIR) &&
+      fs.readdirSync(PROJECT_A_UPLOAD_DIR).length === 0
+    ) {
+      fs.rmdirSync(PROJECT_A_UPLOAD_DIR);
+    }
     if (runtime) runtime.restore();
   });
 
@@ -55,7 +78,7 @@ describe('Phase 1 correction: updateProjectContext non-owner must not mutate row
         name: 'owner-added-document',
         type: 'pdf',
         size: 12,
-        path: '/synthetic/owner-added-document.pdf',
+        path: OWNER_ADDED_DOCUMENT_PATH,
         uploadedBy: OWNER_A.id,
       },
       'add',

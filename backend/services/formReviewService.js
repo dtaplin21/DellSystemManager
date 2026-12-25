@@ -565,9 +565,20 @@ class FormReviewService {
 
       const result = await client.query(query, [userId, notes, recordIds]);
       const approvedRecordIds = result.rows.map(r => r.id);
-      
-      // After bulk approval, trigger automation for each approved form
-      // Run asynchronously - don't block approval response
+
+      // Fetch full records on the live client before release. Automation is
+      // enqueued only after this fetch succeeds, and never against a released client.
+      let approvedRows = [];
+      if (approvedRecordIds.length > 0) {
+        const fetchQuery = `
+          SELECT * FROM asbuilt_records
+          WHERE id = ANY($1::uuid[])
+        `;
+        const fetchResult = await client.query(fetchQuery, [approvedRecordIds]);
+        approvedRows = fetchResult.rows;
+      }
+
+      const rowsForAutomation = approvedRows;
       setImmediate(async () => {
         try {
           // Check automation trigger timing setting first
@@ -582,15 +593,8 @@ class FormReviewService {
             return; // Don't trigger automation if timing is 'upload'
           }
           
-          // Fetch full form records for automation
-          const fetchQuery = `
-            SELECT * FROM asbuilt_records
-            WHERE id = ANY($1::uuid[])
-          `;
-          const fetchResult = await client.query(fetchQuery, [approvedRecordIds]);
-          
           const automationJobs = [];
-          for (const row of fetchResult.rows) {
+          for (const row of rowsForAutomation) {
             try {
               const formRecord = {
                 ...row,
