@@ -2,6 +2,7 @@ const axios = require('axios');
 const { Pool } = require('pg');
 const logger = require('../lib/logger');
 const config = require('../config/env');
+const { requireFlaskAuthorization } = require('./flaskOutboundAuth');
 
 /**
  * Automation Worker
@@ -86,9 +87,10 @@ class AutomationWorker {
         },
         {
           timeout: 300000, // 5 minutes timeout
-          headers: {
-            'Content-Type': 'application/json'
-          }
+          headers: requireFlaskAuthorization({
+            jobData: job.data,
+            userId: user_id,
+          }),
         }
       );
 
@@ -175,9 +177,10 @@ class AutomationWorker {
         },
         {
           timeout: 300000, // 5 minutes timeout
-          headers: {
-            'Content-Type': 'application/json'
-          },
+          headers: requireFlaskAuthorization({
+            jobData: job.data,
+            userId: user_id,
+          }),
           onUploadProgress: (progressEvent) => {
             // Update progress based on upload progress (10-90%)
             const progress = 10 + Math.floor((progressEvent.loaded / progressEvent.total) * 80);

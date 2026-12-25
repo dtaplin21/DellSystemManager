@@ -2,16 +2,34 @@ const express = require('express');
 const router = express.Router();
 const PanelLinkingService = require('../services/panelLinkingService');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { db } = require('../db');
+const { documents } = require('../db/schema');
+const { eq } = require('drizzle-orm');
 
-// Initialize the panel linking service
 const panelLinkingService = new PanelLinkingService();
+
+async function documentBelongsToProject(documentId, projectId) {
+  const rows = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.id, documentId));
+
+  const document = (rows || []).find((row) => row.id === documentId);
+  if (!document) {
+    return false;
+  }
+
+  const documentProjectId = document.projectId || document.project_id;
+  return documentProjectId === projectId;
+}
 
 /**
  * @route POST /api/document-processing/process-document
  * @desc Process a specific document and link data to panels
  * @access Private
  */
-router.post('/process-document', auth, async (req, res) => {
+router.post('/process-document', auth, requireProjectAccess, async (req, res) => {
   try {
     const { documentId, projectId } = req.body;
     const userId = req.user.id;
@@ -23,7 +41,13 @@ router.post('/process-document', auth, async (req, res) => {
       });
     }
 
-    console.log(`🚀 [DOCUMENT_PROCESSING] Processing document ${documentId} for project ${projectId}`);
+    const belongs = await documentBelongsToProject(documentId, projectId);
+    if (!belongs) {
+      return res.status(404).json({
+        error: 'Document not found',
+        message: 'Document not found'
+      });
+    }
 
     const result = await panelLinkingService.processDocument({ id: documentId }, projectId, userId);
 
@@ -42,7 +66,7 @@ router.post('/process-document', auth, async (req, res) => {
  * @desc Process all documents for a project and link data to panels
  * @access Private
  */
-router.post('/process-all', auth, async (req, res) => {
+router.post('/process-all', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.body;
     const userId = req.user.id;
@@ -53,8 +77,6 @@ router.post('/process-all', auth, async (req, res) => {
         message: 'projectId is required'
       });
     }
-
-    console.log(`🚀 [DOCUMENT_PROCESSING] Processing all documents for project ${projectId}`);
 
     const result = await panelLinkingService.processDocumentsForProject(projectId, userId);
 
@@ -73,7 +95,7 @@ router.post('/process-all', auth, async (req, res) => {
  * @desc Get processing status for a project
  * @access Private
  */
-router.get('/status/:projectId', auth, async (req, res) => {
+router.get('/status/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
 
@@ -93,7 +115,7 @@ router.get('/status/:projectId', auth, async (req, res) => {
  * @desc Create test as-built data for demonstration
  * @access Private
  */
-router.post('/create-test-data', auth, async (req, res) => {
+router.post('/create-test-data', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.body;
     const userId = req.user.id;
@@ -104,8 +126,6 @@ router.post('/create-test-data', auth, async (req, res) => {
         message: 'projectId is required'
       });
     }
-
-    console.log(`🧪 [DOCUMENT_PROCESSING] Creating test data for project ${projectId}`);
 
     const recordsCreated = await panelLinkingService.createTestAsbuiltData(projectId, userId);
 

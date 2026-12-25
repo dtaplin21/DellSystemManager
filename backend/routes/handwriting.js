@@ -5,6 +5,29 @@ const fs = require('fs').promises;
 const crypto = require('crypto');
 const HandwritingOCRService = require('../services/handwriting-ocr');
 const { auth } = require('../middlewares/auth');
+const { findOwnedProject } = require('../middlewares/recordAccess');
+const { sanitizeFilename } = require('../utils/sanitizeFilename');
+
+const REPORT_FILENAME_PATTERN = /^QC_Report_([0-9a-fA-F-]{36})_.+\.xlsx$/;
+
+async function assertOwnedReport(filename, userId) {
+  const safeName = sanitizeFilename(filename, { fallback: '' });
+  if (!safeName || safeName !== filename) {
+    return { ok: false, status: 400, message: 'Invalid filename format' };
+  }
+
+  const match = safeName.match(REPORT_FILENAME_PATTERN);
+  if (!match) {
+    return { ok: false, status: 400, message: 'Invalid filename format' };
+  }
+
+  const project = await findOwnedProject(match[1], userId);
+  if (!project) {
+    return { ok: false, status: 404, message: 'File not found' };
+  }
+
+  return { ok: true, filename: safeName, project };
+}
 
 const router = express.Router();
 
@@ -72,6 +95,14 @@ router.post('/scan', auth, upload.single('qcForm'), async (req, res) => {
       return res.status(400).json({ 
         success: false, 
         message: 'Project ID is required' 
+      });
+    }
+
+    const ownedProject = await findOwnedProject(projectId, req.user.id);
+    if (!ownedProject) {
+      return res.status(404).json({
+        success: false,
+        message: 'Project not found'
       });
     }
 
@@ -216,16 +247,15 @@ router.post('/scan', auth, upload.single('qcForm'), async (req, res) => {
 router.get('/download/:filename', auth, async (req, res) => {
   try {
     const { filename } = req.params;
-    
-    // Validate filename (security check)
-    if (!filename.match(/^QC_Report_[\w-]+\.xlsx$/)) {
-      return res.status(400).json({
+    const access = await assertOwnedReport(filename, req.user.id);
+    if (!access.ok) {
+      return res.status(access.status).json({
         success: false,
-        message: 'Invalid filename format'
+        message: access.message
       });
     }
 
-    const filePath = path.join(__dirname, '../uploads', filename);
+    const filePath = path.join(__dirname, '../uploads', access.filename);
     
     // Check if file exists
     try {
@@ -261,16 +291,15 @@ router.get('/download/:filename', auth, async (req, res) => {
 router.get('/preview/:filename', auth, async (req, res) => {
   try {
     const { filename } = req.params;
-    
-    // Validate filename
-    if (!filename.match(/^QC_Report_[\w-]+\.xlsx$/)) {
-      return res.status(400).json({
+    const access = await assertOwnedReport(filename, req.user.id);
+    if (!access.ok) {
+      return res.status(access.status).json({
         success: false,
-        message: 'Invalid filename format'
+        message: access.message
       });
     }
 
-    const filePath = path.join(__dirname, '../uploads', filename);
+    const filePath = path.join(__dirname, '../uploads', access.filename);
     
     // Check if file exists
     try {
@@ -389,16 +418,15 @@ router.post('/validate', auth, async (req, res) => {
 router.delete('/cleanup/:filename', auth, async (req, res) => {
   try {
     const { filename } = req.params;
-    
-    // Validate filename
-    if (!filename.match(/^QC_Report_[\w-]+\.xlsx$/)) {
-      return res.status(400).json({
+    const access = await assertOwnedReport(filename, req.user.id);
+    if (!access.ok) {
+      return res.status(access.status).json({
         success: false,
-        message: 'Invalid filename format'
+        message: access.message
       });
     }
 
-    const filePath = path.join(__dirname, '../uploads', filename);
+    const filePath = path.join(__dirname, '../uploads', access.filename);
     
     try {
       await fs.unlink(filePath);

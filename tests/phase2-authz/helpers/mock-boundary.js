@@ -72,6 +72,9 @@ function collectionForTable(store, name) {
   if (name === 'compliance_operations') return store.complianceOperations;
   if (name === 'compliance_validations') return store.complianceValidations;
   if (name === 'asbuilt_records') return store.forms;
+  if (name === 'plan_geometry_models') return store.planGeometryModels;
+  if (name === 'layout_transforms') return store.layoutTransforms;
+  if (name === 'user_settings') return store.userSettings || [];
   return [];
 }
 
@@ -227,9 +230,62 @@ function createMockBoundary() {
       return { rows: [{ count }] };
     }
 
+    if (normalized.startsWith('insert into asbuilt_records')) {
+      const record = {
+        id: params[0],
+        project_id: params[1],
+        projectId: params[1],
+        panel_id: params[2],
+        domain: params[3],
+        source_doc_id: params[4],
+        raw_data: params[5],
+        mapped_data: params[6],
+        ai_confidence: params[7],
+        requires_review: params[8],
+        created_by: params[9],
+        source: params[10],
+        status: params[11] || 'pending',
+        location_description: params[12],
+        placement_type: params[13],
+        location_distance: params[14],
+        location_direction: params[15],
+      };
+      recordMutation('forms.insert', { recordId: record.id });
+      recordBusiness('forms.insert', { recordId: record.id });
+      state.store.forms.push(record);
+      return { rows: [{ ...record }] };
+    }
+
+    if (normalized.includes('from asbuilt_records') && normalized.includes('any(')) {
+      const ids = Array.isArray(params[0]) ? params[0] : [];
+      const rows = state.store.forms.filter((row) => ids.includes(row.id)).map((row) => ({ ...row }));
+      return { rows };
+    }
+
     if (normalized.includes('from asbuilt_records') && normalized.includes('where id')) {
       const record = state.store.forms.find((row) => row.id === params[0]);
       return { rows: record ? [record] : [] };
+    }
+
+    if (normalized.includes('update asbuilt_records') && normalized.includes('any(')) {
+      const ids = Array.isArray(params[params.length - 1]) ? params[params.length - 1] : [];
+      const updated = [];
+      ids.forEach((recordId) => {
+        const record = state.store.forms.find((row) => row.id === recordId);
+        recordMutation('forms.update', { recordId, params });
+        recordBusiness('forms.update', { recordId });
+        if (!record) return;
+        if (normalized.includes("status = 'approved'") || normalized.includes('status = \'approved\'')) {
+          record.status = 'approved';
+          record.approved_by = params[0];
+        }
+        if (normalized.includes("status = 'rejected'") || normalized.includes('rejected')) {
+          record.status = 'rejected';
+          record.approved_by = params[0];
+        }
+        updated.push({ ...record });
+      });
+      return { rows: updated };
     }
 
     if (normalized.includes('update asbuilt_records') && normalized.includes('where id')) {
@@ -571,21 +627,47 @@ function createMockBoundary() {
         };
       },
     },
-    from() {
-      return {
+    from(table) {
+      const query = {
+        table,
+        filters: [],
         select() {
-          return this;
+          return query;
         },
-        eq() {
-          return this;
+        eq(column, value) {
+          query.filters.push({ column, value });
+          return query;
+        },
+        order() {
+          return query;
+        },
+        update() {
+          return query;
         },
         async single() {
-          return { data: null, error: { message: 'not found' } };
+          const rows = collectionForTable(state.store, table).filter((row) =>
+            query.filters.every((filter) => rowValue(row, filter.column) === filter.value)
+          );
+          if (!rows.length) {
+            return { data: null, error: { message: 'not found' } };
+          }
+          const row = rows[0];
+          return {
+            data: {
+              ...row,
+              text_content: row.text_content || row.textContent || row.text || null,
+            },
+            error: null,
+          };
         },
         then(resolve) {
-          return Promise.resolve({ data: [], error: null }).then(resolve);
+          const rows = collectionForTable(state.store, table).filter((row) =>
+            query.filters.every((filter) => rowValue(row, filter.column) === filter.value)
+          );
+          return Promise.resolve({ data: rows, error: null }).then(resolve);
         },
       };
+      return query;
     },
   };
 

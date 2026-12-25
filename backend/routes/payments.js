@@ -1,15 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { attachStripeCustomer } = require('../middlewares/attachStripeCustomer');
 const { stripeClient } = require('../services/stripe');
 const { db } = require('../db');
 const { users } = require('../db/schema');
 const { eq } = require('drizzle-orm');
 
 // Create a checkout session for subscription
-router.post('/create-checkout-session', auth, async (req, res, next) => {
+router.post('/create-checkout-session', auth, attachStripeCustomer, async (req, res, next) => {
   try {
-    const { planId } = req.body;
+    const planId = req.body.planId || req.body.plan;
     
     // Validate plan ID
     if (!['basic', 'premium'].includes(planId)) {
@@ -76,7 +77,7 @@ router.post('/create-checkout-session', auth, async (req, res, next) => {
 });
 
 // Get subscription details
-router.get('/subscription', auth, async (req, res, next) => {
+router.get('/subscription', auth, attachStripeCustomer, async (req, res, next) => {
   try {
     // Check if user has a Stripe customer ID
     if (!req.user.stripeCustomerId) {
@@ -122,7 +123,7 @@ router.get('/subscription', auth, async (req, res, next) => {
 });
 
 // Update subscription
-router.patch('/subscription', auth, async (req, res, next) => {
+router.patch('/subscription', auth, attachStripeCustomer, async (req, res, next) => {
   try {
     const { subscriptionId, planId } = req.body;
     
@@ -185,7 +186,7 @@ router.patch('/subscription', auth, async (req, res, next) => {
 });
 
 // Cancel subscription
-router.delete('/subscription', auth, async (req, res, next) => {
+router.delete('/subscription', auth, attachStripeCustomer, async (req, res, next) => {
   try {
     const { subscriptionId } = req.body;
     

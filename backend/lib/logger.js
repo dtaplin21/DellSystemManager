@@ -3,6 +3,8 @@
  * Provides structured logging for the application
  */
 
+const { redactSecrets, redactString } = require('../utils/redact');
+
 const logLevels = {
   debug: 0,
   info: 1,
@@ -19,8 +21,10 @@ function shouldLog(level) {
 
 function formatMessage(level, message, meta = {}) {
   const timestamp = new Date().toISOString();
-  const metaStr = Object.keys(meta).length > 0 ? JSON.stringify(meta) : '';
-  return `[${timestamp}] [${level.toUpperCase()}] ${message} ${metaStr}`.trim();
+  const safeMessage = redactString(String(message || ''));
+  const safeMeta = redactSecrets(meta && typeof meta === 'object' ? meta : {});
+  const metaStr = Object.keys(safeMeta).length > 0 ? JSON.stringify(safeMeta) : '';
+  return `[${timestamp}] [${level.toUpperCase()}] ${safeMessage} ${metaStr}`.trim();
 }
 
 const logger = {
@@ -50,4 +54,3 @@ const logger = {
 };
 
 module.exports = logger;
-

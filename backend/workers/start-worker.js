@@ -15,25 +15,70 @@ const AutomationWorker = require('../services/automationWorker');
 const logger = require('../lib/logger');
 const jobQueue = require('../services/jobQueue');
 
+const REDIS_INIT_MAX_ATTEMPTS = 4;
+const REDIS_INIT_BASE_DELAY_MS = 200;
+const REDIS_INIT_MAX_DELAY_MS = 800;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRedisUnavailableError(error) {
+  if (!error) {
+    return false;
+  }
+  const message = String(error.message || '');
+  return (
+    message.includes('Redis') ||
+    message.includes('ECONNREFUSED') ||
+    message.includes('connection refused') ||
+    message.includes('Connection is closed') ||
+    error.code === 'ECONNREFUSED'
+  );
+}
+
+function backoffDelayMs(attempt) {
+  return Math.min(REDIS_INIT_BASE_DELAY_MS * Math.pow(2, attempt - 1), REDIS_INIT_MAX_DELAY_MS);
+}
+
+async function initializeJobQueueWithRetry() {
+  let lastError;
+
+  for (let attempt = 1; attempt <= REDIS_INIT_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      await jobQueue.initialize();
+      if (!jobQueue.automationQueue) {
+        throw new Error('Redis job queue was not created after initialization');
+      }
+      return jobQueue.automationQueue;
+    } catch (queueError) {
+      lastError = queueError;
+      logger.error('[Worker] Failed to initialize job queue. Redis may not be available.', {
+        error: queueError.message,
+        attempt,
+        maxAttempts: REDIS_INIT_MAX_ATTEMPTS,
+        hint: 'Ensure Redis is running and REDIS_URL is configured correctly.'
+      });
+
+      if (attempt < REDIS_INIT_MAX_ATTEMPTS) {
+        const delayMs = backoffDelayMs(attempt);
+        logger.error('[Worker] Redis unavailable; retrying job queue initialization', {
+          attempt,
+          nextAttempt: attempt + 1,
+          delayMs
+        });
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  throw lastError || new Error('Redis is required but unavailable');
+}
+
 // Initialize job queue and start processing
 (async () => {
   try {
-    // Try to initialize job queue - if Redis is not available, log warning and exit gracefully
-    let automationQueue;
-    try {
-      await jobQueue.initialize();
-      automationQueue = jobQueue.automationQueue;
-    } catch (queueError) {
-      logger.error('[Worker] Failed to initialize job queue. Redis may not be available.', {
-        error: queueError.message,
-        hint: 'If Redis is not needed, you can disable this worker service. Otherwise, ensure Redis is running and REDIS_URL is configured correctly.'
-      });
-      
-      // Exit gracefully instead of crashing
-      logger.warn('[Worker] Worker cannot function without Redis. Exiting gracefully.');
-      process.exit(0); // Exit with 0 to prevent Render from restarting
-      return;
-    }
+    const automationQueue = await initializeJobQueueWithRetry();
     
     const automationWorker = new AutomationWorker();
 
@@ -98,16 +143,11 @@ const jobQueue = require('../services/jobQueue');
       stack: error.stack
     });
     
-    // If it's a Redis connection error, exit gracefully to prevent restart loop
-    if (error.message?.includes('Redis') || error.message?.includes('ECONNREFUSED') || error.code === 'ECONNREFUSED' || error.message?.includes('Connection is closed')) {
-      logger.warn('[Worker] Redis connection failed. Exiting gracefully to prevent restart loop.');
-      logger.warn('[Worker] To fix: Ensure Redis service is running and REDIS_URL is configured correctly.');
-      logger.warn('[Worker] If Redis is not needed, you can disable this worker service on Render.');
-      process.exit(0); // Exit with 0 to prevent Render from restarting
-    } else {
-      // For other errors, exit with error code
-      process.exit(1);
+    if (isRedisUnavailableError(error)) {
+      logger.error('[Worker] Redis is required and unavailable after retries. Exiting with failure.');
+      logger.error('[Worker] To fix: Ensure Redis service is running and REDIS_URL is configured correctly.');
     }
+
+    process.exit(1);
   }
 })();
-

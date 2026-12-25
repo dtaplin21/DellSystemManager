@@ -1,224 +1,59 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { findOwnedFormRecord } = require('../middlewares/recordAccess');
 const formReviewService = require('../services/formReviewService');
 const axios = require('axios');
 const logger = require('../lib/logger');
+const { requireFlaskAuthorization } = require('../services/flaskOutboundAuth');
 
-/**
- * @route GET /api/forms/:projectId
- * @desc Get forms for a project with pagination and filters
- * @access Private
- */
-router.get('/:projectId', auth, async (req, res) => {
-  const requestId = `req-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  console.log(`🔵 [FORMS] === REQUEST RECEIVED ===`, {
-    requestId,
-    method: req.method,
-    path: req.path,
-    projectId: req.params.projectId,
-    query: req.query,
-    headers: {
-      authorization: req.headers.authorization ? 'Present' : 'Missing',
-      'x-dev-bypass': req.headers['x-dev-bypass'] || 'Not set'
-    }
-  });
-  
-  try {
-    const { projectId } = req.params;
-    const {
-      status = 'all',
-      source = 'mobile', // Default to mobile app forms
-      domain = 'all',
-      limit = 50,
-      offset = 0,
-      search
-    } = req.query;
-
-    console.log(`📋 [FORMS] Fetching forms for project ${projectId}`, {
-      requestId,
-      status,
-      source,
-      domain,
-      limit,
-      offset,
-      search
-    });
-
-    const forms = await formReviewService.getForms(projectId, {
-      status,
-      source,
-      domain,
-      limit: parseInt(limit),
-      offset: parseInt(offset),
-      search
-    });
-
-    console.log(`📋 [FORMS] Forms returned:`, {
-      requestId,
-      count: forms.length,
-      projectId,
-      status,
-      source,
-      domain,
-      firstFormId: forms[0]?.id,
-      firstFormStatus: forms[0]?.status,
-      firstFormSource: forms[0]?.source
-    });
-
-    console.log(`✅ [FORMS] === REQUEST COMPLETE ===`, {
-      requestId,
-      statusCode: 200,
-      formsCount: forms.length
-    });
-
-    res.json({
-      success: true,
-      forms,
-      pagination: {
-        limit: parseInt(limit),
-        offset: parseInt(offset),
-        count: forms.length
-      }
-    });
-  } catch (error) {
-    console.error(`❌ [FORMS] === REQUEST ERROR ===`, {
-      requestId,
-      error: error.message,
-      stack: error.stack,
-      projectId: req.params.projectId
-    });
-    console.error('❌ [FORMS] Error fetching forms:', error);
-    console.error('❌ [FORMS] Error stack:', error.stack);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch forms',
-      message: error.message,
-      details: process.env.NODE_ENV === 'development' ? error.stack : undefined
-    });
-  }
-});
-
-/**
- * @route GET /api/forms/:projectId/stats
- * @desc Get form statistics for a project
- * @access Private
- */
-router.get('/:projectId/stats', auth, async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const { source = 'mobile' } = req.query;
-
-    console.log(`📊 [FORMS] Fetching stats for project ${projectId}`);
-
-    const stats = await formReviewService.getFormStats(projectId, source);
-
-    res.json({
-      success: true,
-      stats
-    });
-  } catch (error) {
-    console.error('❌ [FORMS] Error fetching stats:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch form statistics',
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route GET /api/forms/:projectId/pending
- * @desc Get pending forms count
- * @access Private
- */
-router.get('/:projectId/pending', auth, async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const { source = 'mobile' } = req.query;
-
-    const count = await formReviewService.getPendingCount(projectId, source);
-
-    res.json({
-      success: true,
-      count
-    });
-  } catch (error) {
-    console.error('❌ [FORMS] Error fetching pending count:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to fetch pending count',
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route POST /api/forms/:recordId/approve
- * @desc Approve a form
- * @access Private
- */
-router.post('/:recordId/approve', auth, async (req, res) => {
-  try {
-    const { recordId } = req.params;
-    const { notes } = req.body;
-    const userId = req.user.id;
-
-    console.log(`✅ [FORMS] Approving form ${recordId}`);
-
-    const form = await formReviewService.approveForm(recordId, userId, notes);
-
-    res.json({
-      success: true,
-      form,
-      message: 'Form approved successfully'
-    });
-  } catch (error) {
-    console.error('❌ [FORMS] Error approving form:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to approve form',
-      message: error.message
-    });
-  }
-});
-
-/**
- * @route POST /api/forms/:recordId/reject
- * @desc Reject a form
- * @access Private
- */
-router.post('/:recordId/reject', auth, async (req, res) => {
-  try {
-    const { recordId } = req.params;
-    const { reason, notes } = req.body;
-    const userId = req.user.id;
-
-    if (!reason) {
-      return res.status(400).json({
+async function denyUnlessOwnedRecords(recordIds, userId, res) {
+  for (const recordId of recordIds) {
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      res.status(404).json({
         success: false,
-        error: 'Rejection reason is required'
+        error: 'Form not found',
+        message: 'Form not found',
       });
+      return false;
     }
-
-    console.log(`❌ [FORMS] Rejecting form ${recordId}`);
-
-    const form = await formReviewService.rejectForm(recordId, userId, reason, notes);
-
-    res.json({
-      success: true,
-      form,
-      message: 'Form rejected successfully'
-    });
-  } catch (error) {
-    console.error('❌ [FORMS] Error rejecting form:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to reject form',
-      message: error.message
-    });
   }
-});
+  return true;
+}
+
+async function runAiReview(recordId, userId, authorizationHeader) {
+  const owned = await findOwnedFormRecord(recordId, userId);
+  if (!owned) {
+    const error = new Error('Form not found');
+    error.status = 404;
+    throw error;
+  }
+
+  const form = owned.record;
+  const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://localhost:5001';
+  const aiResponse = await axios.post(
+    `${aiServiceUrl}/api/automate-from-form`,
+    {
+      form_record: form,
+      project_id: form.project_id || form.projectId,
+      user_id: userId,
+      item_type: form.domain === 'panel_placement' ? 'panel' :
+                 form.domain === 'repairs' ? 'patch' :
+                 form.domain === 'destructive' ? 'destructive_test' : null
+    },
+    {
+      timeout: 300000,
+      headers: requireFlaskAuthorization({
+        authorizationHeader,
+        userId,
+      }),
+    }
+  );
+
+  return { form, aiReview: aiResponse.data };
+}
 
 /**
  * @route POST /api/forms/bulk-approve
@@ -237,9 +72,17 @@ router.post('/bulk-approve', auth, async (req, res) => {
       });
     }
 
-    console.log(`✅ [FORMS] Bulk approving ${recordIds.length} forms`);
+    const allowed = await denyUnlessOwnedRecords(recordIds, userId, res);
+    if (!allowed) {
+      return;
+    }
 
-    const result = await formReviewService.bulkApprove(recordIds, userId, notes);
+    const result = await formReviewService.bulkApprove(
+      recordIds,
+      userId,
+      notes,
+      req.headers.authorization
+    );
 
     res.json({
       success: true,
@@ -247,7 +90,7 @@ router.post('/bulk-approve', auth, async (req, res) => {
       message: `${result.approved} forms approved successfully`
     });
   } catch (error) {
-    console.error('❌ [FORMS] Error bulk approving forms:', error);
+    logger.error('[FORMS] Error bulk approving forms', { message: error.message });
     res.status(500).json({
       success: false,
       error: 'Failed to bulk approve forms',
@@ -280,7 +123,10 @@ router.post('/bulk-reject', auth, async (req, res) => {
       });
     }
 
-    console.log(`❌ [FORMS] Bulk rejecting ${recordIds.length} forms`);
+    const allowed = await denyUnlessOwnedRecords(recordIds, userId, res);
+    if (!allowed) {
+      return;
+    }
 
     const result = await formReviewService.bulkReject(recordIds, userId, reason, notes);
 
@@ -290,10 +136,193 @@ router.post('/bulk-reject', auth, async (req, res) => {
       message: `${result.rejected} forms rejected successfully`
     });
   } catch (error) {
-    console.error('❌ [FORMS] Error bulk rejecting forms:', error);
+    logger.error('[FORMS] Error bulk rejecting forms', { message: error.message });
     res.status(500).json({
       success: false,
       error: 'Failed to bulk reject forms',
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route GET /api/forms/:projectId/stats
+ * @desc Get form statistics for a project
+ * @access Private
+ */
+router.get('/:projectId/stats', auth, requireProjectAccess, async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { source = 'mobile' } = req.query;
+
+    const stats = await formReviewService.getFormStats(projectId, source);
+
+    res.json({
+      success: true,
+      stats
+    });
+  } catch (error) {
+    logger.error('[FORMS] Error fetching stats', { message: error.message });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch form statistics',
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route GET /api/forms/:projectId/pending
+ * @desc Get pending forms count
+ * @access Private
+ */
+router.get('/:projectId/pending', auth, requireProjectAccess, async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const { source = 'mobile' } = req.query;
+
+    const count = await formReviewService.getPendingCount(projectId, source);
+
+    res.json({
+      success: true,
+      count
+    });
+  } catch (error) {
+    logger.error('[FORMS] Error fetching pending count', { message: error.message });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch pending count',
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route GET /api/forms/:projectId
+ * @desc Get forms for a project with pagination and filters
+ * @access Private
+ */
+router.get('/:projectId', auth, requireProjectAccess, async (req, res) => {
+  try {
+    const { projectId } = req.params;
+    const {
+      status = 'all',
+      source = 'mobile',
+      domain = 'all',
+      limit = 50,
+      offset = 0,
+      search
+    } = req.query;
+
+    const forms = await formReviewService.getForms(projectId, {
+      status,
+      source,
+      domain,
+      limit: parseInt(limit, 10),
+      offset: parseInt(offset, 10),
+      search
+    });
+
+    res.json({
+      success: true,
+      forms,
+      pagination: {
+        limit: parseInt(limit, 10),
+        offset: parseInt(offset, 10),
+        count: forms.length
+      }
+    });
+  } catch (error) {
+    logger.error('[FORMS] Error fetching forms', { message: error.message });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to fetch forms',
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route POST /api/forms/:recordId/approve
+ * @desc Approve a form
+ * @access Private
+ */
+router.post('/:recordId/approve', auth, async (req, res) => {
+  try {
+    const { recordId } = req.params;
+    const { notes } = req.body;
+    const userId = req.user.id;
+
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      return res.status(404).json({
+        success: false,
+        error: 'Form not found',
+        message: 'Form not found'
+      });
+    }
+
+    const form = await formReviewService.approveForm(
+      recordId,
+      userId,
+      notes,
+      req.headers.authorization
+    );
+
+    res.json({
+      success: true,
+      form,
+      message: 'Form approved successfully'
+    });
+  } catch (error) {
+    logger.error('[FORMS] Error approving form', { message: error.message });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to approve form',
+      message: error.message
+    });
+  }
+});
+
+/**
+ * @route POST /api/forms/:recordId/reject
+ * @desc Reject a form
+ * @access Private
+ */
+router.post('/:recordId/reject', auth, async (req, res) => {
+  try {
+    const { recordId } = req.params;
+    const { reason, notes } = req.body;
+    const userId = req.user.id;
+
+    if (!reason) {
+      return res.status(400).json({
+        success: false,
+        error: 'Rejection reason is required'
+      });
+    }
+
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      return res.status(404).json({
+        success: false,
+        error: 'Form not found',
+        message: 'Form not found'
+      });
+    }
+
+    const form = await formReviewService.rejectForm(recordId, userId, reason, notes);
+
+    res.json({
+      success: true,
+      form,
+      message: 'Form rejected successfully'
+    });
+  } catch (error) {
+    logger.error('[FORMS] Error rejecting form', { message: error.message });
+    res.status(500).json({
+      success: false,
+      error: 'Failed to reject form',
       message: error.message
     });
   }
@@ -308,58 +337,36 @@ router.post('/:recordId/ai-review', auth, async (req, res) => {
   try {
     const { recordId } = req.params;
     const userId = req.user.id;
-    
-    logger.info(`[FORMS] Triggering AI review for form ${recordId}`);
-    
-    // Get form record
-    const forms = await formReviewService.getForms(null, {});
-    const form = forms.find(f => f.id === recordId);
-    
-    if (!form) {
+
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
       return res.status(404).json({
         success: false,
-        error: 'Form not found'
+        error: 'Form not found',
+        message: 'Form not found'
       });
     }
-    
-    // Call AI service to trigger review workflow
-    const aiServiceUrl = process.env.AI_SERVICE_URL || 'http://localhost:5001';
-    
+
     try {
-      const aiResponse = await axios.post(
-        `${aiServiceUrl}/api/automate-from-form`,
-        {
-          form_record: form,
-          project_id: form.project_id,
-          user_id: userId,
-          item_type: form.domain === 'panel_placement' ? 'panel' : 
-                     form.domain === 'repairs' ? 'patch' : 
-                     form.domain === 'destructive' ? 'destructive_test' : null
-        },
-        {
-          timeout: 300000, // 5 minute timeout for workflow
-          headers: {
-            'Content-Type': 'application/json'
-          }
-        }
-      );
-      
-      logger.info(`[FORMS] AI review completed for form ${recordId}`, {
-        success: aiResponse.data.success,
-        workflow_result: aiResponse.data
-      });
-      
+      const { aiReview } = await runAiReview(recordId, userId, req.headers.authorization);
       res.json({
         success: true,
-        ai_review: aiResponse.data,
+        ai_review: aiReview,
         message: 'AI review workflow completed'
       });
     } catch (aiError) {
+      if (aiError.status === 404) {
+        return res.status(404).json({
+          success: false,
+          error: 'Form not found',
+          message: 'Form not found'
+        });
+      }
+
       logger.error(`[FORMS] AI review failed for form ${recordId}`, {
-        error: aiError.message,
-        response: aiError.response?.data
+        error: aiError.message
       });
-      
+
       res.status(500).json({
         success: false,
         error: 'AI review workflow failed',
@@ -367,7 +374,7 @@ router.post('/:recordId/ai-review', auth, async (req, res) => {
       });
     }
   } catch (error) {
-    logger.error(`[FORMS] Error triggering AI review:`, error);
+    logger.error('[FORMS] Error triggering AI review', { message: error.message });
     res.status(500).json({
       success: false,
       error: 'Failed to trigger AI review',
@@ -384,34 +391,29 @@ router.post('/:recordId/ai-review', auth, async (req, res) => {
 router.post('/:recordId/auto-approve', auth, async (req, res) => {
   try {
     const { recordId } = req.params;
-    const { confidence_threshold = 0.8 } = req.body; // Default 80% confidence
+    const { confidence_threshold = 0.8 } = req.body;
     const userId = req.user.id;
-    
-    logger.info(`[FORMS] Auto-approving form ${recordId} with threshold ${confidence_threshold}`);
-    
-    // First trigger AI review
-    const reviewResponse = await axios.post(
-      `${req.protocol}://${req.get('host')}/api/forms/${recordId}/ai-review`,
-      {},
-      {
-        headers: {
-          'Authorization': req.headers.authorization,
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-    
-    if (!reviewResponse.data.success) {
+
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      return res.status(404).json({
+        success: false,
+        error: 'Form not found',
+        message: 'Form not found'
+      });
+    }
+
+    const { aiReview } = await runAiReview(recordId, userId, req.headers.authorization);
+    if (!aiReview || aiReview.success === false) {
       return res.status(400).json({
         success: false,
         error: 'AI review failed, cannot auto-approve'
       });
     }
-    
-    const aiReview = reviewResponse.data.ai_review;
+
     const placement = aiReview.placement || {};
     const confidence = placement.confidence || 0;
-    
+
     if (confidence < confidence_threshold) {
       return res.json({
         success: false,
@@ -420,11 +422,14 @@ router.post('/:recordId/auto-approve', auth, async (req, res) => {
         ai_review: aiReview
       });
     }
-    
-    // Auto-approve the form
-    const approvedForm = await formReviewService.approveForm(recordId, userId, 
-      `Auto-approved by AI review (confidence: ${confidence})`);
-    
+
+    const approvedForm = await formReviewService.approveForm(
+      recordId,
+      userId,
+      `Auto-approved by AI review (confidence: ${confidence})`,
+      req.headers.authorization
+    );
+
     res.json({
       success: true,
       auto_approved: true,
@@ -433,7 +438,7 @@ router.post('/:recordId/auto-approve', auth, async (req, res) => {
       message: `Form auto-approved with ${(confidence * 100).toFixed(1)}% confidence`
     });
   } catch (error) {
-    logger.error(`[FORMS] Error in auto-approve:`, error);
+    logger.error('[FORMS] Error in auto-approve', { message: error.message });
     res.status(500).json({
       success: false,
       error: 'Failed to auto-approve form',
@@ -443,4 +448,3 @@ router.post('/:recordId/auto-approve', auth, async (req, res) => {
 });
 
 module.exports = router;
-

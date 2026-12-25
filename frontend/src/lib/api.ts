@@ -822,9 +822,9 @@ export async function addQCData(projectId: string, data: {
 }
 
 export async function createCheckoutSession(plan: 'basic' | 'premium'): Promise<{ sessionId: string }> {
-  const response = await makeAuthenticatedRequest(`/api/subscription/create-checkout-session`, {
+  const response = await makeAuthenticatedRequest(`/api/payments/create-checkout-session`, {
     method: 'POST',
-    body: JSON.stringify({ plan })
+    body: JSON.stringify({ planId: plan, plan })
   });
 
   if (!response.ok) {

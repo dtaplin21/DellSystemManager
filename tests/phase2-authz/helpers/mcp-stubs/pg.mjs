@@ -25,9 +25,18 @@ export class Pool {
     if (normalized.includes('from panel_layouts')) {
       return { rows: [{ panels: [{ id: 'panel-a-001', secret: 'secret-layout-a' }] }] };
     }
+    if (normalized.includes('from projects') && normalized.includes('where id') && normalized.includes('user_id')) {
+      const project = [PROJECT_A, PROJECT_B].find(
+        (row) => row.id === params[0] && row.user_id === params[1]
+      );
+      return { rows: project ? [project] : [] };
+    }
     if (normalized.includes('from projects') && normalized.includes('where id')) {
       const project = [PROJECT_A, PROJECT_B].find((row) => row.id === params[0]);
       return { rows: project ? [project] : [] };
+    }
+    if (normalized.includes('from projects') && normalized.includes('user_id')) {
+      return { rows: [PROJECT_A, PROJECT_B].filter((row) => row.user_id === params[0]) };
     }
     return { rows: [] };
   }

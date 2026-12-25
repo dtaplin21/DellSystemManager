@@ -20,8 +20,7 @@ class JobQueueService {
     // Support both REDIS_URL and individual Redis config
     if (process.env.REDIS_URL) {
       logger.info('[JobQueue] REDIS_URL found', {
-        urlLength: process.env.REDIS_URL.length,
-        urlPreview: process.env.REDIS_URL.substring(0, 50) + '...'
+        urlLength: process.env.REDIS_URL.length
       });
       
       // Parse Redis URL to extract host, port, password, and db
@@ -56,8 +55,7 @@ class JobQueueService {
       } catch (error) {
         // If URL parsing fails, log error and fall back to string format
         logger.error('[JobQueue] Failed to parse REDIS_URL, using as string', {
-          error: error.message,
-          redisUrl: process.env.REDIS_URL?.substring(0, 50) + '...'
+          error: error.message
         });
         // ioredis v5+ can accept URL string directly
         return process.env.REDIS_URL;
@@ -126,12 +124,10 @@ class JobQueueService {
         });
       }
       
-      // Log Redis configuration (masked for security)
-      const configForLogging = typeof this.redisConfig === 'string' 
-        ? { url: this.redisConfig.substring(0, 30) + '...' }
+      const configForLogging = typeof this.redisConfig === 'string'
+        ? { redisConfigured: true }
         : {
-            host: this.redisConfig.host,
-            port: this.redisConfig.port,
+            redisConfigured: true,
             db: this.redisConfig.db,
             hasPassword: !!this.redisConfig.password
           };
@@ -182,7 +178,7 @@ class JobQueueService {
         return result;
       }).catch((error) => {
         const configInfo = typeof this.redisConfig === 'string'
-          ? { redisUrl: this.redisConfig.substring(0, 50) + '...' }
+          ? { redisConfigured: true }
           : {
               host: this.redisConfig.host,
               port: this.redisConfig.port,
@@ -237,7 +233,7 @@ class JobQueueService {
       this.setupEventListeners();
 
       logger.info('[JobQueue] Initialized browser automation queue', {
-        redisHost: this.redisConfig.host || this.redisConfig.url?.substring(0, 20) + '...',
+        redisHost: this.redisConfig.host || null,
         redisPort: this.redisConfig.port
       });
 
@@ -329,6 +325,10 @@ class JobQueueService {
         user_id: jobData.user_id,
         asbuilt_record_id: jobData.asbuilt_record_id
       };
+
+      if (jobData.authorization || jobData.authToken || jobData.auth_token) {
+        payload.authorization = jobData.authorization || jobData.authToken || jobData.auth_token;
+      }
 
       // Add type-specific fields
       if (jobType === 'form_automation') {

@@ -7,12 +7,17 @@ const express = require('express');
 const router = express.Router();
 const logger = require('../lib/logger');
 const { pool } = require('../db');
+const { auth } = require('../middlewares/auth');
+
+function callerIsAdmin(req) {
+  return Boolean(req.user && (req.user.isAdmin || req.user.is_admin));
+}
 
 /**
  * POST /api/telemetry/cost
  * Track cost/usage metrics
  */
-router.post('/cost', async (req, res) => {
+router.post('/cost', auth, async (req, res) => {
   try {
     const { costs } = req.body;
 
@@ -20,7 +25,6 @@ router.post('/cost', async (req, res) => {
       return res.status(400).json({ error: 'Invalid cost data' });
     }
 
-    // Store cost metrics in database
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -32,7 +36,7 @@ router.post('/cost', async (req, res) => {
            VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
            ON CONFLICT DO NOTHING`,
           [
-            cost.userId,
+            req.user.id,
             cost.userTier,
             cost.service,
             cost.model || null,
@@ -60,7 +64,7 @@ router.post('/cost', async (req, res) => {
  * POST /api/telemetry/analytics
  * Track user events and analytics
  */
-router.post('/analytics', async (req, res) => {
+router.post('/analytics', auth, async (req, res) => {
   try {
     const { event, properties, timestamp, environment } = req.body;
 
@@ -68,7 +72,11 @@ router.post('/analytics', async (req, res) => {
       return res.status(400).json({ error: 'Event name required' });
     }
 
-    // Store analytics event
+    const boundProperties = {
+      ...(properties && typeof properties === 'object' ? properties : {}),
+      userId: req.user.id,
+    };
+
     const client = await pool.connect();
     try {
       await client.query(
@@ -77,8 +85,9 @@ router.post('/analytics', async (req, res) => {
          VALUES ($1, $2, $3, COALESCE(to_timestamp($4 / 1000), NOW()))`,
         [
           event,
-          properties ? JSON.stringify(properties) : null,
+          JSON.stringify(boundProperties),
           environment || 'production',
+          timestamp,
         ]
       );
     } finally {
@@ -96,7 +105,7 @@ router.post('/analytics', async (req, res) => {
  * POST /api/telemetry/errors
  * Track errors from frontend
  */
-router.post('/errors', async (req, res) => {
+router.post('/errors', auth, async (req, res) => {
   try {
     const { errors } = req.body;
 
@@ -104,7 +113,6 @@ router.post('/errors', async (req, res) => {
       return res.status(400).json({ error: 'Invalid error data' });
     }
 
-    // Store errors in database
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -120,7 +128,8 @@ router.post('/errors', async (req, res) => {
             errorData.name,
             errorData.context ? JSON.stringify(errorData.context) : null,
             errorData.environment || 'production',
-            errorData.context?.userId || null,
+            req.user.id,
+            errorData.timestamp,
           ]
         );
       }
@@ -142,7 +151,7 @@ router.post('/errors', async (req, res) => {
  * GET /api/telemetry/cost/summary
  * Get cost summary for a user or time period
  */
-router.get('/cost/summary', async (req, res) => {
+router.get('/cost/summary', auth, async (req, res) => {
   try {
     const { userId, userTier, startDate, endDate } = req.query;
 
@@ -161,7 +170,10 @@ router.get('/cost/summary', async (req, res) => {
     const params = [];
     let paramIndex = 1;
 
-    if (userId) {
+    if (!callerIsAdmin(req)) {
+      query += ` AND user_id = $${paramIndex++}`;
+      params.push(req.user.id);
+    } else if (userId) {
       query += ` AND user_id = $${paramIndex++}`;
       params.push(userId);
     }
@@ -199,7 +211,7 @@ router.get('/cost/summary', async (req, res) => {
  * GET /api/telemetry/errors/summary
  * Get error summary
  */
-router.get('/errors/summary', async (req, res) => {
+router.get('/errors/summary', auth, async (req, res) => {
   try {
     const { startDate, endDate, environment } = req.query;
 
@@ -213,6 +225,11 @@ router.get('/errors/summary', async (req, res) => {
     `;
     const params = [];
     let paramIndex = 1;
+
+    if (!callerIsAdmin(req)) {
+      query += ` AND user_id = $${paramIndex++}`;
+      params.push(req.user.id);
+    }
 
     if (environment) {
       query += ` AND environment = $${paramIndex++}`;
@@ -236,7 +253,11 @@ router.get('/errors/summary', async (req, res) => {
     `;
 
     const result = await pool.query(query, params);
-    res.json({ success: true, data: result.rows });
+    const rows = callerIsAdmin(req)
+      ? result.rows
+      : result.rows.filter((row) => !row.user_id || row.user_id === req.user.id);
+
+    res.json({ success: true, data: rows });
   } catch (error) {
     logger.error('[Telemetry] Error fetching error summary:', error);
     res.status(500).json({ error: 'Failed to fetch error summary' });
@@ -244,4 +265,3 @@ router.get('/errors/summary', async (req, res) => {
 });
 
 module.exports = router;
-

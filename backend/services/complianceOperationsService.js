@@ -11,8 +11,57 @@ const { eq, and } = require('drizzle-orm');
 const { v4: uuidv4 } = require('uuid');
 const logger = require('../lib/logger');
 const axios = require('axios');
+const { requireFlaskAuthorization } = require('./flaskOutboundAuth');
+const { findOwnedProject } = require('../middlewares/recordAccess');
+
+function notFoundError(message = 'Project not found') {
+  const error = new Error(message);
+  error.status = 404;
+  error.code = 'PROJECT_NOT_FOUND';
+  return error;
+}
 
 class ComplianceOperationsService {
+  async _loadProjectPlanGeometry(projectId, planGeometryModelId) {
+    if (!projectId || !planGeometryModelId) {
+      throw notFoundError('Project not found');
+    }
+
+    const [pgm] = await db.select()
+      .from(planGeometryModels)
+      .where(and(
+        eq(planGeometryModels.id, planGeometryModelId),
+        eq(planGeometryModels.projectId, projectId)
+      ));
+
+    const pgmProjectId = pgm && (pgm.projectId || pgm.project_id);
+    if (!pgm || pgmProjectId !== projectId) {
+      throw notFoundError('Project not found');
+    }
+
+    return pgm;
+  }
+
+  async _loadProjectTransform(projectId, transformId) {
+    if (!projectId || !transformId) {
+      throw notFoundError('Project not found');
+    }
+
+    const [transform] = await db.select()
+      .from(layoutTransforms)
+      .where(and(
+        eq(layoutTransforms.id, transformId),
+        eq(layoutTransforms.projectId, projectId)
+      ));
+
+    const transformProjectId = transform && (transform.projectId || transform.project_id);
+    if (!transform || transformProjectId !== projectId) {
+      throw notFoundError('Project not found');
+    }
+
+    return transform;
+  }
+
   /**
    * OP_EXTRACT_PLAN_GEOMETRY
    * Extract plan geometry from documents and create PlanGeometryModel
@@ -81,7 +130,11 @@ class ComplianceOperationsService {
           },
           {
             timeout: 120000, // 2 minutes
-            headers: { 'Content-Type': 'application/json' }
+            headers: requireFlaskAuthorization({
+              authorizationHeader: options.authorization || options.authorizationHeader,
+              authToken: options.authToken,
+              userId: options.userId,
+            }),
           }
         );
 
@@ -177,14 +230,8 @@ class ComplianceOperationsService {
         method
       });
 
-      // Get Plan Geometry Model
-      const [pgm] = await db.select()
-        .from(planGeometryModels)
-        .where(eq(planGeometryModels.id, planGeometryModelId));
-
-      if (!pgm) {
-        throw new Error('Plan Geometry Model not found');
-      }
+      // Get Plan Geometry Model bound to the authorized project
+      const pgm = await this._loadProjectPlanGeometry(projectId, planGeometryModelId);
 
       // Get current layout
       const [layout] = await db.select()
@@ -407,17 +454,8 @@ class ComplianceOperationsService {
    */
   async validateLayoutScale(projectId, planGeometryModelId, transformId) {
     try {
-      const [pgm] = await db.select()
-        .from(planGeometryModels)
-        .where(eq(planGeometryModels.id, planGeometryModelId));
-
-      const [transform] = await db.select()
-        .from(layoutTransforms)
-        .where(eq(layoutTransforms.id, transformId));
-
-      if (!pgm || !transform) {
-        throw new Error('PGM or Transform not found');
-      }
+      const pgm = await this._loadProjectPlanGeometry(projectId, planGeometryModelId);
+      const transform = await this._loadProjectTransform(projectId, transformId);
 
       // Calculate scale delta
       const expectedScale = pgm.scaleFactor || 1;
@@ -475,13 +513,7 @@ class ComplianceOperationsService {
    */
   async applyLayoutTransform(projectId, transformId, scope = 'ALL_ITEMS', userId = null) {
     try {
-      const [transform] = await db.select()
-        .from(layoutTransforms)
-        .where(eq(layoutTransforms.id, transformId));
-
-      if (!transform) {
-        throw new Error('Transform not found');
-      }
+      const transform = await this._loadProjectTransform(projectId, transformId);
 
       // Get current layout state (before snapshot)
       const [layout] = await db.select()
@@ -552,16 +584,17 @@ class ComplianceOperationsService {
    */
   async validateBoundaryCompliance(projectId, planGeometryModelId, transformId = null) {
     try {
-      const [pgm] = await db.select()
-        .from(planGeometryModels)
-        .where(eq(planGeometryModels.id, planGeometryModelId));
+      const pgm = await this._loadProjectPlanGeometry(projectId, planGeometryModelId);
+      if (transformId) {
+        await this._loadProjectTransform(projectId, transformId);
+      }
 
       const [layout] = await db.select()
         .from(panelLayouts)
         .where(eq(panelLayouts.projectId, projectId))
         .limit(1);
 
-      if (!pgm || !layout) {
+      if (!layout) {
         throw new Error('PGM or Layout not found');
       }
 
@@ -776,16 +809,14 @@ class ComplianceOperationsService {
    */
   async validatePanelShapes(projectId, planGeometryModelId) {
     try {
-      const [pgm] = await db.select()
-        .from(planGeometryModels)
-        .where(eq(planGeometryModels.id, planGeometryModelId));
+      const pgm = await this._loadProjectPlanGeometry(projectId, planGeometryModelId);
 
       const [layout] = await db.select()
         .from(panelLayouts)
         .where(eq(panelLayouts.projectId, projectId))
         .limit(1);
 
-      if (!pgm || !layout) {
+      if (!layout) {
         throw new Error('PGM or Layout not found');
       }
 
@@ -909,6 +940,12 @@ class ComplianceOperationsService {
 
       if (!operation) {
         throw new Error('Operation not found');
+      }
+
+      const operationProjectId = operation.projectId || operation.project_id;
+      const ownedProject = await findOwnedProject(operationProjectId, userId);
+      if (!ownedProject) {
+        throw notFoundError('Operation not found');
       }
 
       if (operation.status !== 'pending') {

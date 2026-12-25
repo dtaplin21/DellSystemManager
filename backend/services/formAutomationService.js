@@ -1,6 +1,7 @@
 const axios = require('axios');
 const logger = require('../lib/logger');
 const jobQueue = require('./jobQueue');
+const { requireFlaskAuthorization } = require('./flaskOutboundAuth');
 
 class FormAutomationService {
   constructor() {
@@ -129,10 +130,10 @@ class FormAutomationService {
           item_type: itemType
         },
         {
-          headers: {
-            'Content-Type': 'application/json',
-            ...(authToken && { 'Authorization': `Bearer ${authToken}` })
-          },
+          headers: requireFlaskAuthorization({
+            authToken,
+            userId: formRecord?.uploaded_by || formRecord?.user_id || formRecord?.userId,
+          }),
           timeout: 30000 // 30 second timeout
         }
       );
@@ -176,7 +177,7 @@ class FormAutomationService {
    * Automate item creation from approved form
    * Called automatically after form approval
    */
-  async automateFromForm(formRecord, projectId, userId) {
+  async automateFromForm(formRecord, projectId, userId, authorizationHeader = null) {
     try {
       const domain = formRecord.domain;
       
@@ -246,7 +247,8 @@ class FormAutomationService {
           user_id: userId,
           item_type: itemType,
           positioning: positioning,
-          asbuilt_record_id: formRecord.id
+          asbuilt_record_id: formRecord.id,
+          authorization: authorizationHeader,
         });
 
         // #region debug log

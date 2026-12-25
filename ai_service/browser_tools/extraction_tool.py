@@ -31,9 +31,9 @@ class BrowserExtractionToolSchema(BaseModel):
 class BrowserExtractionTool(BaseTool):
     name: str = "browser_extract"
     description: str = (
-        "Extract text, tables, links, or execute JavaScript on the active page. "
+        "Extract text, tables, links, or panels from the active page. "
         "Supported actions: 'text' (extract text), 'html' (extract HTML), 'links' (extract links), "
-        "'javascript' (execute JavaScript code), 'panels' (extract and sort panels by visual position)."
+        "'panels' (extract and sort panels by visual position)."
     )
     args_schema: type = BrowserExtractionToolSchema
     session_manager: Any = None
@@ -162,31 +162,7 @@ class BrowserExtractionTool(BaseTool):
                     return error_msg
 
             if action == "javascript":
-                try:
-                    if not selector:
-                        return "Error: JavaScript code is required in the 'selector' parameter for 'javascript' action"
-                    
-                    # Execute JavaScript code in the page context
-                    result = await page.evaluate(selector)
-                    
-                    # Convert result to string if it's not already
-                    if isinstance(result, (dict, list)):
-                        import json
-                        result_str = json.dumps(result, indent=2)
-                    else:
-                        result_str = str(result)
-                    
-                    if session.security.log_actions:
-                        logger.info(
-                            "[%s] Executed JavaScript (%d chars result)",
-                            session_id,
-                            len(result_str),
-                        )
-                    return result_str
-                except Exception as e:
-                    error_msg = f"Error executing JavaScript: {str(e)}"
-                    logger.error("[%s] %s", session_id, error_msg)
-                    return error_msg
+                return "Error: javascript extract action is rejected and not permitted"
 
             if action == "panels":
                 try:
@@ -404,7 +380,7 @@ class BrowserExtractionTool(BaseTool):
                         return {"success": False, "error": error_msg}
                     return error_msg
 
-            return f"Error: Unsupported action '{action}'. Supported actions: text, html, links, javascript, panels"
+            return f"Error: Unsupported action '{action}'. Supported actions: text, html, links, panels"
 
 
         except ValueError as e:

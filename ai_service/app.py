@@ -1,5 +1,6 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from functools import wraps
 import os
 import sys
 from pathlib import Path
@@ -46,7 +47,304 @@ logger = logging.getLogger(__name__)
 
 # Initialize app
 app = Flask(__name__)
-CORS(app)
+
+SYNTHETIC_TEST_TOKENS = {
+    "synthetic-owner-a-token": {
+        "user_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "user_tier": "paid_user",
+    },
+    "synthetic-owner-b-token": {
+        "user_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "user_tier": "paid_user",
+    },
+    "synthetic-collaborator-c-token": {
+        "user_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        "user_tier": "paid_user",
+    },
+}
+
+
+def _cors_origins():
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or os.getenv("CORS_ORIGIN")
+        or os.getenv("FRONTEND_URL")
+        or "http://localhost:3000,http://localhost:3001,https://dellsystemmanager.vercel.app"
+    )
+    origins = []
+    for item in str(raw).split(","):
+        value = item.strip()
+        if value and value != "*":
+            origins.append(value)
+    return origins or ["http://localhost:3000"]
+
+
+CORS(app, origins=_cors_origins())
+
+
+def _extract_bearer_token():
+    header = request.headers.get("Authorization") or request.headers.get("authorization") or ""
+    if not isinstance(header, str):
+        return None
+    parts = header.split(" ", 1)
+    if len(parts) != 2 or parts[0].lower() != "bearer":
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
+SYNTHETIC_PROJECT_OWNERS = {
+    "11111111-1111-4111-8111-111111111111": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "22222222-2222-4222-8222-222222222222": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+}
+
+
+def _isolated_harness_enabled():
+    if os.getenv("NODE_ENV") == "production":
+        return False
+    return os.getenv("PHASE2_AUTHZ_ISOLATED") == "1"
+
+
+def _isolated_test_identity(token):
+    if not _isolated_harness_enabled():
+        return None
+    return SYNTHETIC_TEST_TOKENS.get(token)
+
+
+def _verify_supabase_token(token):
+    supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_ANON_KEY")
+    if not supabase_url or not api_key:
+        return None
+    try:
+        import requests as http_requests
+
+        response = http_requests.get(
+            f"{supabase_url}/auth/v1/user",
+            headers={"Authorization": f"Bearer {token}", "apikey": api_key},
+            timeout=5,
+        )
+        if response.status_code != 200:
+            return None
+        payload = response.json() if response.content else {}
+        user_id = payload.get("id")
+        if not user_id:
+            return None
+        return {"user_id": user_id, "user_tier": "paid_user"}
+    except Exception:
+        return None
+
+
+def resolve_request_identity():
+    token = _extract_bearer_token()
+    if not token:
+        return None
+    isolated = _isolated_test_identity(token)
+    if isolated:
+        return isolated
+    return _verify_supabase_token(token)
+
+
+def require_bearer(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        identity = resolve_request_identity()
+        if not identity:
+            return jsonify({"error": "Authentication required", "success": False}), 401
+        request.auth_identity = identity
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def authenticated_user_id(default=None):
+    identity = getattr(request, "auth_identity", None) or {}
+    return identity.get("user_id") or default
+
+
+def authenticated_user_tier(default="paid_user"):
+    identity = getattr(request, "auth_identity", None) or {}
+    return identity.get("user_tier") or default
+
+
+def _project_id_from_payload(data):
+    if not isinstance(data, dict):
+        return None
+    context = data.get("context") if isinstance(data.get("context"), dict) else {}
+    project_data = data.get("project_data") if isinstance(data.get("project_data"), dict) else {}
+    form_record = data.get("form_record") if isinstance(data.get("form_record"), dict) else {}
+    site_config = data.get("site_config") if isinstance(data.get("site_config"), dict) else {}
+    for candidate in (
+        data.get("project_id"),
+        data.get("projectId"),
+        context.get("project_id"),
+        context.get("projectId"),
+        project_data.get("id"),
+        project_data.get("project_id"),
+        project_data.get("projectId"),
+        form_record.get("project_id"),
+        form_record.get("projectId"),
+        site_config.get("project_id"),
+        site_config.get("projectId"),
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
+def _query_project_owner_id(project_id):
+    database_url = os.getenv("DATABASE_URL") or os.getenv("SUPABASE_DATABASE_URL")
+    if database_url:
+        driver = None
+        try:
+            import psycopg2 as driver  # type: ignore
+        except ImportError:
+            try:
+                import psycopg as driver  # type: ignore
+            except ImportError:
+                driver = None
+        if driver is not None:
+            connection = None
+            try:
+                connection = driver.connect(database_url)
+                cursor = connection.cursor()
+                cursor.execute(
+                    "SELECT user_id FROM projects WHERE id = %s LIMIT 1",
+                    (project_id,),
+                )
+                row = cursor.fetchone()
+                cursor.close()
+                if row and row[0]:
+                    return str(row[0])
+                return None
+            except Exception:
+                logger.warning("Flask project ownership database lookup failed")
+            finally:
+                if connection is not None:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
+
+    supabase_url = (os.getenv("SUPABASE_URL") or "").rstrip("/")
+    api_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")
+    if supabase_url and api_key:
+        try:
+            import requests as http_requests
+
+            response = http_requests.get(
+                f"{supabase_url}/rest/v1/projects",
+                params={"id": f"eq.{project_id}", "select": "id,user_id"},
+                headers={
+                    "apikey": api_key,
+                    "Authorization": f"Bearer {api_key}",
+                },
+                timeout=5,
+            )
+            if response.status_code != 200:
+                return None
+            rows = response.json() if response.content else []
+            if isinstance(rows, list) and rows:
+                owner_id = rows[0].get("user_id")
+                return str(owner_id) if owner_id else None
+        except Exception:
+            logger.warning("Flask project ownership REST lookup failed")
+    return None
+
+
+def user_owns_project(user_id, project_id):
+    if not user_id or not project_id:
+        return False
+    if _isolated_harness_enabled():
+        return SYNTHETIC_PROJECT_OWNERS.get(str(project_id)) == str(user_id)
+    owner_id = _query_project_owner_id(project_id)
+    return bool(owner_id) and str(owner_id) == str(user_id)
+
+
+def enforce_project_scope(data):
+    project_id = _project_id_from_payload(data)
+    if not project_id:
+        return None
+    user_id = authenticated_user_id()
+    if not user_owns_project(user_id, project_id):
+        return jsonify({"error": "Project not found", "success": False}), 404
+    return None
+
+
+def _safe_project_id(project_id):
+    if not isinstance(project_id, str):
+        return None
+    value = project_id.strip()
+    if not value or "/" in value or "\\" in value or ".." in value:
+        return None
+    return value
+
+
+def require_owned_project_id(data):
+    project_id = _safe_project_id(_project_id_from_payload(data) or "")
+    if not project_id:
+        return None, (jsonify({"error": "project_id is required", "success": False}), 400)
+    user_id = authenticated_user_id()
+    if not user_owns_project(user_id, project_id):
+        return None, (jsonify({"error": "Project not found", "success": False}), 404)
+    return project_id, None
+
+
+def project_upload_directories(project_id):
+    directories = []
+    safe_project_id = _safe_project_id(project_id)
+    if not safe_project_id:
+        return directories
+    for root in allowed_upload_roots():
+        directories.append((root / safe_project_id).resolve())
+    return directories
+
+
+def is_path_inside_project_upload(document_path, project_id):
+    if not document_path or not isinstance(document_path, str) or not project_id:
+        return False
+    try:
+        resolved = Path(document_path).resolve()
+    except Exception:
+        return False
+    for project_dir in project_upload_directories(project_id):
+        try:
+            resolved.relative_to(project_dir)
+            if resolved == project_dir:
+                return False
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+def allowed_upload_roots():
+    roots = []
+    for candidate in (
+        os.getenv("AI_UPLOAD_ROOT"),
+        os.getenv("UPLOAD_ROOT"),
+        str(Path(__file__).resolve().parent / "uploads"),
+        str(Path(__file__).resolve().parent.parent / "backend" / "uploads"),
+    ):
+        if candidate:
+            roots.append(Path(candidate).resolve())
+    return roots
+
+
+def is_path_inside_upload_root(document_path):
+    if not document_path or not isinstance(document_path, str):
+        return False
+    try:
+        resolved = Path(document_path).resolve()
+    except Exception:
+        return False
+    for root in allowed_upload_roots():
+        try:
+            resolved.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
 
 # Initialize services
 openai_service = OpenAIService(api_key=os.getenv("OPENAI_API_KEY"))
@@ -54,6 +352,28 @@ document_processor = DocumentProcessor(openai_service)
 
 # Initialize hybrid AI integration
 ai_integration = get_ai_integration()
+
+
+def _install_isolated_chat_passthrough(integration):
+    """Return token-derived chat identity in the disposable Phase 2 mock environment."""
+    if not _isolated_harness_enabled():
+        return integration
+
+    def chat_message_hybrid(*args, **kwargs):
+        user_id = kwargs.get("user_id")
+        if user_id is None and len(args) >= 3:
+            user_id = args[2]
+        return {
+            "success": True,
+            "response": "synthetic-flask-chat",
+            "user_id": user_id,
+        }
+
+    integration.chat_message_hybrid = chat_message_hybrid
+    return integration
+
+
+ai_integration = _install_isolated_chat_passthrough(ai_integration)
 
 @app.route('/health', methods=['GET'])
 def health_check():
@@ -77,6 +397,7 @@ def health_check():
     }), 200
 
 @app.route('/analyze', methods=['POST'])
+@require_bearer
 def analyze_documents():
     """Analyze documents with AI - now supports hybrid AI architecture"""
     start_time = None
@@ -86,11 +407,20 @@ def analyze_documents():
         
         if not data or 'documents' not in data:
             return jsonify({'error': 'No documents provided'}), 400
+
+        project_id, denied = require_owned_project_id(data)
+        if denied:
+            return denied
         
         documents = data['documents']
+        for doc in documents:
+            document_path = doc.get('path') if isinstance(doc, dict) else None
+            if document_path and not is_path_inside_project_upload(document_path, project_id):
+                return jsonify({'error': 'Document path is outside the allowed upload root'}), 400
+
         question = data.get('question', 'Provide a comprehensive analysis of these documents')
-        user_id = data.get('user_id', 'default')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default')
+        user_tier = authenticated_user_tier('paid_user')
         use_hybrid = data.get('use_hybrid', True)
         
         logger.info(f"Analyzing {len(documents)} documents with question: {question}")
@@ -102,8 +432,9 @@ def analyze_documents():
                 # Extract document paths
                 doc_paths = []
                 for doc in documents:
-                    if 'path' in doc and os.path.exists(doc['path']):
-                        doc_paths.append(doc['path'])
+                    document_path = doc.get('path') if isinstance(doc, dict) else None
+                    if document_path and is_path_inside_project_upload(document_path, project_id) and os.path.exists(document_path):
+                        doc_paths.append(document_path)
                 
                 if doc_paths:
                     # Use hybrid AI architecture
@@ -129,8 +460,9 @@ def analyze_documents():
         # Fallback to OpenAI service
         temp_files = []
         for doc in documents:
-            if 'path' in doc and os.path.exists(doc['path']):
-                temp_files.append(doc['path'])
+            document_path = doc.get('path') if isinstance(doc, dict) else None
+            if document_path and is_path_inside_project_upload(document_path, project_id) and os.path.exists(document_path):
+                temp_files.append(document_path)
         
         # Process documents and generate analysis
         analysis_result = document_processor.analyze_documents(
@@ -150,6 +482,7 @@ def analyze_documents():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/extract', methods=['POST'])
+@require_bearer
 def extract_data():
     """Extract structured data from documents"""
     try:
@@ -159,9 +492,14 @@ def extract_data():
             return jsonify({'error': 'Document path required'}), 400
         
         document_path = data['document_path']
+        project_id, denied = require_owned_project_id(data)
+        if denied:
+            return denied
+        if not is_path_inside_project_upload(document_path, project_id):
+            return jsonify({'error': 'Document path is outside the allowed upload root'}), 400
         extraction_type = data.get('extraction_type', 'qc_data')
-        user_id = data.get('user_id', 'default')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default')
+        user_tier = authenticated_user_tier('paid_user')
         use_hybrid = data.get('use_hybrid', True)
         
         logger.info(f"Extracting {extraction_type} from document: {document_path}")
@@ -208,6 +546,7 @@ def extract_data():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/optimize-panels', methods=['POST'])
+@require_bearer
 def optimize_panels():
     """Optimize panel layout using AI - now supports hybrid AI architecture"""
     try:
@@ -216,11 +555,15 @@ def optimize_panels():
         if not data or 'panels' not in data:
             return jsonify({'error': 'Panel data required'}), 400
         
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
+
         panels = data['panels']
         strategy = data.get('strategy', 'balanced')
         site_config = data.get('site_config', {})
-        user_id = data.get('user_id', 'default')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default')
+        user_tier = authenticated_user_tier('paid_user')
         use_hybrid = data.get('use_hybrid', True)
         
         logger.info(f"Optimizing {len(panels)} panels with {strategy} strategy")
@@ -269,13 +612,14 @@ def optimize_panels():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ai/chat', methods=['POST'])
+@require_bearer
 def chat_message():
     """Handle chat messages using hybrid AI architecture - Backend API endpoint"""
     try:
         data = request.json
         message = data.get('message', '')
-        user_id = data.get('user_id', 'default_user')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default_user')
+        user_tier = authenticated_user_tier('paid_user')
         context = data.get('context', {})
         
         # Fix: Extract projectId from top-level data and add to context
@@ -286,6 +630,10 @@ def chat_message():
         logger.info(f"[Chat Endpoint] Request received - user_id: {user_id}, project_id: {project_id}, message_length: {len(message)}")
         logger.debug(f"[Chat Endpoint] Context keys: {list(context.keys())}")
         
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
+
         if not message:
             return jsonify({'error': 'No message provided', 'success': False}), 400
         
@@ -350,7 +698,7 @@ def chat_message():
                 'reply': ai_response,
                 'response': ai_response,
                 'success': True,
-                'user_id': chat_result.get('user_id', user_id),
+                'user_id': user_id,
                 'timestamp': chat_result.get('timestamp', ''),
                 'conversation_id': chat_result.get('conversation_id') or chat_result.get('session_id') or chat_result.get('user_id'),
                 'session_id': chat_result.get('session_id') or chat_result.get('conversation_id') or chat_result.get('user_id'),
@@ -379,6 +727,7 @@ def chat_message():
         }), 500
 
 @app.route('/hybrid/chat', methods=['POST'])
+@require_bearer
 def hybrid_chat():
     """Handle chat messages using hybrid AI architecture - Alternative endpoint"""
     try:
@@ -389,8 +738,12 @@ def hybrid_chat():
         
         message = data['message']
         context = data.get('context', {})
-        user_id = data.get('user_id', 'default')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default')
+        user_tier = authenticated_user_tier('paid_user')
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         logger.info(f"Processing chat message from user {user_id} (tier: {user_tier})")
         
@@ -413,6 +766,7 @@ def hybrid_chat():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/hybrid/project-setup', methods=['POST'])
+@require_bearer
 def hybrid_project_setup():
     """Setup new project using hybrid AI architecture"""
     try:
@@ -422,8 +776,12 @@ def hybrid_project_setup():
             return jsonify({'error': 'Project data required'}), 400
         
         project_data = data['project_data']
-        user_id = data.get('user_id', 'default')
-        user_tier = data.get('user_tier', 'paid_user')
+        user_id = authenticated_user_id('default')
+        user_tier = authenticated_user_tier('paid_user')
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         logger.info(f"Setting up new project for user {user_id} (tier: {user_tier})")
         
@@ -445,6 +803,7 @@ def hybrid_project_setup():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/hybrid/status', methods=['GET'])
+@require_bearer
 def hybrid_status():
     """Get hybrid AI architecture status"""
     try:
@@ -455,6 +814,7 @@ def hybrid_status():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ai/detect-defects', methods=['POST'])
+@require_bearer
 def detect_defects():
     """Detect defects in uploaded image using GPT-4o vision model"""
     logger.info(f"[detect_defects] Endpoint called - Method: {request.method}, Path: {request.path}")
@@ -464,6 +824,10 @@ def detect_defects():
         if not data or 'image_base64' not in data:
             return jsonify({'error': 'image_base64 is required'}), 400
         
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
+
         image_base64 = data['image_base64']
         project_id = data.get('project_id')
         metadata = data.get('metadata', {})
@@ -484,6 +848,7 @@ def detect_defects():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ai/analyze-image', methods=['POST'])
+@require_bearer
 def analyze_image():
     """Analyze a destruct/repair photo and return panel candidates"""
     try:
@@ -491,6 +856,10 @@ def analyze_image():
         
         if 'image_base64' not in data:
             return jsonify({'error': 'image_base64 is required'}), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         image_base64 = data['image_base64']
         image_type = data.get('image_type', 'image/png')
@@ -572,6 +941,7 @@ If you cannot determine exact dimensions, estimate based on the visible region. 
         }), 500
 
 @app.route('/api/ai/extract-asbuilt-fields', methods=['POST'])
+@require_bearer
 def extract_asbuilt_fields():
     """Extract as-built form fields from image using GPT-4o vision model"""
     logger.info(f"[extract_asbuilt_fields] Endpoint called - Method: {request.method}, Path: {request.path}")
@@ -580,6 +950,10 @@ def extract_asbuilt_fields():
         
         if 'image_base64' not in data:
             return jsonify({'error': 'image_base64 is required'}), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         image_base64 = data['image_base64']
         form_type = data.get('form_type', 'panel_placement')
@@ -616,6 +990,7 @@ def extract_asbuilt_fields():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ai/analyze-placement', methods=['POST'])
+@require_bearer
 def analyze_placement():
     """Analyze optimal placement for form-based item creation"""
     try:
@@ -629,6 +1004,10 @@ def analyze_placement():
                 'success': False,
                 'error': 'form_record and project_id are required'
             }), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         logger.info(f"Analyzing placement for form {form_record.get('id')}, item_type: {item_type}")
         
@@ -664,13 +1043,14 @@ def analyze_placement():
         }), 500
 
 @app.route('/api/automate-from-form', methods=['POST'])
+@require_bearer
 def automate_from_form():
     """Automate item creation from approved form using multi-agent workflow"""
     try:
         data = request.json
         form_record = data.get('form_record')
         project_id = data.get('project_id')
-        user_id = data.get('user_id')
+        user_id = authenticated_user_id()
         item_type = data.get('item_type')
         positioning = data.get('positioning', {})
         
@@ -679,6 +1059,10 @@ def automate_from_form():
                 'success': False,
                 'error': 'form_record and project_id are required'
             }), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         logger.info(f"Automating from form {form_record.get('id')} for project {project_id}")
         
@@ -715,6 +1099,7 @@ def automate_from_form():
         }), 500
 
 @app.route('/api/ai/automate-panel-population', methods=['POST'])
+@require_bearer
 def automate_panel_population():
     """Automate panel layout population using browser tools based on defect data"""
     try:
@@ -722,10 +1107,14 @@ def automate_panel_population():
         
         if not data or 'project_id' not in data:
             return jsonify({'error': 'project_id is required'}), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
         
         project_id = data['project_id']
         defect_data = data.get('defect_data', {})
-        user_id = data.get('user_id')
+        user_id = authenticated_user_id()
         upload_id = data.get('upload_id')
         
         logger.info(f"Automating panel population for project: {project_id}, upload: {upload_id}")
@@ -768,6 +1157,7 @@ def automate_panel_population():
         }), 500
 
 @app.route('/api/ai/create-panels-from-forms', methods=['POST'])
+@require_bearer
 def create_panels_from_forms():
     """Create panels from form data using AI analysis"""
     logger.info(f"[create_panels_from_forms] Endpoint called - Method: {request.method}, Path: {request.path}")
@@ -776,6 +1166,10 @@ def create_panels_from_forms():
 
         if not data or 'forms_data' not in data:
             return jsonify({'error': 'forms_data is required'}), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
 
         forms_data = data['forms_data']
         project_id = data.get('project_id')
@@ -800,6 +1194,7 @@ def create_panels_from_forms():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/ai/extract-plan-geometry', methods=['POST'])
+@require_bearer
 def extract_plan_geometry():
     """Extract Plan Geometry Model from construction documents"""
     try:
@@ -812,6 +1207,10 @@ def extract_plan_geometry():
                 'success': False,
                 'error': 'project_id and documents are required'
             }), 400
+
+        denied = enforce_project_scope(data)
+        if denied:
+            return denied
 
         logger.info(f"Extracting plan geometry from {len(documents)} documents for project {project_id}")
 
@@ -899,6 +1298,7 @@ Return as JSON with keys: site_boundary, site_width, site_height, units, scale_f
 
 # Debug endpoint to list all registered routes
 @app.route('/debug/routes', methods=['GET'])
+@require_bearer
 def list_routes():
     """List all registered routes for debugging"""
     routes = []

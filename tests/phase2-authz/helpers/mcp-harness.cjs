@@ -12,12 +12,14 @@ const {
 } = require('./isolation-guard');
 
 async function main() {
-  installSyntheticEnvironment('test');
+  const callerAllowedEmails = process.env.MCP_ALLOWED_EMAILS;
+  installSyntheticEnvironment(process.env.NODE_ENV || 'test');
   installNetworkGuard();
   process.env.MCP_MODE = 'internal';
   process.env.MCP_INTERNAL_AUTH = 'true';
   process.env.MCP_ALLOWED_EMAILS =
-    'internal-mcp@example.test,owner-a@example.test,owner-b@example.test';
+    callerAllowedEmails ||
+    'internal-mcp@example.test,owner-a@example.test,owner-b@example.test,collaborator-c@example.test';
 
   const serverPath = path.resolve(__dirname, '../../../backend/mcp/server.js');
   await import(serverPath);
@@ -60,12 +62,53 @@ async function main() {
     },
   });
 
+  const emptyOwnerProjects = await callToolHandler({
+    params: {
+      name: 'get_projects',
+      arguments: {},
+      _meta: {
+        userEmail: 'collaborator-c@example.test',
+        userId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        authorization: 'Bearer synthetic-collaborator-c-token',
+      },
+    },
+  });
+
+  const productionSynthetic = await callToolHandler({
+    params: {
+      name: 'get_projects',
+      arguments: {},
+      _meta: {
+        userEmail: 'owner-a@example.test',
+        userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        authorization: 'Bearer synthetic-owner-a-token',
+      },
+    },
+  });
+
+  const ownerBProjects = await callToolHandler({
+    params: {
+      name: 'get_projects',
+      arguments: {},
+      _meta: {
+        userEmail: 'owner-b@example.test',
+        userId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        authorization: 'Bearer synthetic-owner-b-token',
+      },
+    },
+  });
+
   const pgStub = await import('./mcp-stubs/pg.mjs');
   process.stdout.write(
     JSON.stringify({
       emailOnly,
       ownerAProjects,
       foreignPanels,
+      emptyOwnerProjects,
+      productionSynthetic,
+      ownerBProjects,
+      allowedEmails: process.env.MCP_ALLOWED_EMAILS,
+      nodeEnv: process.env.NODE_ENV,
       queries: pgStub.queries,
     })
   );

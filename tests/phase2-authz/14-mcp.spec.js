@@ -16,7 +16,7 @@ function runMcpHarness() {
       SUPABASE_SERVICE_ROLE_KEY: 'synthetic-phase2-authz-not-a-real-key',
       MCP_MODE: 'internal',
       MCP_INTERNAL_AUTH: 'true',
-      MCP_ALLOWED_EMAILS: 'internal-mcp@example.test,owner-a@example.test,owner-b@example.test',
+      MCP_ALLOWED_EMAILS: 'internal-mcp@example.test,owner-a@example.test,owner-b@example.test,collaborator-c@example.test',
     },
     timeout: 15000,
   });

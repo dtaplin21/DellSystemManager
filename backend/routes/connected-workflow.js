@@ -9,6 +9,7 @@ const projectContextStore = require('../services/project-context-store');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const { sanitizeFilename, hasPathTraversal, resolveInsideDirectory } = require('../utils/sanitizeFilename');
 
 function mapConnectedWorkflowAuthError(error, res) {
   if (!error) {
@@ -31,16 +32,44 @@ function mapConnectedWorkflowAuthError(error, res) {
   return false;
 }
 
-function forwardedAuthHeaders(req) {
-  const headers = {
-    'Content-Type': 'application/json'
-  };
-
-  if (typeof req.headers?.authorization === 'string' && req.headers.authorization.trim() !== '') {
-    headers.Authorization = req.headers.authorization;
+function confineToProjectUploadDir(projectId, filePath) {
+  if (filePath == null || filePath === '') {
+    return { provided: false, ok: true, path: null };
+  }
+  if (typeof filePath !== 'string' || !projectId) {
+    return { provided: true, ok: false, path: null };
   }
 
-  return headers;
+  const uploadRoot = path.resolve(__dirname, '../uploads');
+  const projectDir = path.resolve(uploadRoot, String(projectId));
+  if (projectDir !== uploadRoot && !projectDir.startsWith(uploadRoot + path.sep)) {
+    return { provided: true, ok: false, path: null };
+  }
+
+  let candidate;
+  try {
+    candidate = path.resolve(filePath);
+    if (fs.existsSync(candidate)) {
+      candidate = fs.realpathSync(candidate);
+    }
+  } catch (error) {
+    return { provided: true, ok: false, path: null };
+  }
+
+  let realProjectDir = projectDir;
+  try {
+    if (fs.existsSync(projectDir)) {
+      realProjectDir = fs.realpathSync(projectDir);
+    }
+  } catch (error) {
+    return { provided: true, ok: false, path: null };
+  }
+
+  if (candidate !== realProjectDir && !candidate.startsWith(realProjectDir + path.sep)) {
+    return { provided: true, ok: false, path: null };
+  }
+
+  return { provided: true, ok: true, path: candidate };
 }
 
 function isOwnerScopedFailure(error) {
@@ -51,6 +80,67 @@ function isOwnerScopedFailure(error) {
     error?.status === 401 ||
     error?.message === 'Project not found'
   );
+}
+
+function workflowsForChange(componentType, data) {
+  const workflowsToTrigger = [];
+
+  switch (componentType) {
+    case 'documents':
+      workflowsToTrigger.push('asbuilt_automation');
+      workflowsToTrigger.push('document_analysis');
+      if (data && data.type === 'handwritten') {
+        workflowsToTrigger.push('handwritten_analysis');
+      }
+      workflowsToTrigger.push('specification_compliance');
+      workflowsToTrigger.push('cross_component');
+      break;
+    case 'panel_layout':
+      workflowsToTrigger.push('panel_optimization');
+      workflowsToTrigger.push('specification_compliance');
+      workflowsToTrigger.push('cross_component');
+      break;
+    case 'qc_data':
+      workflowsToTrigger.push('qc_analysis');
+      workflowsToTrigger.push('specification_compliance');
+      workflowsToTrigger.push('cross_component');
+      break;
+    case 'project':
+      workflowsToTrigger.push('specification_compliance');
+      workflowsToTrigger.push('project_management');
+      break;
+    default:
+      workflowsToTrigger.push('comprehensive');
+  }
+
+  return workflowsToTrigger;
+}
+
+async function runAutoTriggerWorkflows({ projectId, userId, changeType, componentType, data }) {
+  const workflowsToTrigger = workflowsForChange(componentType, data);
+  const results = {};
+
+  for (const workflowType of workflowsToTrigger) {
+    try {
+      results[workflowType] = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType, userId);
+    } catch (error) {
+      if (isOwnerScopedFailure(error)) {
+        throw error;
+      }
+      console.error(`Error in ${workflowType} workflow:`, error);
+      results[workflowType] = { error: error.message };
+    }
+  }
+
+  return {
+    success: true,
+    projectId,
+    changeType,
+    componentType,
+    triggeredWorkflows: workflowsToTrigger,
+    results,
+    timestamp: new Date().toISOString()
+  };
 }
 
 /**
@@ -111,14 +201,23 @@ router.post('/trigger/:projectId', auth, requireProjectAccess, async (req, res) 
     console.log(`Triggering ${workflowType} workflow for project ${projectId} from ${triggerSource}`);
     
     if (workflowType === 'asbuilt_automation') {
+      const excel = confineToProjectUploadDir(projectId, req.body?.excelPath);
+      const handwritten = confineToProjectUploadDir(projectId, req.body?.handwrittenFilePath);
+      if ((excel.provided && !excel.ok) || (handwritten.provided && !handwritten.ok)) {
+        return res.status(400).json({
+          success: false,
+          error: 'File path is outside the project upload directory',
+        });
+      }
+
       const runResult = await structuredWorkflowOrchestrator.runAsbuiltAutomation({
         projectId,
         userId,
-        excelPath: req.body?.excelPath,
+        excelPath: excel.path,
         domain: req.body?.domain,
         fileId: req.body?.fileId,
         fileName: req.body?.fileName,
-        handwrittenFilePath: req.body?.handwrittenFilePath,
+        handwrittenFilePath: handwritten.path,
         handwrittenMimeType: req.body?.handwrittenMimeType,
         metadata: req.body?.metadata
       });
@@ -163,66 +262,16 @@ router.post('/auto-trigger/:projectId', auth, requireProjectAccess, async (req, 
     const userId = req.user.id;
     
     console.log(`Auto-triggering workflows for project ${projectId} due to ${changeType} in ${componentType}`);
-    
-    // Determine which workflows to trigger based on the change
-    const workflowsToTrigger = [];
-    
-    switch (componentType) {
-      case 'documents':
-        workflowsToTrigger.push('asbuilt_automation');
-        workflowsToTrigger.push('document_analysis');
-        if (data.type === 'handwritten') {
-          workflowsToTrigger.push('handwritten_analysis');
-        }
-        workflowsToTrigger.push('specification_compliance');
-        workflowsToTrigger.push('cross_component');
-        break;
-        
-      case 'panel_layout':
-        workflowsToTrigger.push('panel_optimization');
-        workflowsToTrigger.push('specification_compliance');
-        workflowsToTrigger.push('cross_component');
-        break;
-        
-      case 'qc_data':
-        workflowsToTrigger.push('qc_analysis');
-        workflowsToTrigger.push('specification_compliance');
-        workflowsToTrigger.push('cross_component');
-        break;
-        
-      case 'project':
-        workflowsToTrigger.push('specification_compliance');
-        workflowsToTrigger.push('project_management');
-        break;
-        
-      default:
-        workflowsToTrigger.push('comprehensive');
-    }
-    
-    // Trigger workflows sequentially
-    const results = {};
-    for (const workflowType of workflowsToTrigger) {
-      try {
-        console.log(`Triggering ${workflowType} workflow`);
-        results[workflowType] = await aiWorkflowOrchestrator.orchestrateProjectWorkflow(projectId, workflowType, userId);
-      } catch (error) {
-        if (isOwnerScopedFailure(error)) {
-          throw error;
-        }
-        console.error(`Error in ${workflowType} workflow:`, error);
-        results[workflowType] = { error: error.message };
-      }
-    }
-    
-    res.json({
-      success: true,
+
+    const payload = await runAutoTriggerWorkflows({
       projectId,
+      userId,
       changeType,
       componentType,
-      triggeredWorkflows: workflowsToTrigger,
-      results,
-      timestamp: new Date().toISOString()
+      data
     });
+
+    res.json(payload);
   } catch (error) {
     if (mapConnectedWorkflowAuthError(error, res)) {
       return;
@@ -336,18 +385,13 @@ router.post('/update-context/:projectId', auth, requireProjectAccess, async (req
     // Update the project context
     await projectContextStore.updateProjectContext(projectId, componentType, data, action, userId);
     
-    // Trigger relevant workflows based on the update
-    const autoTriggerResponse = await fetch(`${req.protocol}://${req.get('host')}/api/connected-workflow/auto-trigger/${projectId}`, {
-      method: 'POST',
-      headers: forwardedAuthHeaders(req),
-      body: JSON.stringify({
-        changeType: action,
-        componentType,
-        data
-      })
+    const workflowsTriggered = await runAutoTriggerWorkflows({
+      projectId,
+      userId,
+      changeType: action,
+      componentType,
+      data
     });
-    
-    const autoTriggerResults = await autoTriggerResponse.json();
     
     res.json({
       success: true,
@@ -355,7 +399,7 @@ router.post('/update-context/:projectId', auth, requireProjectAccess, async (req
       componentType,
       action,
       contextUpdated: true,
-      workflowsTriggered: autoTriggerResults,
+      workflowsTriggered,
       timestamp: new Date().toISOString()
     });
   } catch (error) {
@@ -491,9 +535,8 @@ const storage = multer.diskStorage({
   },
   filename: function (req, file, cb) {
     const timestamp = Date.now();
-    const originalName = file.originalname;
-    const filename = `${timestamp}-${originalName}`;
-    console.log('📝 Generated filename:', filename);
+    const safeName = sanitizeFilename(file.originalname, { fallback: 'upload.pdf' });
+    const filename = `${timestamp}-${safeName}`;
     cb(null, filename);
   }
 });
@@ -502,7 +545,10 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
     const allowedFileTypes = ['.pdf', '.xls', '.xlsx', '.doc', '.docx', '.txt', '.csv'];
-    const ext = path.extname(file.originalname).toLowerCase();
+    if (hasPathTraversal(file.originalname)) {
+      return cb(new Error('Invalid filename'));
+    }
+    const ext = path.extname(sanitizeFilename(file.originalname)).toLowerCase();
     if (allowedFileTypes.includes(ext)) {
       cb(null, true);
     } else {
@@ -540,6 +586,17 @@ router.post('/upload-document/:projectId', auth, requireProjectAccess, upload.si
       console.log('Request files:', req.files);
       return res.status(400).json({ success: false, error: 'No file uploaded' });
     }
+
+    const projectDir = path.resolve(uploadDir, projectId);
+    const stored = resolveInsideDirectory(projectDir, path.basename(file.filename || file.originalname));
+    const resolvedStoredPath = path.resolve(file.path);
+    if (!resolvedStoredPath.startsWith(projectDir + path.sep)) {
+      if (fs.existsSync(file.path)) {
+        fs.unlinkSync(file.path);
+      }
+      return res.status(400).json({ success: false, error: 'Invalid upload path' });
+    }
+    file.path = stored.path && fs.existsSync(file.path) ? file.path : resolvedStoredPath;
     
     console.log('✅ File received:', {
       originalname: file.originalname,

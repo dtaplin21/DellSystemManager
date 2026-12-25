@@ -1,14 +1,56 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { findOwnedProject } = require('../middlewares/recordAccess');
 const complianceOperationsService = require('../services/complianceOperationsService');
 const logger = require('../lib/logger');
+
+function sendComplianceFailure(res, error, fallbackStatus = 500) {
+  if (error && (error.status === 404 || error.code === 'PROJECT_NOT_FOUND' || error.message === 'Project not found')) {
+    return res.status(404).json({
+      success: false,
+      error: 'Project not found',
+      message: 'Project not found',
+    });
+  }
+
+  return res.status(fallbackStatus).json({
+    success: false,
+    error: error.message,
+  });
+}
+
+async function loadOwnedOperation(operationId, userId) {
+  const { db } = require('../db');
+  const { complianceOperations } = require('../db/schema');
+  const { eq } = require('drizzle-orm');
+
+  const rows = await db
+    .select()
+    .from(complianceOperations)
+    .where(eq(complianceOperations.id, operationId));
+
+  const operation = (rows || []).find((row) => row.id === operationId) || null;
+
+  if (!operation) {
+    return null;
+  }
+
+  const projectId = operation.projectId || operation.project_id;
+  const project = await findOwnedProject(projectId, userId);
+  if (!project) {
+    return null;
+  }
+
+  return { operation, project };
+}
 
 /**
  * POST /api/compliance/extract-plan-geometry
  * Extract Plan Geometry Model from documents
  */
-router.post('/extract-plan-geometry', auth, async (req, res) => {
+router.post('/extract-plan-geometry', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, documentIds, options } = req.body;
 
@@ -22,7 +64,11 @@ router.post('/extract-plan-geometry', auth, async (req, res) => {
     const result = await complianceOperationsService.extractPlanGeometry(
       projectId,
       documentIds,
-      options || {}
+      {
+        ...(options || {}),
+        authorization: req.headers.authorization,
+        userId: req.user.id,
+      }
     );
 
     res.json({
@@ -34,10 +80,7 @@ router.post('/extract-plan-geometry', auth, async (req, res) => {
       error: error.message,
       stack: error.stack
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -45,7 +88,7 @@ router.post('/extract-plan-geometry', auth, async (req, res) => {
  * POST /api/compliance/register-layout
  * Register layout to plan coordinate system
  */
-router.post('/register-layout', auth, async (req, res) => {
+router.post('/register-layout', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, planGeometryModelId, method, anchors } = req.body;
 
@@ -78,10 +121,7 @@ router.post('/register-layout', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Register layout failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -89,7 +129,7 @@ router.post('/register-layout', auth, async (req, res) => {
  * POST /api/compliance/validate-scale
  * Validate layout scale matches plan scale
  */
-router.post('/validate-scale', auth, async (req, res) => {
+router.post('/validate-scale', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, planGeometryModelId, transformId } = req.body;
 
@@ -114,10 +154,7 @@ router.post('/validate-scale', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Validate scale failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -125,7 +162,7 @@ router.post('/validate-scale', auth, async (req, res) => {
  * POST /api/compliance/apply-transform
  * Apply layout transform (creates pending operation requiring approval)
  */
-router.post('/apply-transform', auth, async (req, res) => {
+router.post('/apply-transform', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, transformId, scope } = req.body;
 
@@ -154,10 +191,7 @@ router.post('/apply-transform', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Apply transform failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -165,7 +199,7 @@ router.post('/apply-transform', auth, async (req, res) => {
  * POST /api/compliance/validate-boundary
  * Validate boundary compliance
  */
-router.post('/validate-boundary', auth, async (req, res) => {
+router.post('/validate-boundary', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, planGeometryModelId, transformId } = req.body;
 
@@ -190,10 +224,7 @@ router.post('/validate-boundary', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Validate boundary failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -201,7 +232,7 @@ router.post('/validate-boundary', auth, async (req, res) => {
  * POST /api/compliance/clamp-boundary
  * Clamp items to boundary (creates pending operation)
  */
-router.post('/clamp-boundary', auth, async (req, res) => {
+router.post('/clamp-boundary', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, itemIds, boundary, strategy } = req.body;
 
@@ -242,7 +273,7 @@ router.post('/clamp-boundary', auth, async (req, res) => {
  * POST /api/compliance/validate-shapes
  * Validate panel shapes match plan rules
  */
-router.post('/validate-shapes', auth, async (req, res) => {
+router.post('/validate-shapes', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, planGeometryModelId } = req.body;
 
@@ -266,10 +297,7 @@ router.post('/validate-shapes', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Validate shapes failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -277,7 +305,7 @@ router.post('/validate-shapes', auth, async (req, res) => {
  * POST /api/compliance/propose-shape-correction
  * Propose shape corrections (creates pending operation)
  */
-router.post('/propose-shape-correction', auth, async (req, res) => {
+router.post('/propose-shape-correction', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, panelId, planRuleRef } = req.body;
 
@@ -317,6 +345,14 @@ router.post('/propose-shape-correction', auth, async (req, res) => {
 router.post('/operations/:operationId/approve', auth, async (req, res) => {
   try {
     const { operationId } = req.params;
+    const owned = await loadOwnedOperation(operationId, req.user.id);
+    if (!owned) {
+      return res.status(404).json({
+        success: false,
+        error: 'Operation not found',
+        message: 'Operation not found'
+      });
+    }
 
     const result = await complianceOperationsService.approveOperation(
       operationId,
@@ -332,10 +368,7 @@ router.post('/operations/:operationId/approve', auth, async (req, res) => {
     logger.error('[COMPLIANCE API] Approve operation failed', {
       error: error.message
     });
-    res.status(500).json({
-      success: false,
-      error: error.message
-    });
+    return sendComplianceFailure(res, error);
   }
 });
 
@@ -347,6 +380,15 @@ router.post('/operations/:operationId/reject', auth, async (req, res) => {
   try {
     const { operationId } = req.params;
     const { reason } = req.body;
+
+    const owned = await loadOwnedOperation(operationId, req.user.id);
+    if (!owned) {
+      return res.status(404).json({
+        success: false,
+        error: 'Operation not found',
+        message: 'Operation not found'
+      });
+    }
 
     const { db } = require('../db');
     const { complianceOperations } = require('../db/schema');
@@ -381,7 +423,7 @@ router.post('/operations/:operationId/reject', auth, async (req, res) => {
  * GET /api/compliance/operations/:projectId
  * Get all operations for a project
  */
-router.get('/operations/:projectId', auth, async (req, res) => {
+router.get('/operations/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { status, riskLevel } = req.query;
@@ -429,7 +471,7 @@ router.get('/operations/:projectId', auth, async (req, res) => {
  * GET /api/compliance/validations/:projectId
  * Get validation results for a project
  */
-router.get('/validations/:projectId', auth, async (req, res) => {
+router.get('/validations/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     const { validationType } = req.query;

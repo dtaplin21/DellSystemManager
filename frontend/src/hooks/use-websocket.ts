@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getAccessToken } from '@/lib/api';
 
 interface WebSocketMessage {
   type: string;
@@ -48,10 +49,7 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
         setReconnectCount(0);
         onConnect?.();
         
-        // Try to authenticate if we have a userId
-        if (userId) {
-          authenticate();
-        }
+        authenticate();
       };
 
       wsRef.current.onmessage = (event) => {
@@ -106,19 +104,19 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     }
   };
 
-  const authenticate = () => {
+  const authenticate = async () => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       console.warn('Cannot authenticate: WebSocket not connected');
       return;
     }
 
-    if (!userId) {
-      console.warn('Cannot authenticate: No user ID available');
+    const token = await getAccessToken();
+    if (!token) {
+      console.warn('Cannot authenticate: No access token available');
       return;
     }
 
-    console.log('Attempting WebSocket authentication with user ID:', userId);
-    sendMessage('AUTH', { userId });
+    sendMessage('AUTH', { token });
   };
 
   const disconnect = () => {
@@ -149,15 +147,13 @@ export function useWebSocket(options: UseWebSocketOptions = {}) {
     }
   };
 
-  // Retry authentication when userId becomes available
+  // Retry authentication when a session becomes available
   useEffect(() => {
-    if (userId && isConnected && !isAuthenticated) {
-      // Clear any existing retry timeout
+    if (isConnected && !isAuthenticated) {
       if (authRetryTimeoutRef.current) {
         clearTimeout(authRetryTimeoutRef.current);
       }
-      
-      // Retry authentication after a short delay
+
       authRetryTimeoutRef.current = setTimeout(() => {
         authenticate();
       }, 100);

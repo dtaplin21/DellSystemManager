@@ -61,6 +61,11 @@ const REQUIREMENTS_A_ID = 'aaaa1111-1111-4111-8111-111111111111';
 const REQUIREMENTS_B_ID = 'bbbb2222-2222-4222-8222-222222222222';
 const OPERATION_A_ID = '0aaa1111-1111-4111-8111-111111111111';
 const OPERATION_B_ID = '0bbb2222-2222-4222-8222-222222222222';
+const PGM_A_ID = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
+const PGM_B_ID = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
+const TRANSFORM_A_ID = 'aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa';
+const TRANSFORM_B_ID = 'bbbbbbbb-4444-4444-8444-bbbbbbbbbbbb';
+const PGM_A_DOCUMENT_ID = 'dddddddd-aaaa-4aaa-8aaa-ddddddddaaaa';
 const REPORT_A_FILENAME = `QC_Report_${PROJECT_A_ID}_2026-01-01T00-00-00-000Z.xlsx`;
 const REPORT_B_FILENAME = `QC_Report_${PROJECT_B_ID}_2026-01-01T00-00-00-000Z.xlsx`;
 
@@ -76,6 +81,8 @@ const SECRET_MARKERS = [
   'secret-layout-a',
   'secret-telemetry-a',
   'secret-report-a',
+  'secret-geometry-a',
+  'Owner A synthetic document',
   PANEL_A_ID,
   FORM_A_ID,
   JOB_A_ID,
@@ -178,6 +185,7 @@ function createInitialStore() {
         uploadedBy: OWNER_A.id,
         text: 'Owner A synthetic document',
         textContent: 'Owner A synthetic document',
+        text_content: 'Owner A synthetic document',
       },
       {
         id: DOCUMENT_B_ID,
@@ -191,6 +199,7 @@ function createInitialStore() {
         uploadedBy: OWNER_B.id,
         text: 'Owner B synthetic document',
         textContent: 'Owner B synthetic document',
+        text_content: 'Owner B synthetic document',
       },
     ],
     forms: [
@@ -282,6 +291,88 @@ function createInitialStore() {
         issues: [{ note: 'secret-layout-a' }],
       },
     ],
+    planGeometryModels: [
+      {
+        id: PGM_A_ID,
+        projectId: PROJECT_A_ID,
+        project_id: PROJECT_A_ID,
+        documentId: PGM_A_DOCUMENT_ID,
+        document_id: PGM_A_DOCUMENT_ID,
+        siteBoundary: [
+          { x: 0, y: 0, marker: 'secret-geometry-a' },
+          { x: 4000, y: 0 },
+          { x: 4000, y: 4000 },
+          { x: 0, y: 4000 },
+        ],
+        referencePoints: [],
+        siteWidth: 4000,
+        siteHeight: 4000,
+        units: 'feet',
+        scaleFactor: 1,
+        marker: 'secret-geometry-a',
+        confidenceScore: 0.91,
+        noGoZones: [],
+        no_go_zones: [],
+        panelMapRequirements: {},
+        panel_map_requirements: {},
+      },
+      {
+        id: PGM_B_ID,
+        projectId: PROJECT_B_ID,
+        project_id: PROJECT_B_ID,
+        documentId: DOCUMENT_B_ID,
+        document_id: DOCUMENT_B_ID,
+        siteBoundary: [
+          { x: 0, y: 0 },
+          { x: 1000, y: 0 },
+          { x: 1000, y: 1000 },
+          { x: 0, y: 1000 },
+        ],
+        referencePoints: [],
+        siteWidth: 1000,
+        siteHeight: 1000,
+        units: 'feet',
+        scaleFactor: 1,
+        marker: 'geometry-b',
+        confidenceScore: 0.5,
+        noGoZones: [],
+        no_go_zones: [],
+        panelMapRequirements: {},
+        panel_map_requirements: {},
+      },
+    ],
+    layoutTransforms: [
+      {
+        id: TRANSFORM_A_ID,
+        projectId: PROJECT_A_ID,
+        project_id: PROJECT_A_ID,
+        planGeometryModelId: PGM_A_ID,
+        plan_geometry_model_id: PGM_A_ID,
+        translationX: 12.5,
+        translationY: 8.25,
+        rotationDegrees: 0,
+        scaleX: 9.876,
+        scaleY: 9.876,
+        method: 'boundary_fit',
+        isActive: true,
+        marker: 'secret-geometry-a',
+      },
+      {
+        id: TRANSFORM_B_ID,
+        projectId: PROJECT_B_ID,
+        project_id: PROJECT_B_ID,
+        planGeometryModelId: PGM_B_ID,
+        plan_geometry_model_id: PGM_B_ID,
+        translationX: 1,
+        translationY: 1,
+        rotationDegrees: 0,
+        scaleX: 1,
+        scaleY: 1,
+        method: 'boundary_fit',
+        isActive: true,
+        marker: 'transform-b',
+      },
+    ],
     complianceOperations: [
       {
         id: OPERATION_A_ID,
@@ -343,6 +434,7 @@ function createInitialStore() {
     files: [],
     asbuilt: [],
     qcData: [],
+    userSettings: [],
   };
 }
 
@@ -361,6 +453,8 @@ function snapshotStore(store) {
     requirements: store.requirements,
     complianceOperations: store.complianceOperations,
     complianceValidations: store.complianceValidations,
+    planGeometryModels: store.planGeometryModels,
+    layoutTransforms: store.layoutTransforms,
     costMetrics: store.costMetrics,
     errorLogs: store.errorLogs,
   });
@@ -384,6 +478,11 @@ module.exports = {
   REQUIREMENTS_A_ID,
   OPERATION_A_ID,
   OPERATION_B_ID,
+  PGM_A_ID,
+  PGM_B_ID,
+  TRANSFORM_A_ID,
+  TRANSFORM_B_ID,
+  PGM_A_DOCUMENT_ID,
   REPORT_A_FILENAME,
   REPORT_B_FILENAME,
   SECRET_MARKERS,

@@ -1,13 +1,32 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
 const panelRequirementsService = require('../services/panelRequirementsService');
+
+function bodyProjectMismatch(body, projectId) {
+  if (!body || typeof body !== 'object') {
+    return false;
+  }
+  const candidates = [body.projectId, body.project_id].filter(
+    (value) => typeof value === 'string' && value.trim() !== ''
+  );
+  return candidates.some((value) => value.trim() !== projectId);
+}
+
+function stripProjectIdentifiers(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return {};
+  }
+  const { projectId, project_id, id, ...rest } = payload;
+  return rest;
+}
 
 /**
  * GET /api/panel-requirements/:projectId/analysis
  * Get detailed analysis of panel requirements
  */
-router.get('/:projectId/analysis', auth, async (req, res) => {
+router.get('/:projectId/analysis', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
@@ -75,7 +94,7 @@ router.get('/:projectId/analysis', auth, async (req, res) => {
  * GET /api/panel-requirements/:projectId
  * Get panel layout requirements for a project
  */
-router.get('/:projectId', auth, async (req, res) => {
+router.get('/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     
@@ -109,10 +128,13 @@ router.get('/:projectId', auth, async (req, res) => {
  * POST /api/panel-requirements/:projectId
  * Create or update panel layout requirements
  */
-router.post('/:projectId', auth, async (req, res) => {
+router.post('/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
-    const requirements = req.body;
+    if (bodyProjectMismatch(req.body, projectId)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
+    const requirements = stripProjectIdentifiers(req.body);
 
     // Calculate confidence score
     const confidence = panelRequirementsService.calculateConfidenceScore(requirements);
@@ -143,10 +165,13 @@ router.post('/:projectId', auth, async (req, res) => {
  * PATCH /api/panel-requirements/:projectId
  * Update specific fields of panel requirements
  */
-router.patch('/:projectId', auth, async (req, res) => {
+router.patch('/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
-    const fields = req.body;
+    if (bodyProjectMismatch(req.body, projectId)) {
+      return res.status(404).json({ success: false, message: 'Project not found' });
+    }
+    const fields = stripProjectIdentifiers(req.body);
 
     // Get existing requirements to calculate new confidence
     const existing = await panelRequirementsService.getRequirementsByProjectId(projectId);
@@ -181,7 +206,7 @@ router.patch('/:projectId', auth, async (req, res) => {
  * DELETE /api/panel-requirements/:projectId
  * Delete panel requirements for a project
  */
-router.delete('/:projectId', auth, async (req, res) => {
+router.delete('/:projectId', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.params;
     

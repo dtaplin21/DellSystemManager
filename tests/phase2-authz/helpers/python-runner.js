@@ -3,7 +3,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 
-function runPython(command) {
+function runPython(command, envOverrides = {}) {
   const script = path.resolve(__dirname, 'flask_isolated_runner.py');
   const result = spawnSync('python3', [script, command], {
     encoding: 'utf8',
@@ -11,7 +11,9 @@ function runPython(command) {
       ...process.env,
       OPENAI_API_KEY: 'synthetic-phase2-openai-not-a-real-key',
       BROWSER_ALLOWED_DOMAINS: '',
+      PHASE2_AUTHZ_ISOLATED: '1',
       DATABASE_URL: process.env.DATABASE_URL,
+      ...envOverrides,
     },
     timeout: 20000,
   });

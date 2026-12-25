@@ -50,9 +50,9 @@ class BrowserSecurityConfig:
         if self.blocked_domains and domain in self.blocked_domains:
             return False
 
-        # If no allowed domains specified, allow all (for development)
+        # Empty allowlist denies every URL, including arbitrary public hosts.
         if not self.allowed_domains:
-            return True
+            return False
 
         # Check exact match first (includes port)
         if domain in self.allowed_domains:

@@ -6,7 +6,22 @@ const config = require('../config/env');
 const logger = require('../lib/logger');
 const panelLayoutService = require('../services/panelLayoutService');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { findProjectDocument } = require('../middlewares/recordAccess');
 const { getCostMonitor } = require('../services/costMonitor');
+
+async function documentsBelongToProject(documentIds, projectId) {
+  for (const documentId of documentIds) {
+    if (!documentId) {
+      return false;
+    }
+    const document = await findProjectDocument(documentId, projectId);
+    if (!document) {
+      return false;
+    }
+  }
+  return true;
+}
 
 // Python AI Service configuration
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || process.env.PYTHON_AI_SERVICE_URL || 'http://localhost:5001';
@@ -301,13 +316,6 @@ If the request does not map to a direct layout command, provide a helpful respon
   }
 };
 
-// Middleware to check authentication
-const requireAuth = (req, res, next) => {
-  // For now, we'll skip auth check for development
-  // In production, implement proper JWT verification
-  next();
-};
-
 // Health check endpoint
 router.get('/health', (req, res) => {
   res.json({ 
@@ -316,7 +324,7 @@ router.get('/health', (req, res) => {
   });
 });
 
-router.post('/chat', auth, async (req, res) => {
+router.post('/chat', auth, requireProjectAccess, async (req, res) => {
   const startedAt = Date.now();
 
   try {
@@ -369,14 +377,15 @@ router.post('/chat', auth, async (req, res) => {
         const frontendBaseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
         const panelLayoutUrl = `${frontendBaseUrl}/dashboard/projects/${projectId}/panel-layout`;
         
-        // Extract auth token from Authorization header for browser automation
+        // Extract auth token from Authorization header for browser automation.
+        // Never log token material or previews.
         let authToken = null;
         const authorizationHeader = req.headers?.authorization;
         if (authorizationHeader && authorizationHeader.startsWith('Bearer ')) {
           authToken = authorizationHeader.replace('Bearer ', '');
-          logger.debug('[AI CHAT] Extracted auth token for browser automation', {
+          logger.debug('[AI CHAT] Authorization header present for browser automation', {
             requestId,
-            tokenPreview: authToken ? authToken.substring(0, 20) + '...' : 'null'
+            hasAuthToken: Boolean(authToken)
           });
         } else {
           logger.warn('[AI CHAT] No Authorization header found - browser automation may fail', {
@@ -415,10 +424,10 @@ router.post('/chat', auth, async (req, res) => {
           `${AI_SERVICE_URL}/api/ai/chat`,
           payload,
           {
-            headers: {
-              'Content-Type': 'application/json',
-              ...(req.headers.authorization && { Authorization: req.headers.authorization })
-            },
+            headers: require('../services/flaskOutboundAuth').requireFlaskAuthorization({
+              authorizationHeader: req.headers.authorization,
+              userId: req.user?.id,
+            }),
             timeout: 300000 // Increased to 5 minutes (300s) for AI operations - accounts for cold starts (30-60s), OpenAI processing (30-120s), browser automation (30-60s), and network latency
           }
         );
@@ -888,7 +897,7 @@ router.post('/chat', auth, async (req, res) => {
 });
 
 // Query endpoint for chat functionality
-router.post('/query', requireAuth, async (req, res) => {
+router.post('/query', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, question, documents } = req.body;
 
@@ -1052,7 +1061,7 @@ Please provide a general answer based on the available information. If you need 
 });
 
 // Document analysis endpoint
-router.post('/analyze-documents', requireAuth, async (req, res) => {
+router.post('/analyze-documents', auth, requireProjectAccess, async (req, res) => {
   try {
     const { documents, analysisType = 'general' } = req.body;
 
@@ -1127,7 +1136,7 @@ Please provide a structured analysis in JSON format with the following sections:
 });
 
 // Enhanced AI layout generation endpoint with panel requirements system
-router.post('/automate-layout', requireAuth, async (req, res) => {
+router.post('/automate-layout', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId } = req.body;
 
@@ -1251,7 +1260,7 @@ router.post('/automate-layout', requireAuth, async (req, res) => {
 });
 
 // New endpoint to execute AI-generated layout actions
-router.post('/execute-ai-layout', auth, async (req, res) => {
+router.post('/execute-ai-layout', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, actions } = req.body;
 
@@ -1383,7 +1392,7 @@ router.post('/execute-ai-layout', auth, async (req, res) => {
 });
 
 // Job status endpoint
-router.get('/job-status/:projectId', requireAuth, (req, res) => {
+router.get('/job-status/:projectId', auth, requireProjectAccess, (req, res) => {
   const { projectId } = req.params;
   const status = jobStatus.get(projectId) || { status: 'idle' };
   
@@ -1391,7 +1400,7 @@ router.get('/job-status/:projectId', requireAuth, (req, res) => {
 });
 
 // Extract data from documents endpoint
-router.post('/extract-data', requireAuth, async (req, res) => {
+router.post('/extract-data', auth, requireProjectAccess, async (req, res) => {
   try {
     const { documents, extractionType = 'qc_data' } = req.body;
 
@@ -1461,7 +1470,7 @@ Please extract the data in a structured JSON format with appropriate fields for 
 });
 
 // Enhanced document analysis for panel requirements (Phase 2)
-router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
+router.post('/analyze-panel-requirements', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, documentIds } = req.body;
 
@@ -1471,6 +1480,12 @@ router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
 
     if (!documentIds || documentIds.length === 0) {
       return res.status(400).json({ error: 'Document IDs are required' });
+    }
+
+    const authorizedProjectId = req.projectId || projectId;
+    const documentsOwned = await documentsBelongToProject(documentIds, authorizedProjectId);
+    if (!documentsOwned) {
+      return res.status(404).json({ message: 'Project not found' });
     }
 
     logger.debug(`[AI ROUTE] Phase 2: Analyzing ${documentIds.length} documents for panel requirements in project ${projectId}`);
@@ -1501,16 +1516,16 @@ router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
         documentIds.map(async (docId) => {
           try {
             logger.debug(`[AI ROUTE] Processing document ID: ${docId}`);
-            const documentText = await documentService.getDocumentText(docId);
-            // Get document metadata from database
-            const { db } = require('../db/index');
-            const { documents } = require('../db/schema');
-            const { eq } = require('drizzle-orm');
-            
-            const [doc] = await db
-              .select()
-              .from(documents)
-              .where(eq(documents.id, docId));
+            const documentText = await documentService.getDocumentText(docId, {
+              userId: req.user.id,
+              projectId: authorizedProjectId,
+            });
+            const doc = await findProjectDocument(docId, authorizedProjectId);
+            if (!doc) {
+              const missing = new Error('Project not found');
+              missing.status = 404;
+              throw missing;
+            }
             
             logger.debug(`[AI ROUTE] Document metadata for ${docId}:`, {
               name: doc?.name,
@@ -1528,6 +1543,9 @@ router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
               size: doc?.size || 0
             };
           } catch (textError) {
+            if (textError && textError.status === 404) {
+              throw textError;
+            }
             logger.warn(`[AI ROUTE] Text extraction failed for ${docId}`, {
               message: textError.message
             });
@@ -1542,6 +1560,9 @@ router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
         })
       );
     } catch (enhanceError) {
+      if (enhanceError && enhanceError.status === 404) {
+        return res.status(404).json({ message: 'Project not found' });
+      }
       logger.warn('[AI ROUTE] Document enhancement failed', {
         message: enhanceError.message
       });
@@ -1655,7 +1676,7 @@ router.post('/analyze-panel-requirements', requireAuth, async (req, res) => {
 });
 
 // Phase 3: Advanced AI Layout Generation Route
-router.post('/generate-advanced-layout', requireAuth, async (req, res) => {
+router.post('/generate-advanced-layout', auth, requireProjectAccess, async (req, res) => {
   try {
     logger.debug('[AI ROUTE] Phase 3: Advanced layout generation request received');
     
@@ -1798,7 +1819,7 @@ function extractInstallationNotes(installationNotes) {
 }
 
 // Test endpoint for enhanced AI services
-router.get('/test-enhanced', requireAuth, async (req, res) => {
+router.get('/test-enhanced', auth, async (req, res) => {
   try {
     // Test the enhanced layout generator
     const enhancedAILayoutGenerator = require('../services/enhancedAILayoutGenerator');
@@ -1844,12 +1865,21 @@ router.get('/test-enhanced', requireAuth, async (req, res) => {
 });
 
 // Test endpoint to verify document analysis workflow
-router.post('/test-document-analysis', requireAuth, async (req, res) => {
+router.post('/test-document-analysis', auth, requireProjectAccess, async (req, res) => {
   try {
     const { projectId, documents } = req.body;
 
     logger.debug(`[TEST] Testing document analysis for project ${projectId}`);
     logger.debug(`[TEST] Documents provided: ${documents?.length || 0}`);
+
+    const authorizedProjectId = req.projectId || projectId;
+    const requestedIds = (documents || []).map((doc) => doc && doc.id).filter(Boolean);
+    if (requestedIds.length > 0) {
+      const documentsOwned = await documentsBelongToProject(requestedIds, authorizedProjectId);
+      if (!documentsOwned) {
+        return res.status(404).json({ message: 'Project not found' });
+      }
+    }
 
     // Test document enhancement
     let enhancedDocuments = documents || [];
@@ -1864,7 +1894,10 @@ router.post('/test-document-analysis', requireAuth, async (req, res) => {
             logger.debug(`[TEST] Processing document: ${doc.name || doc.id}`);
             if (!doc.text && doc.id) {
               try {
-                const documentText = await documentService.getDocumentText(doc.id);
+                const documentText = await documentService.getDocumentText(doc.id, {
+                  userId: req.user.id,
+                  projectId: authorizedProjectId,
+                });
                 logger.debug(`[TEST] Extracted text length: ${documentText ? documentText.length : 0}`);
                 return {
                   ...doc,

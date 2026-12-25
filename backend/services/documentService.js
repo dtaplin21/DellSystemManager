@@ -1,19 +1,28 @@
 const fs = require('fs').promises;
 const path = require('path');
 const { supabase } = require('../lib/supabase-server');
+const { findOwnedProject } = require('../middlewares/recordAccess');
 
 class DocumentService {
   /**
    * Get document text content by document ID
    */
-  async getDocumentText(documentId) {
+  async getDocumentText(documentId, access = {}) {
     try {
       console.log(`[DOCUMENT SERVICE] Fetching text for document: ${documentId}`);
+
+      const callerProjectId = access && (access.projectId || access.project_id);
+      const callerUserId = access && (access.userId || access.user_id);
+
+      if (!callerUserId && !callerProjectId) {
+        console.warn(`[DOCUMENT SERVICE] Refusing document text load without caller access for ${documentId}`);
+        return null;
+      }
       
       // First try to get from database
       const { data: document, error } = await supabase
         .from('documents')
-        .select('text_content, path, name')
+        .select('text_content, path, name, project_id, projectId')
         .eq('id', documentId)
         .single();
       
@@ -24,6 +33,23 @@ class DocumentService {
       
       if (!document) {
         console.warn(`[DOCUMENT SERVICE] Document not found: ${documentId}`);
+        return null;
+      }
+
+      const documentProjectId = document.project_id || document.projectId;
+      if (callerProjectId && documentProjectId !== callerProjectId) {
+        console.warn(`[DOCUMENT SERVICE] Document ${documentId} is not in the authorized project`);
+        return null;
+      }
+
+      if (callerUserId) {
+        const ownedProject = await findOwnedProject(documentProjectId, callerUserId);
+        if (!ownedProject) {
+          console.warn(`[DOCUMENT SERVICE] Caller is not authorized for document ${documentId}`);
+          return null;
+        }
+      } else if (!callerProjectId || documentProjectId !== callerProjectId) {
+        console.warn(`[DOCUMENT SERVICE] Caller is not authorized for document ${documentId}`);
         return null;
       }
       
@@ -258,7 +284,7 @@ class DocumentService {
   /**
    * Get documents for a project with text content
    */
-  async getProjectDocuments(projectId) {
+  async getProjectDocuments(projectId, access = {}) {
     try {
       const { data: documents, error } = await supabase
         .from('documents')
@@ -275,7 +301,10 @@ class DocumentService {
       const enhancedDocuments = await Promise.all(
         documents.map(async (doc) => {
           if (!doc.text_content && doc.id) {
-            const textContent = await this.getDocumentText(doc.id);
+            const textContent = await this.getDocumentText(doc.id, {
+              projectId,
+              userId: access.userId || access.user_id,
+            });
             return {
               ...doc,
               text: textContent

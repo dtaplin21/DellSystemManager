@@ -24,29 +24,40 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
+const defaultAllowedOrigins = [
+  'https://dellsystemmanager.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:3001',
+];
+
+function resolveAllowedOrigins() {
+  const configured = config.cors && config.cors.origin;
+  const origins = new Set(defaultAllowedOrigins);
+  if (typeof configured === 'string' && configured.trim() && configured.trim() !== '*') {
+    configured.split(',').forEach((value) => {
+      const origin = value.trim();
+      if (origin && origin !== '*') {
+        origins.add(origin);
+      }
+    });
+  }
+  return origins;
+}
+
 app.use(cors({
   origin: function (origin, callback) {
     // Allow requests with no origin (mobile apps, Postman, curl, etc.)
     if (!origin) return callback(null, true);
-    
-    // Allow specific origins
-    const allowedOrigins = [
-      'https://dellsystemmanager.vercel.app',
-      'http://localhost:3000',
-      'http://localhost:3001',
-    ];
-    
-    // If CORS_ORIGIN is set to '*', allow all origins (for mobile testing)
-    if (config.cors.origin === '*' || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      // For production, be more restrictive
-      callback(null, true); // Temporarily allow all for mobile app compatibility
+
+    if (resolveAllowedOrigins().has(origin)) {
+      return callback(null, true);
     }
+
+    return callback(null, false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-dev-bypass']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 
 const httpLoggingStream = {
@@ -64,7 +75,13 @@ const httpLoggingStream = {
 };
 
 app.use(config.isProduction ? morgan('combined', { stream: httpLoggingStream }) : morgan('dev', { stream: httpLoggingStream }));
-app.use(express.json({ limit: '50mb' }));
+app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
+app.use((req, res, next) => {
+  if (req.originalUrl && req.originalUrl.startsWith('/api/payments/webhook')) {
+    return next();
+  }
+  return express.json({ limit: '50mb' })(req, res, next);
+});
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
@@ -75,48 +92,14 @@ app.use('/api', generalLimiter);
 // Root requests should go directly to gateway server on port 5000
 
 // API health check endpoint - must be before other API routes
-app.get('/api/health', async (req, res) => {
-  try {
-    // Add timeout wrapper for cold starts (60 seconds)
-    const healthCheck = Promise.race([
-      (async () => {
-        const client = await pool.connect();
-        await client.query('SELECT 1 as test');
-        client.release();
-        return { status: 'OK', database: 'connected' };
-      })(),
-      new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Health check timeout after 60 seconds')), 60000)
-      )
-    ]);
-    
-    const result = await healthCheck;
-    res.status(200).json({ 
-      ...result,
-      service: SERVICE_NAME,
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: config.nodeEnv,
-      version: SERVICE_VERSION
-    });
-  } catch (error) {
-    logger.error('API health check failed', {
-      error: {
-        message: error.message,
-        stack: config.isDevelopment ? error.stack : undefined
-      }
-    });
-    res.status(500).json({ 
-      status: 'unhealthy',
-      service: SERVICE_NAME,
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      environment: config.nodeEnv,
-      version: SERVICE_VERSION,
-      database: 'disconnected',
-      error: error.message
-    });
-  }
+app.get('/api/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    service: SERVICE_NAME,
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    version: SERVICE_VERSION
+  });
 });
 
 // Setup API routes with specific rate limiters
@@ -170,40 +153,11 @@ app.use((err, req, res, next) => {
 });
 
 // Health check endpoint - moved here after pool import
-app.get('/health', async (req, res) => {
-  try {
-    // Add timeout wrapper for cold starts (60 seconds)
-    const healthCheck = Promise.race([
-      (async () => {
-        const client = await pool.connect();
-        await client.query('SELECT 1 as test');
-        client.release();
-        return { status: 'healthy', database: 'connected' };
-      })(),
-      new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Health check timeout after 60 seconds')), 60000)
-      )
-    ]);
-    
-    const result = await healthCheck;
-    res.status(200).json({ 
-      ...result,
-      timestamp: new Date().toISOString()
-    });
-  } catch (error) {
-    logger.error('Health check failed', {
-      error: {
-        message: error.message,
-        stack: config.isDevelopment ? error.stack : undefined
-      }
-    });
-    res.status(500).json({ 
-      status: 'unhealthy',
-      database: 'disconnected',
-      error: error.message,
-      timestamp: new Date().toISOString()
-    });
-  }
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString()
+  });
 });
 
 

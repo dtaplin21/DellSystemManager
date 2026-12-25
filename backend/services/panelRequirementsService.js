@@ -2,12 +2,21 @@ const { db } = require('../db/index');
 const { panelLayoutRequirements } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 
+function sanitizeRequirementPayload(payload) {
+  if (!payload || typeof payload !== 'object') {
+    return {};
+  }
+  const { projectId, project_id, id, ...rest } = payload;
+  return rest;
+}
+
 class PanelRequirementsService {
   /**
    * Create or update panel layout requirements for a project
    */
   async upsertRequirements(projectId, requirements) {
     try {
+      const safeRequirements = sanitizeRequirementPayload(requirements);
       const existing = await this.getRequirementsByProjectId(projectId);
       
       if (existing) {
@@ -15,7 +24,8 @@ class PanelRequirementsService {
         const updatedRequirements = await db
           .update(panelLayoutRequirements)
           .set({
-            ...requirements,
+            ...safeRequirements,
+            projectId,
             lastUpdated: new Date(),
           })
           .where(eq(panelLayoutRequirements.projectId, projectId))
@@ -27,8 +37,8 @@ class PanelRequirementsService {
         const newRequirements = await db
           .insert(panelLayoutRequirements)
           .values({
+            ...safeRequirements,
             projectId,
-            ...requirements,
           })
           .returning();
         
@@ -78,10 +88,12 @@ class PanelRequirementsService {
    */
   async updateRequirementFields(projectId, fields) {
     try {
+      const safeFields = sanitizeRequirementPayload(fields);
       const updatedRequirements = await db
         .update(panelLayoutRequirements)
         .set({
-          ...fields,
+          ...safeFields,
+          projectId,
           lastUpdated: new Date(),
         })
         .where(eq(panelLayoutRequirements.projectId, projectId))

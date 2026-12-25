@@ -82,11 +82,137 @@ function generateRequestId() {
   return `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 }
 
+function allowedInternalEmails() {
+  const fromEnv = process.env.MCP_ALLOWED_EMAILS;
+  if (typeof fromEnv === 'string' && fromEnv.trim()) {
+    return fromEnv.split(',').map((email) => email.trim()).filter(Boolean);
+  }
+  return Array.isArray(config.auth.internal.allowedEmails)
+    ? config.auth.internal.allowedEmails
+    : [];
+}
+
 function isInternalUser(email) {
-  if (!email) return false;
-  return config.auth.internal.allowedEmails.some(allowedEmail => 
-    email.toLowerCase() === allowedEmail.toLowerCase()
+  if (!email || typeof email !== 'string') return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  return allowedInternalEmails().some(
+    (allowedEmail) => normalized === String(allowedEmail).trim().toLowerCase()
   );
+}
+
+const SYNTHETIC_TEST_TOKENS = {
+  'synthetic-owner-a-token': {
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    email: 'owner-a@example.test',
+  },
+  'synthetic-owner-b-token': {
+    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    email: 'owner-b@example.test',
+  },
+  'synthetic-collaborator-c-token': {
+    id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    email: 'collaborator-c@example.test',
+  },
+};
+
+function extractBearerToken(meta = {}) {
+  const header = meta.authorization || meta.Authorization || '';
+  if (typeof header !== 'string') {
+    return null;
+  }
+  const match = header.match(/^Bearer\s+(\S.*)$/i);
+  if (!match) {
+    return null;
+  }
+  const token = match[1].trim();
+  return token || null;
+}
+
+function isolatedHarnessEnabled() {
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+  return process.env.PHASE2_AUTHZ_ISOLATED === '1';
+}
+
+function isolatedTestIdentity(token) {
+  if (!isolatedHarnessEnabled()) {
+    return null;
+  }
+  return SYNTHETIC_TEST_TOKENS[token] || null;
+}
+
+async function verifySupabaseToken(token) {
+  const supabaseUrl = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const apiKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY;
+  if (!supabaseUrl || !apiKey || typeof fetch !== 'function') {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: apiKey,
+      },
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = await response.json();
+    if (!payload || !payload.id) {
+      return null;
+    }
+    return { id: payload.id, email: payload.email || null };
+  } catch (error) {
+    logger.error('MCP token verification failed', { message: error.message });
+    return null;
+  }
+}
+
+async function resolveMcpIdentity(meta = {}) {
+  const token = extractBearerToken(meta);
+  if (!token) {
+    return null;
+  }
+
+  const isolated = isolatedTestIdentity(token);
+  if (isolated) {
+    return isolated;
+  }
+
+  return verifySupabaseToken(token);
+}
+
+async function assertProjectOwned(projectId, userId) {
+  const result = await pool.query(
+    'SELECT id, user_id, name, description, status FROM projects WHERE id = $1',
+    [projectId]
+  );
+  const project = result.rows[0];
+  if (!project || (project.user_id && project.user_id !== userId)) {
+    throw new Error('Project not found');
+  }
+  if (!project.user_id) {
+    const owned = await pool.query(
+      'SELECT id, user_id FROM projects WHERE id = $1 AND user_id = $2',
+      [projectId, userId]
+    );
+    if (!owned.rows.length) {
+      throw new Error('Project not found');
+    }
+  }
+  return project;
+}
+
+function isPathInsideUploadRoot(filePath) {
+  const resolved = path.resolve(filePath);
+  const roots = [
+    path.resolve(__dirname, '..', 'uploads'),
+    path.resolve(__dirname, '..', '..', 'uploads'),
+  ];
+  return roots.some((root) => resolved === root || resolved.startsWith(root + path.sep));
 }
 
 // Input validation schemas
@@ -316,17 +442,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       throw new Error(`Invalid input: ${error.details[0].message}`);
     }
 
-    // Check permissions
-    if (config.server.mode === 'internal') {
-      // For internal mode, check if user is in allowed list
-      const userEmail = request.params._meta?.userEmail;
-      if (config.auth.internal.requireAuth && !isInternalUser(userEmail)) {
-        throw new Error('Access denied - internal tool requires authorized email');
-      }
+    const identity = await resolveMcpIdentity(request.params._meta || {});
+    if (!identity || !identity.id) {
+      throw new Error('Authentication required');
+    }
+
+    if (config.server.mode === 'internal' && !isInternalUser(identity.email)) {
+      throw new Error('Access denied');
     }
 
     // Execute tool
-    const result = await executeTool(name, value, requestId);
+    const result = await executeTool(name, value, requestId, identity);
     
     logger.info('Tool call completed', {
       requestId,
@@ -360,22 +486,25 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 });
 
 // Tool execution functions
-async function executeTool(toolName, args, requestId) {
+async function executeTool(toolName, args, requestId, identity) {
   switch (toolName) {
     case 'get_projects': {
-      const result = await pool.query(
-        'SELECT id, name, description, status, location, created_at FROM projects ORDER BY created_at DESC LIMIT 50'
+      const scoped = await pool.query(
+        'SELECT id, name, description, status, location, created_at, user_id FROM projects WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50',
+        [identity.id]
       );
+      const rows = scoped.rows.filter((row) => row.user_id === identity.id);
       return {
         content: [{
           type: 'text',
-          text: JSON.stringify(result.rows, null, 2),
+          text: JSON.stringify(rows, null, 2),
         }],
       };
     }
 
     case 'get_project_panels': {
       const { projectId } = args;
+      await assertProjectOwned(projectId, identity.id);
       const result = await pool.query(
         'SELECT panels FROM panel_layouts WHERE project_id = $1',
         [projectId]
@@ -398,6 +527,7 @@ async function executeTool(toolName, args, requestId) {
 
     case 'get_asbuilt_records': {
       const { projectId, panelId } = args;
+      await assertProjectOwned(projectId, identity.id);
       let query = `
         SELECT id, domain, mapped_data, ai_confidence, created_at, panel_id
         FROM asbuilt_records 
@@ -423,6 +553,7 @@ async function executeTool(toolName, args, requestId) {
 
     case 'search_records': {
       const { projectId, searchTerm, domain } = args;
+      await assertProjectOwned(projectId, identity.id);
       let query = `
         SELECT id, domain, mapped_data, ai_confidence, created_at, panel_id
         FROM asbuilt_records 
@@ -451,6 +582,7 @@ async function executeTool(toolName, args, requestId) {
 
     case 'generate_report': {
       const { projectId, reportType, dateRange } = args;
+      await assertProjectOwned(projectId, identity.id);
       
       // Get project info
       const projectResult = await pool.query(
@@ -492,25 +624,16 @@ async function executeTool(toolName, args, requestId) {
     }
 
     case 'query_database': {
-      const { query } = args;
-      
-      // Security: Only allow SELECT queries
-      if (!query.trim().toUpperCase().startsWith('SELECT')) {
-        throw new Error('Only SELECT queries are allowed');
-      }
-
-      const result = await pool.query(query);
-      
-      return {
-        content: [{
-          type: 'text',
-          text: JSON.stringify(result.rows, null, 2),
-        }],
-      };
+      throw new Error('query_database is disabled');
     }
 
     case 'import_asbuilt_excel': {
       const { projectId, filePath, domain } = args;
+      await assertProjectOwned(projectId, identity.id);
+
+      if (!isPathInsideUploadRoot(filePath)) {
+        throw new Error('File path is outside the allowed upload root');
+      }
       
       // Check if file exists
       if (!fs.existsSync(filePath)) {
@@ -531,7 +654,7 @@ async function executeTool(toolName, args, requestId) {
         fileBuffer,
         projectId,
         domain || null,
-        'mcp-user'
+        identity.id
       );
 
       return {

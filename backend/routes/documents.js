@@ -5,10 +5,31 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { findOwnedProject } = require('../middlewares/recordAccess');
 const { db } = require('../db/index');
 const { documents, projects } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const documentService = require('../services/documentService');
+
+async function loadOwnedDocument(documentId, userId) {
+  const [document] = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.id, documentId));
+
+  if (!document) {
+    return null;
+  }
+
+  const projectId = document.projectId || document.project_id;
+  const project = await findOwnedProject(projectId, userId);
+  if (!project) {
+    return null;
+  }
+
+  return { document, project };
+}
 
 // Simple validation function
 const validateObjectId = (id) => {
@@ -44,8 +65,72 @@ const upload = multer({
   }
 });
 
+// Download document — registered before /:projectId so "download" is not captured as a project id
+router.get('/download/:documentId', auth, async (req, res, next) => {
+  try {
+    const { documentId } = req.params;
+
+    if (!validateObjectId(documentId)) {
+      return res.status(400).json({ message: 'Invalid document ID' });
+    }
+
+    const owned = await loadOwnedDocument(documentId, req.user.id);
+    if (!owned) {
+      return res.status(404).json({ message: 'Document not found' });
+    }
+
+    const { document } = owned;
+
+    if (!document.path || !fs.existsSync(document.path)) {
+      return res.status(404).json({ message: 'File not found on server' });
+    }
+
+    const ext = path.extname(document.name).toLowerCase();
+    let contentType = 'application/octet-stream';
+
+    switch (ext) {
+      case '.pdf':
+        contentType = 'application/pdf';
+        break;
+      case '.xlsx':
+        contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        break;
+      case '.xls':
+        contentType = 'application/vnd.ms-excel';
+        break;
+      case '.docx':
+        contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        break;
+      case '.doc':
+        contentType = 'application/msword';
+        break;
+      case '.txt':
+        contentType = 'text/plain';
+        break;
+      case '.csv':
+        contentType = 'text/csv';
+        break;
+    }
+
+    res.setHeader('Content-Type', contentType);
+
+    const isPreview = !req.query.download;
+    if (isPreview) {
+      res.setHeader('Content-Disposition', `inline; filename="${document.name}"`);
+    } else {
+      res.setHeader('Content-Disposition', `attachment; filename="${document.name}"`);
+    }
+
+    const fileStream = fs.createReadStream(document.path);
+    fileStream.pipe(res);
+  } catch (error) {
+    console.error('Error downloading document:', error);
+    next(error);
+  }
+});
+
 // Get all documents for a project
-router.get('/:projectId', auth, async (req, res, next) => {
+router.get('/:projectId', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     
@@ -108,7 +193,7 @@ router.get('/:projectId', auth, async (req, res, next) => {
 });
 
 // Upload documents
-router.post('/:projectId/upload', auth, upload.array('documents', 5), async (req, res, next) => {
+router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('documents', 5), async (req, res, next) => {
   console.log('=== Documents Upload Request Received ===');
   console.log('Request headers:', {
     'content-type': req.headers['content-type'],
@@ -277,7 +362,7 @@ router.delete('/:documentId', auth, async (req, res, next) => {
       ));
     
     if (!project) {
-      return res.status(403).json({ message: 'Access denied' });
+      return res.status(404).json({ message: 'Document not found' });
     }
     
     // Delete file from storage
@@ -297,7 +382,7 @@ router.delete('/:documentId', auth, async (req, res, next) => {
 });
 
 // Analyze documents with AI
-router.post('/:projectId/analyze', auth, async (req, res, next) => {
+router.post('/:projectId/analyze', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     const { documentIds, question } = req.body;
@@ -356,102 +441,8 @@ router.post('/:projectId/analyze', auth, async (req, res, next) => {
   }
 });
 
-// Download document
-router.get('/download/:documentId', auth, async (req, res, next) => {
-  try {
-    const { documentId } = req.params;
-    
-    // Validate document ID
-    if (!validateObjectId(documentId)) {
-      return res.status(400).json({ message: 'Invalid document ID' });
-    }
-    
-    // Get document details
-    const [document] = await db
-      .select({
-        id: documents.id,
-        name: documents.name,
-        path: documents.path,
-        projectId: documents.projectId
-      })
-      .from(documents)
-      .where(eq(documents.id, documentId));
-    
-    if (!document) {
-      return res.status(404).json({ message: 'Document not found' });
-    }
-    
-    // Verify project belongs to user
-    const [project] = await db
-      .select()
-      .from(projects)
-      .where(and(
-        eq(projects.id, document.projectId),
-        eq(projects.userId, req.user.id)
-      ));
-    
-    if (!project) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-    
-    // Check if file exists
-    if (!document.path || !fs.existsSync(document.path)) {
-      return res.status(404).json({ message: 'File not found on server' });
-    }
-    
-    // Set response headers for file download
-    const ext = path.extname(document.name).toLowerCase();
-    let contentType = 'application/octet-stream';
-    
-    // Set appropriate content type based on file extension
-    switch (ext) {
-      case '.pdf':
-        contentType = 'application/pdf';
-        break;
-      case '.xlsx':
-        contentType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-        break;
-      case '.xls':
-        contentType = 'application/vnd.ms-excel';
-        break;
-      case '.docx':
-        contentType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        break;
-      case '.doc':
-        contentType = 'application/msword';
-        break;
-      case '.txt':
-        contentType = 'text/plain';
-        break;
-      case '.csv':
-        contentType = 'text/csv';
-        break;
-    }
-    
-    res.setHeader('Content-Type', contentType);
-    
-    // Check if this is a preview request (no download parameter)
-    const isPreview = !req.query.download;
-    if (isPreview) {
-      // For preview, don't force download
-      res.setHeader('Content-Disposition', `inline; filename="${document.name}"`);
-    } else {
-      // For download, force attachment
-      res.setHeader('Content-Disposition', `attachment; filename="${document.name}"`);
-    }
-    
-    // Stream the file
-    const fileStream = fs.createReadStream(document.path);
-    fileStream.pipe(res);
-    
-  } catch (error) {
-    console.error('Error downloading document:', error);
-    next(error);
-  }
-});
-
 // Test endpoint to check document text content
-router.get('/:projectId/test-text', auth, async (req, res, next) => {
+router.get('/:projectId/test-text', auth, requireProjectAccess, async (req, res, next) => {
   try {
     const { projectId } = req.params;
     

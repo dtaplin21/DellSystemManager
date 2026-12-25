@@ -9,6 +9,7 @@ const { projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const logger = require('../lib/logger');
 const FormFieldExtractor = require('../services/form-field-extractor');
+const { requireFlaskAuthorization } = require('../services/flaskOutboundAuth');
 
 // Configure multer for image uploads
 const upload = multer({
@@ -185,9 +186,10 @@ router.post('/extract-form-data/:projectId', auth, upload.single('image'), async
             },
             {
               timeout: 120000, // 2 minutes
-              headers: {
-                'Content-Type': 'application/json'
-              }
+              headers: requireFlaskAuthorization({
+                authorizationHeader: req.headers.authorization,
+                userId: req.user.id,
+              }),
             }
           );
           
@@ -366,9 +368,10 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
         },
         {
           timeout: 120000, // 2 minutes for vision analysis
-          headers: {
-            'Content-Type': 'application/json'
-          }
+          headers: requireFlaskAuthorization({
+            authorizationHeader: req.headers.authorization,
+            userId: req.user.id,
+          }),
         }
       );
       
@@ -466,7 +469,8 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
         defect_data: defectResult,
         user_id: req.user.id,
         upload_id: uploadId,
-        asbuilt_record_id: null // Will be updated after record creation
+        asbuilt_record_id: null, // Will be updated after record creation
+        authorization: req.headers.authorization,
       });
       
       automationJobId = jobResult.jobId;
@@ -600,7 +604,12 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
             fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:595',message:'Attempting auto-approval',data:{recordId:asbuiltRecordId,userId:req.user.id,projectId,domain:formType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
             // #endregion
             const formReviewService = require('../services/formReviewService');
-            const approvedForm = await formReviewService.approveForm(asbuiltRecordId, req.user.id, 'Auto-approved: Mobile form submission (trigger on upload)');
+            const approvedForm = await formReviewService.approveForm(
+              asbuiltRecordId,
+              req.user.id,
+              'Auto-approved: Mobile form submission (trigger on upload)',
+              req.headers.authorization
+            );
             // #region debug log
             fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:597',message:'Auto-approval successful',data:{recordId:asbuiltRecordId,domain:formType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
             // #endregion
@@ -627,7 +636,8 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
                 const automationResult = await formAutomationService.automateFromForm(
                   approvedForm,
                   projectId,
-                  req.user.id
+                  req.user.id,
+                  req.headers.authorization
                 );
                 
                 logger.info('[MOBILE] Automation triggered for auto-approved form', {

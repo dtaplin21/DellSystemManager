@@ -12,6 +12,7 @@ const { projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { wsSendToRoom } = require('../services/websocket');
 const panelLayoutService = require('../services/panelLayoutService');
+const { requireFlaskAuthorization } = require('../services/flaskOutboundAuth');
 
 // Constants for default layout
 const DEFAULT_LAYOUT_WIDTH = 4000;
@@ -735,9 +736,10 @@ router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), req
         },
         {
           timeout: 120000, // 2 minutes for vision analysis
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: requireFlaskAuthorization({
+            authorizationHeader: req.headers.authorization,
+            userId: req.user.id,
+          }),
         }
       );
       

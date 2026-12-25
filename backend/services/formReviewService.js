@@ -1,6 +1,7 @@
 const AsbuiltService = require('./asbuiltService');
 const formAutomationService = require('./formAutomationService');
 const { Pool } = require('pg');
+const { findOwnedFormRecord } = require('../middlewares/recordAccess');
 require('dotenv').config();
 
 class FormReviewService {
@@ -309,7 +310,12 @@ class FormReviewService {
   /**
    * Approve a form
    */
-  async approveForm(recordId, userId, notes = null) {
+  async approveForm(recordId, userId, notes = null, authorizationHeader = null) {
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      throw new Error('Form not found');
+    }
+
     const client = await this.pool.connect();
     try {
       const query = `
@@ -434,7 +440,8 @@ class FormReviewService {
           const automationResult = await formAutomationService.automateFromForm(
             approvedForm,
             projectId,
-            userId
+            userId,
+            authorizationHeader
           );
           
           // #region debug log
@@ -487,6 +494,11 @@ class FormReviewService {
    * Reject a form
    */
   async rejectForm(recordId, userId, reason, notes = null) {
+    const owned = await findOwnedFormRecord(recordId, userId);
+    if (!owned) {
+      throw new Error('Form not found');
+    }
+
     const client = await this.pool.connect();
     try {
       const query = `
@@ -521,7 +533,22 @@ class FormReviewService {
   /**
    * Bulk approve forms
    */
-  async bulkApprove(recordIds, userId, notes = null) {
+  async assertOwnedRecordIds(recordIds, userId) {
+    if (!Array.isArray(recordIds) || recordIds.length === 0) {
+      throw new Error('Form not found');
+    }
+
+    for (const recordId of recordIds) {
+      const owned = await findOwnedFormRecord(recordId, userId);
+      if (!owned) {
+        throw new Error('Form not found');
+      }
+    }
+  }
+
+  async bulkApprove(recordIds, userId, notes = null, authorizationHeader = null) {
+    await this.assertOwnedRecordIds(recordIds, userId);
+
     const client = await this.pool.connect();
     try {
       const query = `
@@ -578,7 +605,8 @@ class FormReviewService {
                 const automationResult = await formAutomationService.automateFromForm(
                   formRecord,
                   projectId,
-                  userId
+                  userId,
+                  authorizationHeader
                 );
                 automationJobs.push({
                   formId: formRecord.id,
@@ -609,6 +637,8 @@ class FormReviewService {
    * Bulk reject forms
    */
   async bulkReject(recordIds, userId, reason, notes = null) {
+    await this.assertOwnedRecordIds(recordIds, userId);
+
     const client = await this.pool.connect();
     try {
       const query = `

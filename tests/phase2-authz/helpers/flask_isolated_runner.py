@@ -167,6 +167,18 @@ def install_flask_stubs():
             CALLS.append({"op": "optimize_panel_layout"})
             return {"ok": True}
 
+        def analyze_image(self, *args, **kwargs):
+            CALLS.append({"op": "analyze_image", "kwargs": kwargs})
+            return '{"panels":[],"detectedInfo":{}}'
+
+        def extract_asbuilt_form_fields(self, *args, **kwargs):
+            CALLS.append({"op": "extract_asbuilt_form_fields", "kwargs": kwargs})
+            return {"panelNumber": "A-1"}
+
+        def detect_defects_in_image(self, *args, **kwargs):
+            CALLS.append({"op": "detect_defects_in_image", "kwargs": kwargs})
+            return {"success": True, "defects": []}
+
     openai_service.OpenAIService = OpenAIService
 
     utils = _ensure_module("utils")
@@ -183,8 +195,12 @@ def install_flask_stubs():
             return True
 
         def analyze_documents_hybrid(self, *args, **kwargs):
-            CALLS.append({"op": "analyze_documents_hybrid", "kwargs": kwargs})
+            CALLS.append({"op": "analyze_documents_hybrid", "args": args, "kwargs": kwargs})
             return {"error": "disabled"}
+
+        def automate_panel_population_from_defects(self, *args, **kwargs):
+            CALLS.append({"op": "automate_panel_population_from_defects", "kwargs": kwargs})
+            return {"success": True, "project_id": kwargs.get("project_id")}
 
         def chat_message_hybrid(self, *args, **kwargs):
             CALLS.append({"op": "chat_message_hybrid", "kwargs": kwargs, "args": args})
@@ -305,7 +321,9 @@ def main():
     if command in ("all", "browser"):
         output["allowlist"] = test_browser_allowlist()
         output["javascript"] = test_javascript_extraction()
-    if command in ("all", "flask"):
+    if command in ("all", "flask", "flask-production"):
+        if command == "flask-production":
+            os.environ["NODE_ENV"] = "production"
         load_flask_app()
         output["cors"] = RECORDED_CORS
         output["health"] = invoke("/health", "GET")
@@ -332,6 +350,172 @@ def main():
             {"Authorization": "Bearer synthetic-owner-a-token"},
         )
         CALLS.clear()
+        output["analyze_outside_path"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(outside), "text": "outside-root-analyze"}],
+                "question": "analyze outside root",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-a-token"},
+        )
+        CALLS.clear()
+        upload_root = Path("/tmp/phase2-authz-upload-root")
+        owner_a_dir = upload_root / "11111111-1111-4111-8111-111111111111"
+        owner_b_dir = upload_root / "22222222-2222-4222-8222-222222222222"
+        owner_a_dir.mkdir(parents=True, exist_ok=True)
+        owner_b_dir.mkdir(parents=True, exist_ok=True)
+        owner_a_file = owner_a_dir / "owner-a-secret.txt"
+        owner_a_file.write_text("secret-document-a-upload", encoding="utf-8")
+        unscoped_file = upload_root / "unscoped-secret.txt"
+        unscoped_file.write_text("secret-document-a-unscoped", encoding="utf-8")
+        os.environ["AI_UPLOAD_ROOT"] = str(upload_root)
+        output["owner_a_upload_path"] = str(owner_a_file)
+        output["unscoped_upload_path"] = str(unscoped_file)
+        output["extract_owner_b_owner_a_file_with_own_project"] = invoke(
+            "/extract",
+            "POST",
+            {
+                "document_path": str(owner_a_file),
+                "project_id": "22222222-2222-4222-8222-222222222222",
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["extract_owner_b_owner_a_file_without_project"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": str(owner_a_file)},
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["extract_owner_b_owner_a_file_with_foreign_project"] = invoke(
+            "/extract",
+            "POST",
+            {
+                "document_path": str(owner_a_file),
+                "project_id": "11111111-1111-4111-8111-111111111111",
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["extract_owner_a_missing_project"] = invoke(
+            "/extract",
+            "POST",
+            {"document_path": str(owner_a_file)},
+            {"Authorization": "Bearer synthetic-owner-a-token"},
+        )
+        CALLS.clear()
+        output["extract_owner_a_unscoped_path"] = invoke(
+            "/extract",
+            "POST",
+            {
+                "document_path": str(unscoped_file),
+                "project_id": "11111111-1111-4111-8111-111111111111",
+            },
+            {"Authorization": "Bearer synthetic-owner-a-token"},
+        )
+        CALLS.clear()
+        output["analyze_owner_b_owner_a_file_with_own_project"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(owner_a_file)}],
+                "project_id": "22222222-2222-4222-8222-222222222222",
+                "question": "read owner A upload",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["analyze_owner_b_owner_a_file_without_project"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(owner_a_file)}],
+                "question": "read owner A upload",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["analyze_owner_b_owner_a_file_with_foreign_project"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(owner_a_file)}],
+                "project_id": "11111111-1111-4111-8111-111111111111",
+                "question": "read owner A upload",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["analyze_owner_a_missing_project"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(owner_a_file)}],
+                "question": "read owner A upload",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-a-token"},
+        )
+        CALLS.clear()
+        output["analyze_owner_a_unscoped_path"] = invoke(
+            "/analyze",
+            "POST",
+            {
+                "documents": [{"path": str(unscoped_file)}],
+                "project_id": "11111111-1111-4111-8111-111111111111",
+                "question": "read unscoped upload",
+                "use_hybrid": True,
+            },
+            {"Authorization": "Bearer synthetic-owner-a-token"},
+        )
+        CALLS.clear()
+        output["chat_owner_b_project_a"] = invoke(
+            "/api/ai/chat",
+            "POST",
+            {
+                "message": "Show owner A panels",
+                "projectId": "11111111-1111-4111-8111-111111111111",
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["extract_geometry_owner_b_project_a"] = invoke(
+            "/api/ai/extract-plan-geometry",
+            "POST",
+            {
+                "project_id": "11111111-1111-4111-8111-111111111111",
+                "documents": [{"id": "dddddddd-dddd-4ddd-8ddd-dddddddddddd", "textContent": "secret-document-a"}],
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["analyze_image_owner_b_project_a"] = invoke(
+            "/api/ai/analyze-image",
+            "POST",
+            {
+                "image_base64": "c3ludGhldGlj",
+                "image_type": "image/png",
+                "project_id": "11111111-1111-4111-8111-111111111111",
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
+        output["automate_panel_owner_b_project_a"] = invoke(
+            "/api/ai/automate-panel-population",
+            "POST",
+            {
+                "project_id": "11111111-1111-4111-8111-111111111111",
+                "defect_data": {"note": "secret-layout-a"},
+            },
+            {"Authorization": "Bearer synthetic-owner-b-token"},
+        )
+        CALLS.clear()
         output["chat_body_identity"] = invoke(
             "/api/ai/chat",
             "POST",
@@ -355,6 +539,24 @@ def main():
             {"panels": [], "user_id": "victim", "user_tier": "admin"},
             {},
         )
+        if command == "flask-production":
+            CALLS.clear()
+            output["production_synthetic_chat"] = invoke(
+                "/api/ai/chat",
+                "POST",
+                {
+                    "message": "hello",
+                    "projectId": "11111111-1111-4111-8111-111111111111",
+                },
+                {"Authorization": "Bearer synthetic-owner-a-token"},
+            )
+            CALLS.clear()
+            output["production_synthetic_analyze"] = invoke(
+                "/analyze",
+                "POST",
+                {"documents": [{"text": "secret"}]},
+                {"Authorization": "Bearer synthetic-owner-a-token"},
+            )
     print(json.dumps(output, default=str))
 
 

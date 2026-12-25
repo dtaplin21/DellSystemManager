@@ -117,6 +117,8 @@ async function createHarness(options = {}) {
   app.use('/api/handwriting', require(path.join(root, 'backend/routes/handwriting')));
   app.use('/api/payments', require(path.join(root, 'backend/routes/payments')));
   app.use('/api/connected-workflow', require(path.join(root, 'backend/routes/connected-workflow')));
+  app.use('/api/panels', require(path.join(root, 'backend/routes/panels')));
+  app.use('/api/mobile', require(path.join(root, 'backend/routes/mobile')));
 
   app.use((err, req, res, next) => {
     if (res.headersSent) {
