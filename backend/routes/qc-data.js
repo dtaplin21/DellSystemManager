@@ -7,9 +7,124 @@ const fs = require('fs');
 const ExcelJS = require('exceljs');
 const { auth } = require('../middlewares/auth');
 const { db } = require('../db');
-const { qcData, projects, panels } = require('../db/schema');
+const { qcData, projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { wsSendToRoom } = require('../services/websocket');
+
+function parseJsonArray(value) {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  }
+  return [];
+}
+
+function panelMatchesId(panel, panelId) {
+  if (!panel || typeof panel !== 'object') {
+    return false;
+  }
+  return panel.panelNumber === panelId || panel.label === panelId || panel.id === panelId;
+}
+
+function buildQcInsertValues(projectId, qcDataInput, userId) {
+  return {
+    id: uuidv4(),
+    projectId,
+    type: qcDataInput.type,
+    panelId: qcDataInput.panelId,
+    date: qcDataInput.date,
+    result: qcDataInput.result,
+    technician: qcDataInput.technician || null,
+    temperature: qcDataInput.temperature || null,
+    pressure: qcDataInput.pressure || null,
+    speed: qcDataInput.speed || null,
+    notes: qcDataInput.notes || null,
+    createdAt: new Date().toISOString(),
+    createdBy: userId,
+  };
+}
+
+async function insertQcRecord(executor, values) {
+  const [newQCData] = await executor
+    .insert(qcData)
+    .values(values)
+    .returning();
+  return newQCData;
+}
+
+async function applyQcStatusToPanelLayout(executor, projectId, panelId, result) {
+  const [panelLayout] = await executor
+    .select()
+    .from(panelLayouts)
+    .where(eq(panelLayouts.projectId, projectId));
+
+  if (!panelLayout) {
+    return null;
+  }
+
+  const parsedPanels = parseJsonArray(panelLayout.panels);
+  const updatedPanels = parsedPanels.map((panel) => {
+    if (panelMatchesId(panel, panelId)) {
+      return {
+        ...panel,
+        qcStatus: result,
+      };
+    }
+    return panel;
+  });
+
+  await executor
+    .update(panelLayouts)
+    .set({
+      panels: updatedPanels,
+      lastUpdated: new Date(),
+    })
+    .where(eq(panelLayouts.projectId, projectId));
+
+  return updatedPanels;
+}
+
+async function persistOwnerQcSave(executor, values, projectId, qcDataInput) {
+  const newQCData = await insertQcRecord(executor, values);
+  const updatedPanels = await applyQcStatusToPanelLayout(
+    executor,
+    projectId,
+    qcDataInput.panelId,
+    qcDataInput.result
+  );
+  return { newQCData, updatedPanels };
+}
+
+async function deleteInsertedQcRow(qcId, projectId) {
+  await db
+    .delete(qcData)
+    .where(and(
+      eq(qcData.id, qcId),
+      eq(qcData.projectId, projectId)
+    ));
+}
+
+async function persistOwnerQcSaveFailClosed(values, projectId, qcDataInput) {
+  if (typeof db.transaction === 'function') {
+    return db.transaction(async (tx) => persistOwnerQcSave(tx, values, projectId, qcDataInput));
+  }
+
+  // Some database adapters expose CRUD helpers without transaction support.
+  // Keep the request fail-closed by deleting only the row inserted for this save.
+  try {
+    return await persistOwnerQcSave(db, values, projectId, qcDataInput);
+  } catch (layoutError) {
+    try {
+      await deleteInsertedQcRow(values.id, projectId);
+    } catch (compensateError) {
+      console.error('Failed to remove QC row after panel layout failure:', compensateError);
+    }
+    throw layoutError;
+  }
+}
 
 // Simple validation functions
 const validateObjectId = (id) => {
@@ -132,70 +247,24 @@ router.post('/:projectId', auth, async (req, res, next) => {
       return res.status(404).json({ message: 'Project not found' });
     }
     
-    // Create QC data record
-    const [newQCData] = await db
-      .insert(qcData)
-      .values({
-        id: uuidv4(),
+    const qcInsertValues = buildQcInsertValues(projectId, qcDataInput, req.user.id);
+    const { newQCData, updatedPanels } = await persistOwnerQcSaveFailClosed(
+      qcInsertValues,
+      projectId,
+      qcDataInput
+    );
+
+    // Notify other clients only after the QC insert and layout write succeed.
+    if (updatedPanels) {
+      wsSendToRoom(`panel_layout_${projectId}`, {
+        type: 'PANEL_UPDATE',
         projectId,
-        type: qcDataInput.type,
-        panelId: qcDataInput.panelId,
-        date: qcDataInput.date,
-        result: qcDataInput.result,
-        technician: qcDataInput.technician || null,
-        temperature: qcDataInput.temperature || null,
-        pressure: qcDataInput.pressure || null,
-        speed: qcDataInput.speed || null,
-        notes: qcDataInput.notes || null,
-        createdAt: new Date().toISOString(),
-        createdBy: req.user.id,
-      })
-      .returning();
-    
-    // Update panel QC status in the panel layout if applicable
-    try {
-      const [panelLayout] = await db
-        .select()
-        .from(panels)
-        .where(eq(panels.projectId, projectId));
-      
-      if (panelLayout) {
-        const parsedPanels = JSON.parse(panelLayout.panels);
-        
-        // Find the panel by ID and update its QC status
-        const updatedPanels = parsedPanels.map(panel => {
-          if (panel.label === qcDataInput.panelId) {
-            return {
-              ...panel,
-              qcStatus: qcDataInput.result,
-            };
-          }
-          return panel;
-        });
-        
-        // Update panel layout
-        await db
-          .update(panels)
-          .set({
-            panels: JSON.stringify(updatedPanels),
-            lastUpdated: new Date().toISOString(),
-          })
-          .where(eq(panels.projectId, projectId));
-        
-        // Notify other clients via WebSockets
-        wsSendToRoom(`panel_layout_${projectId}`, {
-          type: 'PANEL_UPDATE',
-          projectId,
-          panels: updatedPanels,
-          userId: req.user.id,
-          timestamp: new Date().toISOString(),
-        });
-      }
-    } catch (panelError) {
-      console.error('Error updating panel QC status:', panelError);
-      // Continue execution - this is not critical
+        panels: updatedPanels,
+        userId: req.user.id,
+        timestamp: new Date().toISOString(),
+      });
     }
-    
+
     res.status(201).json(newQCData);
   } catch (error) {
     next(error);

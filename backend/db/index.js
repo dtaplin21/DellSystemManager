@@ -676,7 +676,9 @@ async function getMigrationFiles() {
 }
 
 /**
- * Get list of already applied migrations
+ * Get list of already applied migrations.
+ * Query failure must throw. Returning [] would treat every file as pending
+ * and re-run committed migrations.
  */
 async function getAppliedMigrations(client) {
   try {
@@ -691,12 +693,13 @@ async function getAppliedMigrations(client) {
     logger.error('Failed to query applied migrations', {
       error: { message: error.message }
     });
-    return [];
+    throw error;
   }
 }
 
 /**
- * Record migration as applied
+ * Record migration as applied.
+ * Recording failure must throw so a committed migration cannot silently re-run.
  */
 async function recordMigrationSuccess(client, migration, checksum, executionTimeMs) {
   try {
@@ -725,11 +728,14 @@ async function recordMigrationSuccess(client, migration, checksum, executionTime
       migration: migration.name,
       error: { message: error.message }
     });
+    throw error;
   }
 }
 
 /**
- * Record migration failure
+ * Record migration failure.
+ * Recording failure must throw so the runner cannot continue as if the
+ * failed file was tracked.
  */
 async function recordMigrationFailure(client, migration, checksum, error, executionTimeMs) {
   try {
@@ -753,11 +759,12 @@ async function recordMigrationFailure(client, migration, checksum, error, execut
       error.message.substring(0, 1000), // Limit error message length
       1
     ]);
-  } catch (error) {
+  } catch (recordError) {
     logger.error('Failed to record migration failure', {
       migration: migration.name,
-      error: { message: error.message }
+      error: { message: recordError.message }
     });
+    throw recordError;
   }
 }
 
@@ -792,16 +799,19 @@ async function applyMigrations() {
     
     logger.info(`Applying ${pendingMigrations.length} pending migrations...`);
     
-    // Step 5: Apply each pending migration
+    // Step 5: Apply each pending migration. Stop on the first failure.
     for (const migration of pendingMigrations) {
       const startTime = Date.now();
+      let migrationSql = '';
+      let checksum = '';
+      let committed = false;
       
       try {
         logger.info(`Applying migration: ${migration.filename}`);
         
         // Read migration file
-        const migrationSql = await fs.readFile(migration.path, 'utf8');
-        const checksum = calculateMigrationChecksum(migrationSql);
+        migrationSql = await fs.readFile(migration.path, 'utf8');
+        checksum = calculateMigrationChecksum(migrationSql);
         
         // Check if this migration was previously attempted but failed
         const previousAttempt = appliedMigrations.find(m => m.migration_name === migration.name);
@@ -817,29 +827,43 @@ async function applyMigrations() {
         try {
           await client.query(migrationSql);
           await client.query('COMMIT');
-          
-          const executionTimeMs = Date.now() - startTime;
-          
-          // Record success
-          await recordMigrationSuccess(client, migration, checksum, executionTimeMs);
-          
-          logger.info(`✅ Migration applied successfully: ${migration.filename} (${executionTimeMs}ms)`);
+          committed = true;
         } catch (migrationError) {
-          await client.query('ROLLBACK');
+          try {
+            await client.query('ROLLBACK');
+          } catch (rollbackError) {
+            logger.error('Failed to rollback migration transaction', {
+              migration: migration.filename,
+              error: { message: rollbackError.message }
+            });
+          }
           throw migrationError;
         }
+
+        const executionTimeMs = Date.now() - startTime;
+
+        // Record success after commit. A recording failure must stop startup
+        // so a committed migration cannot silently re-run.
+        await recordMigrationSuccess(client, migration, checksum, executionTimeMs);
+
+        logger.info(`✅ Migration applied successfully: ${migration.filename} (${executionTimeMs}ms)`);
       } catch (error) {
         const executionTimeMs = Date.now() - startTime;
         
-        // Record failure
-        let migrationSql = '';
-        try {
-          migrationSql = await fs.readFile(migration.path, 'utf8');
-        } catch (readError) {
-          logger.warn(`Could not read migration file for checksum: ${migration.filename}`);
+        if (!checksum) {
+          try {
+            migrationSql = await fs.readFile(migration.path, 'utf8');
+            checksum = migrationSql ? calculateMigrationChecksum(migrationSql) : '';
+          } catch (readError) {
+            logger.warn(`Could not read migration file for checksum: ${migration.filename}`);
+          }
         }
-        const checksum = migrationSql ? calculateMigrationChecksum(migrationSql) : '';
-        await recordMigrationFailure(client, migration, checksum, error, executionTimeMs);
+
+        // Record failure only when this file did not commit. A committed file
+        // whose success row could not be written must not be marked failed.
+        if (!committed) {
+          await recordMigrationFailure(client, migration, checksum, error, executionTimeMs);
+        }
         
         logger.error(`❌ Migration failed: ${migration.filename}`, {
           error: {
@@ -851,9 +875,7 @@ async function applyMigrations() {
           hint: 'Check the error message above. You may need to manually fix the database state.'
         });
         
-        // Continue with next migration instead of stopping
-        // This allows other migrations to proceed even if one fails
-        continue;
+        throw error;
       }
     }
     
@@ -892,8 +914,7 @@ async function applyMigrations() {
         stack: config.isDevelopment ? error.stack : undefined
       }
     });
-    // Don't throw error - allow server to continue
-    logger.warn('Server will continue, but some migrations may not be applied');
+    throw error;
   } finally {
     client.release();
   }

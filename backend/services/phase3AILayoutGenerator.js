@@ -1,7 +1,4 @@
 const panelRequirementsService = require('./panelRequirementsService');
-const { db } = require('../db/index');
-const { panels, projects } = require('../db/schema');
-const { eq } = require('drizzle-orm');
 
 class Phase3AILayoutGenerator {
   constructor() {

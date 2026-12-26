@@ -51,6 +51,10 @@ const projects = pgTable('projects', {
   updatedAt: timestamp('updated_at').defaultNow()
 });
 
+// Canonical layout table is panel_layouts. Unused panels is not a source export.
+// Source contract: one layout row per project_id, child FK to projects.id,
+// ON DELETE CASCADE. Live table existence, unique project_id, and FK/cascade
+// remain UNKNOWN until non-production inspection. Do not DROP panels.
 // Panel layouts table (matches actual database structure)
 const panelLayouts = pgTable('panel_layouts', {
   id: uuid('id').primaryKey(),

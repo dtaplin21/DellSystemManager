@@ -198,6 +198,29 @@ async function startServer() {
   }
   
   try {
+    // Connect and migrate before accepting traffic. Fail closed on database errors.
+    try {
+      await connectToDatabase();
+      logger.info('Connected to PostgreSQL database');
+
+      await applyMigrations();
+
+      if (!global.mlMonitor) {
+        const mlMonitor = new ModelMonitor();
+        mlMonitor.start();
+        global.mlMonitor = mlMonitor;
+        logger.info('Model monitor initialized');
+      }
+    } catch (dbError) {
+      logger.error('Database connection failed', {
+        error: {
+          message: dbError.message,
+          stack: config.isDevelopment ? dbError.stack : undefined
+        }
+      });
+      process.exit(1);
+    }
+
     // Start HTTP server on port 8003 (avoiding conflicts with gateway on 8000 and panel service on 8001)
     const server = app.listen(config.port, '0.0.0.0', () => {
       logger.info(`Server running on http://0.0.0.0:${config.port}`);
@@ -246,29 +269,6 @@ async function startServer() {
         error: {
           message: error.message,
           hint: 'Ensure Redis is running and REDIS_URL or REDIS_HOST is configured'
-        }
-      });
-    }
-    
-    // Connect to database
-    try {
-      await connectToDatabase();
-      logger.info('Connected to PostgreSQL database');
-      
-      // Apply database migrations
-      await applyMigrations();
-
-      if (!global.mlMonitor) {
-        const mlMonitor = new ModelMonitor();
-        mlMonitor.start();
-        global.mlMonitor = mlMonitor;
-        logger.info('Model monitor initialized');
-      }
-    } catch (dbError) {
-      logger.error('Database connection failed', {
-        error: {
-          message: dbError.message,
-          stack: config.isDevelopment ? dbError.stack : undefined
         }
       });
     }

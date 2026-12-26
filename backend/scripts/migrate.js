@@ -9,6 +9,7 @@ async function runMigrations() {
     process.exit(0);
   } catch (error) {
     console.error('Migration failed:', error);
+    process.exitCode = 1;
     process.exit(1);
   }
 }

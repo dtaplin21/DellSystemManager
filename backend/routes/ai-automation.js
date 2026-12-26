@@ -2,8 +2,23 @@ const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
 const { db } = require('../db/index');
-const { projects, panels, qcData, documents } = require('../db/schema');
+const { projects, panelLayouts, qcData, documents } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
+
+function parseJsonArray(value) {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  }
+  return [];
+}
+
+function clonePanels(panels) {
+  return panels.map((panel) => (panel && typeof panel === 'object' ? { ...panel } : panel));
+}
 const { 
   analyzeDocuments, 
   analyzeQCData, 
@@ -147,17 +162,17 @@ router.post('/:projectId/optimize-panels', auth, async (req, res, next) => {
     // Get current panel layout
     const [panelLayout] = await db
       .select()
-      .from(panels)
-      .where(eq(panels.projectId, projectId));
+      .from(panelLayouts)
+      .where(eq(panelLayouts.projectId, projectId));
       
     if (!panelLayout) {
       return res.status(404).json({ message: 'No panel layout found for this project' });
     }
     
-    // Parse the panels JSON
+    // Parse panels from either a JSONB array or a JSON string
     let currentPanels;
     try {
-      currentPanels = JSON.parse(panelLayout.panels);
+      currentPanels = clonePanels(parseJsonArray(panelLayout.panels));
     } catch (error) {
       return res.status(500).json({ message: 'Error parsing panel data' });
     }
@@ -165,14 +180,14 @@ router.post('/:projectId/optimize-panels', auth, async (req, res, next) => {
     // Apply optimization algorithm
     const optimizedPanels = optimizePanelLayout(currentPanels, optimizationSettings || {}, panelLayout.width, panelLayout.height);
     
-    // Update the panel layout
+    // Update the panel layout JSONB with an array, not a stringified payload
     const [updatedLayout] = await db
-      .update(panels)
+      .update(panelLayouts)
       .set({
-        panels: JSON.stringify(optimizedPanels),
-        lastUpdated: new Date().toISOString(),
+        panels: optimizedPanels,
+        lastUpdated: new Date(),
       })
-      .where(eq(panels.projectId, projectId))
+      .where(eq(panelLayouts.projectId, projectId))
       .returning();
       
     res.status(200).json({ 
@@ -221,8 +236,8 @@ router.post('/:projectId/recommendations', auth, async (req, res, next) => {
       
     const [panelLayout] = await db
       .select()
-      .from(panels)
-      .where(eq(panels.projectId, projectId));
+      .from(panelLayouts)
+      .where(eq(panelLayouts.projectId, projectId));
     
     // Generate recommendations
     const recommendations = await generateRecommendations({
@@ -274,8 +289,8 @@ router.post('/:projectId/report', auth, async (req, res, next) => {
       
     const [panelLayout] = await db
       .select()
-      .from(panels)
-      .where(eq(panels.projectId, projectId));
+      .from(panelLayouts)
+      .where(eq(panelLayouts.projectId, projectId));
     
     // Generate comprehensive report
     const report = await generateProjectReport({

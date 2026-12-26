@@ -1,5 +1,6 @@
 const PanelLookupService = require('./panelLookupService');
-// As-built services removed - functionality simplified
+const AsbuiltService = require('./asbuiltService');
+const AsbuiltImportAI = require('./asbuiltImportAI');
 const { Pool } = require('pg');
 const { classifyFilename } = require('./filenameClassifier');
 const { confineDocumentPath } = require('../utils/projectUploadPath');

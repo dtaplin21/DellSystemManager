@@ -312,8 +312,9 @@ router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
       return res.status(404).json({ message: 'Project not found' });
     }
     
-    // Delete files from filesystem first (before database deletion)
-    // Note: File deletion happens OUTSIDE transaction to avoid aborting transaction on file errors
+    // Collect document and uploaded-file paths before any row deletion.
+    // Files are unlinked only after a successful COMMIT.
+    const filesToUnlink = [];
     try {
       const documentsResult = await client.query(
         `SELECT path FROM documents WHERE project_id = $1`,
@@ -321,50 +322,45 @@ router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
       );
       for (const doc of documentsResult.rows) {
         const confinedPath = confineDocumentPath(id, doc.path);
-        if (confinedPath && fs.existsSync(confinedPath)) {
-          try {
-            fs.unlinkSync(confinedPath);
-            console.log(`✅ Deleted file: ${confinedPath}`);
-          } catch (fileError) {
-            console.warn(`⚠️ Failed to delete file ${confinedPath}:`, fileError.message);
-            // Continue with other files even if one fails
-          }
+        if (confinedPath) {
+          filesToUnlink.push(confinedPath);
         }
       }
-      
+
       const uploadedFilesResult = await client.query(
         `SELECT file_path FROM uploaded_files WHERE project_id = $1`,
         [id]
       );
       for (const file of uploadedFilesResult.rows) {
-        if (file.file_path && fs.existsSync(file.file_path)) {
-          try {
-            fs.unlinkSync(file.file_path);
-            console.log(`✅ Deleted uploaded file: ${file.file_path}`);
-          } catch (fileError) {
-            console.warn(`⚠️ Failed to delete uploaded file ${file.file_path}:`, fileError.message);
-            // Continue with other files even if one fails
-          }
+        const confinedPath = confineDocumentPath(id, file.file_path);
+        if (confinedPath) {
+          filesToUnlink.push(confinedPath);
         }
       }
     } catch (dbError) {
-      // If this is a database error, rollback and abort
-      if (dbError.code) {
-        console.error('❌ Database error during file path query:', dbError.message);
-        await client.query('ROLLBACK');
-        return res.status(500).json({
-          message: 'Failed to query file paths for deletion',
-          code: 'FILE_QUERY_FAILED',
-          details: dbError.message,
-          errorCode: dbError.code
-        });
-      }
-      // If it's a file system error, log and continue
-      console.warn('⚠️ Warning: File deletion failed (continuing with database deletion):', dbError.message);
+      console.error('❌ Database error during file path query:', dbError.message);
+      await client.query('ROLLBACK');
+      return res.status(500).json({
+        message: 'Failed to query file paths for deletion',
+        code: 'FILE_QUERY_FAILED',
+        details: dbError.message,
+        errorCode: dbError.code
+      });
     }
-    
-    // Delete database records in transaction (in order of dependencies)
+
+    // Delete database records in transaction (in order of dependencies).
+    // Missing required tables fail closed and roll back.
     const deletionSteps = [
+      { name: 'compliance_validations', query: `DELETE FROM compliance_validations WHERE project_id = $1` },
+      { name: 'compliance_operations', query: `DELETE FROM compliance_operations WHERE project_id = $1` },
+      { name: 'layout_transforms', query: `DELETE FROM layout_transforms WHERE project_id = $1` },
+      { name: 'plan_geometry_models', query: `DELETE FROM plan_geometry_models WHERE project_id = $1` },
+      { name: 'panel_layout_requirements', query: `DELETE FROM panel_layout_requirements WHERE project_id = $1` },
+      { name: 'panel_layouts', query: `DELETE FROM panel_layouts WHERE project_id = $1` },
+      {
+        name: 'ai_accuracy_log',
+        query: `DELETE FROM ai_accuracy_log WHERE import_id IN (SELECT id FROM asbuilt_records WHERE project_id = $1)`
+      },
       { name: 'automation_jobs', query: `DELETE FROM automation_jobs WHERE project_id = $1` },
       { name: 'asbuilt_records', query: `DELETE FROM asbuilt_records WHERE project_id = $1` },
       { name: 'file_metadata', query: `DELETE FROM file_metadata WHERE project_id = $1` },
@@ -405,7 +401,7 @@ router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
       }
     }
     
-    // Delete the project
+    // Delete the owned project. Keep id + user_id on the authoritative delete.
     const deleteResult = await client.query(
       `DELETE FROM projects WHERE id = $1 AND user_id = $2`,
       [id, req.user.id]
@@ -416,9 +412,22 @@ router.delete('/:id', auth, requireProjectAccess, async (req, res, next) => {
       console.error('❌ Error deleting project: No rows deleted');
       return res.status(500).json({ message: 'Failed to delete project: No rows deleted' });
     }
-    
+
     await client.query('COMMIT');
     console.log(`✅ Successfully deleted project ${id}`);
+
+    // Unlink confined files only after the transaction commits.
+    for (const confinedPath of filesToUnlink) {
+      if (confinedPath && fs.existsSync(confinedPath)) {
+        try {
+          fs.unlinkSync(confinedPath);
+          console.log(`✅ Deleted file: ${confinedPath}`);
+        } catch (fileError) {
+          console.warn(`⚠️ Failed to delete file ${confinedPath}:`, fileError.message);
+        }
+      }
+    }
+
     res.status(200).json({ message: 'Project deleted successfully' });
   } catch (error) {
     // Always try to rollback on error, but handle gracefully if transaction is already aborted
