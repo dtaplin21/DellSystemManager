@@ -9,7 +9,7 @@ const config = require('../config/env');
 const logger = require('../lib/logger');
 
 // AI service endpoint (in a real production environment, this would be a separate service)
-const AI_SERVICE_URL = config.raw.AI_SERVICE_URL || 'http://localhost:5000';
+const AI_SERVICE_URL = config.raw.AI_SERVICE_URL || 'http://localhost:5001';
 
 /**
  * Check if the OpenAI API Key is configured

@@ -24,10 +24,6 @@ args = "Panel Optimizer Service"
 task = "workflow.run"
 args = "Frontend Server"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "Gateway Server"
-
 [[workflows.workflow]]
 name = "Backend API"
 author = "agent"
@@ -55,15 +51,6 @@ task = "shell.exec"
 args = "cd frontend && npm run dev -- --port 3001"
 waitForPort = 3001
 
-[[workflows.workflow]]
-name = "Gateway Server"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "node index.js"
-waitForPort = 8000
-
 [deployment]
 run = ["sh", "-c", "cd backend && node server.js"]
 
@@ -80,8 +67,8 @@ localPort = 3002
 externalPort = 6000
 
 [[ports]]
-localPort = 5000
-externalPort = 5000
+localPort = 5001
+externalPort = 5001
 
 [[ports]]
 localPort = 8000

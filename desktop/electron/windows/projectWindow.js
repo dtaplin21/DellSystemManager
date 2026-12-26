@@ -36,21 +36,13 @@ class ProjectWindow {
     if (isDev) {
       this.window.loadURL(`http://localhost:3000/dashboard/projects/${this.projectId}`);
     } else {
-      this.window.loadFile(
-        path.join(
-          __dirname,
-          '..',
-          '..',
-          '..',
-          'frontend',
-          '.next',
-          'server',
-          'pages',
-          'dashboard',
-          'projects',
-          '[id]',
-          'index.html'
-        )
+      const productionFrontendUrl = (
+        process.env.FRONTEND_URL ||
+        process.env.NEXT_PUBLIC_FRONTEND_URL ||
+        'https://dellsystemmanager.vercel.app'
+      ).replace(/\/$/, '');
+      this.window.loadURL(
+        `${productionFrontendUrl}/dashboard/projects/${encodeURIComponent(this.projectId)}`
       );
     }
 

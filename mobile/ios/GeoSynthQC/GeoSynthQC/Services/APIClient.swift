@@ -17,12 +17,25 @@ class APIClient {
     private var authToken: String?
     
     init() {
-        // Get from Info.plist or use default
-        if let apiURL = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String, !apiURL.isEmpty {
-            self.baseURL = apiURL
-        } else {
-            self.baseURL = "http://localhost:8003"
+        self.baseURL = APIClient.resolveAPIBaseURL()
+    }
+
+    /// Documented production backend. Never silently fall back to the AI host.
+    private static func resolveAPIBaseURL() -> String {
+        let documentedBackendURL = "https://geosyntec-backend-ugea.onrender.com"
+        let aiServiceHost = "https://geosyntec-backend.onrender.com"
+
+        if let apiURL = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String {
+            let trimmed = apiURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !trimmed.hasPrefix("$(") {
+                if trimmed == aiServiceHost || trimmed.hasPrefix("\(aiServiceHost)/") {
+                    return documentedBackendURL
+                }
+                return trimmed
+            }
         }
+
+        return documentedBackendURL
     }
     
     func setAuthToken(_ token: String) {

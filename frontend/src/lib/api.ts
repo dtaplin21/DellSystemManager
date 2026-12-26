@@ -480,9 +480,10 @@ export async function uploadDocument(projectId: string, file: File): Promise<any
   // Remove Content-Type for FormData
   const { 'Content-Type': _, ...formHeaders } = headers;
 
+  const uploadHeaderCount = Object.keys(formHeaders).length;
   console.log('📤 Making upload request to:', `${BACKEND_URL}/api/documents/${projectId}/upload`);
-  console.log('📤 Headers:', formHeaders);
-  console.log('📤 FormData entries:', Array.from(formData.entries()));
+  console.log('📤 Upload headers prepared:', { headerCount: uploadHeaderCount });
+  console.log('📤 FormData field count:', Array.from(formData.keys()).length);
 
   const response = await fetch(`${BACKEND_URL}/api/documents/${projectId}/upload`, {
     method: 'POST',

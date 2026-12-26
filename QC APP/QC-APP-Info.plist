@@ -3,12 +3,12 @@
 <plist version="1.0">
 <dict>
 	<key>API_BASE_URL</key>
-	<string>https://geosyntec-backend.onrender.com</string>
+	<string>https://geosyntec-backend-ugea.onrender.com</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSExceptionDomains</key>
 		<dict>
-			<key>geosyntec-backend.onrender.com</key>
+			<key>geosyntec-backend-ugea.onrender.com</key>
 			<dict>
 				<key>NSIncludesSubdomains</key>
 				<true/>

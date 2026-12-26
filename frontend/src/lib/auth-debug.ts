@@ -60,7 +60,7 @@ export async function debugAuthStatus() {
       session: {
         userId: session.user?.id,
         email: session.user?.email,
-        tokenPreview: session.access_token.substring(0, 20) + '...',
+        hasAccessToken: true,
         expiresAt: session.expires_at ? new Date(session.expires_at * 1000).toISOString() : 'No expiration'
       }
     };
@@ -84,12 +84,20 @@ export async function testAuthenticatedAPI() {
   }
 
   try {
+    const supabase = getSupabaseClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    const accessToken = session?.access_token;
+    if (!accessToken) {
+      console.error('❌ [AUTH DEBUG] Cannot test API - access token missing');
+      return { success: false, reason: 'No access token' };
+    }
+
     // Test the failing endpoint
     const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panel-requirements/test-project`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${authStatus.session?.tokenPreview?.replace('...', '') || 'MISSING_TOKEN'}`
+        'Authorization': `Bearer ${accessToken}`
       }
     });
 

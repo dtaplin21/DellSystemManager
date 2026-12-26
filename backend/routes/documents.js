@@ -12,6 +12,29 @@ const { documents, projects } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const documentService = require('../services/documentService');
 const { confineDocumentPath } = require('../utils/projectUploadPath');
+const {
+  failClosedUploadGate,
+  localAdapterAllowed,
+  storageUnavailablePayload,
+} = require('../services/documentStorageAdapter');
+
+function discardConfinedUpload(projectId, filePath) {
+  const confinedPath = confineDocumentPath(projectId, filePath);
+  if (confinedPath && fs.existsSync(confinedPath)) {
+    fs.unlinkSync(confinedPath);
+  }
+}
+
+function rejectUnavailableDurableStorage(req, res) {
+  const files = Array.isArray(req.files) ? req.files : [];
+  files.forEach((file) => {
+    if (file && file.path) {
+      discardConfinedUpload(req.params && req.params.projectId, file.path);
+    }
+  });
+  const payload = storageUnavailablePayload();
+  return res.status(503).json(payload);
+}
 
 async function loadOwnedDocument(documentId, userId) {
   const [document] = await db
@@ -61,9 +84,14 @@ function projectUploadDirectory(projectId) {
   return projectDir;
 }
 
-// Configure multer for file uploads
+// Configure multer for file uploads. Isolated non-production tests keep this
+// confined local adapter. Production / required-durable uploads never reach
+// diskStorage because failClosedUploadGate runs first.
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
+    if (!localAdapterAllowed()) {
+      return cb(new Error('STORAGE_UNAVAILABLE'));
+    }
     const projectDir = projectUploadDirectory(req.params && req.params.projectId);
     if (!projectDir) {
       return cb(new Error('Invalid project ID'));
@@ -243,7 +271,7 @@ router.get('/:projectId', auth, requireProjectAccess, async (req, res, next) => 
 });
 
 // Upload documents
-router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('documents', 5), async (req, res, next) => {
+router.post('/:projectId/upload', auth, requireProjectAccess, failClosedUploadGate, upload.array('documents', 5), async (req, res, next) => {
   console.log('=== Documents Upload Request Received ===');
   console.log('Request headers:', {
     'content-type': req.headers['content-type'],
@@ -283,6 +311,10 @@ router.post('/:projectId/upload', auth, requireProjectAccess, upload.array('docu
       return res.status(404).json({ message: 'Project not found' });
     }
     console.log('✅ Project verified:', project.name);
+
+    if (!localAdapterAllowed()) {
+      return rejectUnavailableDurableStorage(req, res);
+    }
     
     // Handle uploaded files
     if (!req.files || req.files.length === 0) {

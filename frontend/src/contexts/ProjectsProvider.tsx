@@ -176,37 +176,31 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       // Fetch project details using API helper
       const projectData = await fetchProjectById(id);
       
-      // Fetch panel layout using API helper
+      // Fetch panel layout using API helper. Failures must surface; do not invent a layout.
       let panelLayout = null;
       let panels: CanonicalPanel[] = [];
-      try {
-        const panelLayoutData = await fetchPanelLayout(id);
-        panelLayout = panelLayoutData;
-        
-        // Safely parse the panels
-        if (panelLayout?.panels) {
-          let rawPanels = [];
-          if (typeof panelLayout.panels === 'string') {
-            try {
-              rawPanels = JSON.parse(panelLayout.panels);
-            } catch (panelParseErr) {
-              console.warn('ProjectsProvider: Could not parse panel layout panels JSON string:', panelParseErr);
-              rawPanels = [];
-            }
-          } else if (Array.isArray(panelLayout.panels)) {
-            rawPanels = panelLayout.panels;
-          } else {
-            console.warn('ProjectsProvider: Unexpected panels format:', typeof panelLayout.panels);
+      const panelLayoutData = await fetchPanelLayout(id);
+      panelLayout = panelLayoutData;
+
+      // Safely parse the panels from an authorized layout payload
+      if (panelLayout?.panels) {
+        let rawPanels = [];
+        if (typeof panelLayout.panels === 'string') {
+          try {
+            rawPanels = JSON.parse(panelLayout.panels);
+          } catch (panelParseErr) {
+            console.warn('ProjectsProvider: Could not parse panel layout panels JSON string:', panelParseErr);
             rawPanels = [];
           }
-          // Map and filter panels
-          panels = rawPanels.map(mapBackendPanelToFrontend).filter(Boolean) as CanonicalPanel[];
+        } else if (Array.isArray(panelLayout.panels)) {
+          rawPanels = panelLayout.panels;
         } else {
-          panels = [];
+          console.warn('ProjectsProvider: Unexpected panels format:', typeof panelLayout.panels);
+          rawPanels = [];
         }
-      } catch (panelErr) {
-        console.warn('ProjectsProvider: Could not fetch panel layout, using defaults:', panelErr);
-        panelLayout = { panels: '[]', width: 0, height: 0, scale: 1 };
+        // Map and filter panels
+        panels = rawPanels.map(mapBackendPanelToFrontend).filter(Boolean) as CanonicalPanel[];
+      } else {
         panels = [];
       }
       

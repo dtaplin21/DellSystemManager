@@ -2,6 +2,11 @@ const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, dialog, shell } = 
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
 const isDev = process.env.NODE_ENV === 'development' || !app.isPackaged;
+const PRODUCTION_FRONTEND_URL = (
+  process.env.FRONTEND_URL ||
+  process.env.NEXT_PUBLIC_FRONTEND_URL ||
+  'https://dellsystemmanager.vercel.app'
+).replace(/\/$/, '');
 
 // Keep a global reference of window objects
 let mainWindow = null;
@@ -40,8 +45,8 @@ function createMainWindow() {
     mainWindow.loadURL('http://localhost:3000');
     mainWindow.webContents.openDevTools();
   } else {
-    // Production: Load from built Next.js app
-    mainWindow.loadFile(path.join(__dirname, '..', '..', 'frontend', '.next', 'server', 'pages', 'index.html'));
+    // Production: load the hosted App Router frontend
+    mainWindow.loadURL(PRODUCTION_FRONTEND_URL);
   }
 
   // Show window when ready
@@ -90,8 +95,8 @@ function createProjectWindow(projectId) {
   if (isDev) {
     projectWindow.loadURL(`http://localhost:3000/dashboard/projects/${projectId}`);
   } else {
-    projectWindow.loadFile(
-      path.join(__dirname, '..', '..', 'frontend', '.next', 'server', 'pages', 'dashboard', 'projects', '[id]', 'index.html')
+    projectWindow.loadURL(
+      `${PRODUCTION_FRONTEND_URL}/dashboard/projects/${encodeURIComponent(projectId)}`
     );
   }
 

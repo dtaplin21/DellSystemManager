@@ -743,6 +743,8 @@ class PanelManipulationTool(BaseTool):
         if headers:
             combined_headers.update(headers)
 
+        combined_headers.pop("x-dev-bypass", None)
+
         if self.auth_token:
             combined_headers.setdefault("Authorization", f"Bearer {self.auth_token}")
 

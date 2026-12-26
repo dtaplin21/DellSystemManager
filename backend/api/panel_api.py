@@ -49,9 +49,24 @@ except Exception as e:
     def export_to_excel(panels, summary=None, output_path=None):
         return {"success": False, "message": "Export failed"}
 
+def _cors_origins():
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or os.getenv("CORS_ORIGIN")
+        or os.getenv("FRONTEND_URL")
+        or "http://localhost:3000,http://localhost:3001,https://dellsystemmanager.vercel.app"
+    )
+    origins = []
+    for item in str(raw).split(","):
+        value = item.strip()
+        if value and value != "*":
+            origins.append(value)
+    return origins or ["http://localhost:3000"]
+
+
 # Create Flask app
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=_cors_origins())
 
 @app.route('/health', methods=['GET'])
 def health_check():

@@ -239,70 +239,78 @@ router.post('/webhook', express.raw({ type: 'application/json' }), async (req, r
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
   
-  // Handle the event
-  switch (event.type) {
-    case 'checkout.session.completed':
-      const session = event.data.object;
-      
-      // Check if this is a subscription checkout
-      if (session.mode === 'subscription' && session.metadata.userId) {
-        // Update user's subscription
-        try {
-          await db
-            .update(users)
-            .set({ 
-              subscription: session.metadata.planId,
-              stripeSubscriptionId: session.subscription,
-            })
-            .where(eq(users.id, session.metadata.userId));
-          
-          console.log(`Updated subscription for user ${session.metadata.userId} to ${session.metadata.planId}`);
-        } catch (error) {
-          console.error('Error updating user subscription:', error);
-        }
-      }
-      break;
-      
-    case 'customer.subscription.updated':
-    case 'customer.subscription.deleted':
-      const subscription = event.data.object;
-      
-      // Find user by customer ID
-      try {
-        const [user] = await db
-          .select()
-          .from(users)
-          .where(eq(users.stripeCustomerId, subscription.customer));
-        
-        if (user) {
-          let planId = 'basic'; // Default to basic if subscription is canceled/deleted
-          
-          if (subscription.status === 'active') {
-            // Get plan from price ID
-            const priceId = subscription.items.data[0].price.id;
-            if (priceId === process.env.STRIPE_PREMIUM_PRICE_ID) {
-              planId = 'premium';
-            }
+  // Handle the event. Persistence failures must fail closed so Stripe can retry.
+  try {
+    switch (event.type) {
+      case 'checkout.session.completed': {
+        const session = event.data.object;
+
+        // Check if this is a subscription checkout
+        if (session.mode === 'subscription' && session.metadata && session.metadata.userId) {
+          try {
+            await db
+              .update(users)
+              .set({
+                subscription: session.metadata.planId,
+                stripeSubscriptionId: session.subscription,
+              })
+              .where(eq(users.id, session.metadata.userId));
+
+            console.log(`Updated subscription for user ${session.metadata.userId} to ${session.metadata.planId}`);
+          } catch (error) {
+            console.error('Error updating user subscription:', error);
+            throw error;
           }
-          
-          // Update user's subscription
-          await db
-            .update(users)
-            .set({ subscription: planId })
-            .where(eq(users.id, user.id));
-          
-          console.log(`Updated subscription for user ${user.id} to ${planId}`);
         }
-      } catch (error) {
-        console.error('Error handling subscription webhook:', error);
+        break;
       }
-      break;
-      
-    default:
-      console.log(`Unhandled event type ${event.type}`);
+
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted': {
+        const subscription = event.data.object;
+
+        // Find user by customer ID
+        try {
+          const [user] = await db
+            .select()
+            .from(users)
+            .where(eq(users.stripeCustomerId, subscription.customer));
+
+          if (user) {
+            let planId = 'basic'; // Default to basic if subscription is canceled/deleted
+
+            if (subscription.status === 'active') {
+              // Get plan from price ID
+              const priceId = subscription.items.data[0].price.id;
+              if (priceId === process.env.STRIPE_PREMIUM_PRICE_ID) {
+                planId = 'premium';
+              }
+            }
+
+            // Update user's subscription
+            await db
+              .update(users)
+              .set({ subscription: planId })
+              .where(eq(users.id, user.id));
+
+            console.log(`Updated subscription for user ${user.id} to ${planId}`);
+          }
+        } catch (error) {
+          console.error('Error handling subscription webhook:', error);
+          throw error;
+        }
+        break;
+      }
+
+      default:
+        console.log(`Unhandled event type ${event.type}`);
+    }
+  } catch (error) {
+    console.error('Webhook persistence failed:', error);
+    return res.status(500).json({ message: 'Webhook persistence failed' });
   }
-  
-  res.json({ received: true });
+
+  return res.json({ received: true });
 });
 
 module.exports = router;

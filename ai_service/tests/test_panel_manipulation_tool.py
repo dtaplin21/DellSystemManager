@@ -113,7 +113,7 @@ def test_move_panel_posts_expected_payload_and_headers():
         "panelId": "panel-7",
         "newPosition": {"x": 10.0, "y": 20.0},
     }
-    assert call.headers["x-dev-bypass"] == "true"
+    assert "Authorization" not in call.headers
     assert "response" in result and result["response"]["status"] == "ok"
 
 

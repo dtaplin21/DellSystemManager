@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -12,10 +13,26 @@ from ai_service.hybrid_ai_architecture import DellSystemAIService
 
 app = FastAPI(title="AI Enhanced API", description="AI-enhanced endpoints migrated from Flask to FastAPI.", version="1.0.0")
 
+
+def _cors_origins():
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or os.getenv("CORS_ORIGIN")
+        or os.getenv("FRONTEND_URL")
+        or "http://localhost:3000,http://localhost:3001,https://dellsystemmanager.vercel.app"
+    )
+    origins = []
+    for item in str(raw).split(","):
+        value = item.strip()
+        if value and value != "*":
+            origins.append(value)
+    return origins or ["http://localhost:3000"]
+
+
 # Set up CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

@@ -12,6 +12,22 @@ import uvicorn
 
 from .api import create_panel_api
 
+
+def _cors_origins():
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or os.getenv("CORS_ORIGIN")
+        or os.getenv("FRONTEND_URL")
+        or "http://localhost:3000,http://localhost:3001,https://dellsystemmanager.vercel.app"
+    )
+    origins = []
+    for item in str(raw).split(","):
+        value = item.strip()
+        if value and value != "*":
+            origins.append(value)
+    return origins or ["http://localhost:3000"]
+
+
 # Create FastAPI application
 app = FastAPI(
     title="Panel Layout API",
@@ -22,7 +38,7 @@ app = FastAPI(
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

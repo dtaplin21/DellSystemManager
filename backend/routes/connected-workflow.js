@@ -11,6 +11,11 @@ const path = require('path');
 const fs = require('fs');
 const { sanitizeFilename, hasPathTraversal, resolveInsideDirectory } = require('../utils/sanitizeFilename');
 const { confineDocumentPath } = require('../utils/projectUploadPath');
+const {
+  failClosedUploadGate,
+  localAdapterAllowed,
+  storageUnavailablePayload,
+} = require('../services/documentStorageAdapter');
 
 function mapConnectedWorkflowAuthError(error, res) {
   if (!error) {
@@ -546,6 +551,9 @@ if (!fs.existsSync(uploadDir)) {
 }
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
+    if (!localAdapterAllowed()) {
+      return cb(new Error('STORAGE_UNAVAILABLE'));
+    }
     const { projectId } = req.params;
     const projectDir = path.join(uploadDir, projectId);
     if (!fs.existsSync(projectDir)) {
@@ -579,7 +587,7 @@ const upload = multer({
 });
 
 // Document upload endpoint
-router.post('/upload-document/:projectId', auth, requireProjectAccess, upload.single('file'), async (req, res) => {
+router.post('/upload-document/:projectId', auth, requireProjectAccess, failClosedUploadGate, upload.single('file'), async (req, res) => {
   console.log('=== Document Upload Request Received ===');
   console.log('Request headers:', {
     'content-type': req.headers['content-type'],
@@ -600,6 +608,19 @@ router.post('/upload-document/:projectId', auth, requireProjectAccess, upload.si
       displayName: req.user?.displayName
     });
     
+    if (!localAdapterAllowed()) {
+      if (req.file && req.file.path) {
+        const confinedPath = confineDocumentPath(projectId, req.file.path);
+        if (confinedPath && fs.existsSync(confinedPath)) {
+          fs.unlinkSync(confinedPath);
+        }
+      }
+      return res.status(503).json({
+        success: false,
+        ...storageUnavailablePayload(),
+      });
+    }
+
     const file = req.file;
     if (!file) {
       console.log('❌ No file uploaded in request.');

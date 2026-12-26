@@ -11,6 +11,9 @@ class JobQueueService {
     this.redisConfig = this.getRedisConfig();
     this.automationQueue = null;
     this.redisClient = null;
+    this.subscriberClient = null;
+    this.bclientClient = null;
+    this.extraRedisClients = [];
   }
 
   /**
@@ -80,6 +83,90 @@ class JobQueueService {
         return Math.min(times * 200, 2000); // Exponential backoff
       }
     };
+  }
+
+  /**
+   * Merge Bull redisOpts with the service Redis config.
+   * Subscriber and bclient connections require Bull's blocking/subscribe options.
+   */
+  mergeBullRedisOptions(type, redisOpts) {
+    const baseOptions =
+      this.redisConfig && typeof this.redisConfig === 'object'
+        ? { ...this.redisConfig }
+        : {};
+    const incomingOptions =
+      redisOpts && typeof redisOpts === 'object' ? { ...redisOpts } : {};
+    const mergedOptions = {
+      ...baseOptions,
+      ...incomingOptions
+    };
+
+    if (type === 'subscriber' || type === 'bclient') {
+      mergedOptions.maxRetriesPerRequest = null;
+      mergedOptions.enableReadyCheck = false;
+    }
+
+    return mergedOptions;
+  }
+
+  /**
+   * Attach a connection error handler without logging Redis URLs or credentials.
+   */
+  attachRedisClientLogging(client, role) {
+    if (!client || typeof client.on !== 'function') {
+      return;
+    }
+
+    client.on('error', (error) => {
+      logger.error('[JobQueue] Redis connection error', {
+        role,
+        error: error.message,
+        code: error.code,
+        errno: error.errno,
+        syscall: error.syscall
+      });
+    });
+  }
+
+  /**
+   * Create a dedicated Redis connection for Bull subscriber or bclient roles.
+   * The shared this.redisClient is reserved for PING, enqueue, and job reads.
+   */
+  createDedicatedRedisClient(type, redisOpts) {
+    const mergedOptions = this.mergeBullRedisOptions(type, redisOpts);
+    let dedicatedClient;
+
+    if (typeof redisOpts === 'string') {
+      dedicatedClient = new Redis(redisOpts, mergedOptions);
+    } else if (
+      typeof this.redisConfig === 'string' &&
+      !(redisOpts && typeof redisOpts === 'object')
+    ) {
+      dedicatedClient = new Redis(this.redisConfig, mergedOptions);
+    } else {
+      dedicatedClient = new Redis(mergedOptions);
+    }
+
+    this.attachRedisClientLogging(dedicatedClient, type);
+    this.extraRedisClients.push(dedicatedClient);
+    return dedicatedClient;
+  }
+
+  /**
+   * Quit a Redis client created for Bull, ignoring already-closed sockets.
+   */
+  async quitExtraRedisClient(client) {
+    if (!client || client === this.redisClient || typeof client.quit !== 'function') {
+      return;
+    }
+
+    try {
+      await client.quit();
+    } catch (error) {
+      logger.warn('[JobQueue] Extra Redis client quit failed', {
+        error: error.message
+      });
+    }
   }
 
   /**
@@ -208,9 +295,19 @@ class JobQueueService {
 
       // Create Bull queue
       this.automationQueue = new Queue('browser-automation', {
-        createClient: (type) => {
-          // Bull uses different Redis clients for different purposes
-          // Return the same client for all types
+        createClient: (type, redisOpts) => {
+          // Bull requires distinct connections for client, subscriber, and bclient.
+          // Reuse the non-blocking client only for the client role.
+          if (type === 'subscriber') {
+            this.subscriberClient = this.createDedicatedRedisClient('subscriber', redisOpts);
+            return this.subscriberClient;
+          }
+
+          if (type === 'bclient') {
+            this.bclientClient = this.createDedicatedRedisClient('bclient', redisOpts);
+            return this.bclientClient;
+          }
+
           return this.redisClient;
         },
         defaultJobOptions: {
@@ -453,6 +550,17 @@ class JobQueueService {
     if (this.automationQueue) {
       await this.automationQueue.close();
       this.automationQueue = null;
+    }
+
+    const extraClients = Array.isArray(this.extraRedisClients)
+      ? this.extraRedisClients.slice()
+      : [];
+    this.extraRedisClients = [];
+    this.subscriberClient = null;
+    this.bclientClient = null;
+
+    for (const extraClient of extraClients) {
+      await this.quitExtraRedisClient(extraClient);
     }
 
     if (this.redisClient) {

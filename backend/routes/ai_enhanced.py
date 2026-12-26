@@ -17,12 +17,28 @@ logger = logging.getLogger(__name__)
 # Create blueprint
 ai_enhanced_bp = Blueprint('ai_enhanced', __name__)
 
+
+def _cors_origins():
+    raw = (
+        os.getenv("CORS_ORIGINS")
+        or os.getenv("CORS_ORIGIN")
+        or os.getenv("FRONTEND_URL")
+        or "http://localhost:3000,http://localhost:3001,https://dellsystemmanager.vercel.app"
+    )
+    origins = []
+    for item in str(raw).split(","):
+        value = item.strip()
+        if value and value != "*":
+            origins.append(value)
+    return origins or ["http://localhost:3000"]
+
+
 # Initialize OpenAI client
 openai.api_key = os.getenv("OPENAI_API_KEY")
 
 # === ENHANCED PANEL ROUTES ===
 @ai_enhanced_bp.route('/api/ai/panels/optimize', methods=['POST'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def optimize_panels():
     """Enhanced panel optimization with OpenAI"""
     try:
@@ -50,7 +66,7 @@ async def optimize_panels():
 
 # === ENHANCED DOCUMENT ANALYSIS ROUTES ===
 @ai_enhanced_bp.route('/api/ai/documents/analyze', methods=['POST'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def analyze_document():
     """Enhanced document analysis with OpenAI"""
     try:
@@ -76,7 +92,7 @@ async def analyze_document():
         return jsonify({"error": str(e), "success": False}), 500
 
 @ai_enhanced_bp.route('/api/ai/documents/extract', methods=['POST'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def extract_document_data():
     """Extract structured data from documents using OpenAI"""
     try:
@@ -118,7 +134,7 @@ async def extract_document_data():
         return jsonify({"error": str(e), "success": False}), 500
 
 @ai_enhanced_bp.route('/api/ai/qc/analyze', methods=['POST'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def analyze_qc_data():
     """Analyze QC data using OpenAI for pattern recognition and anomaly detection"""
     try:
@@ -157,7 +173,7 @@ async def analyze_qc_data():
         return jsonify({"error": str(e), "success": False}), 500
 
 @ai_enhanced_bp.route('/api/ai/projects/recommendations', methods=['POST'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def generate_recommendations():
     """Generate project recommendations using OpenAI based on project data and requirements"""
     try:
@@ -197,7 +213,7 @@ async def generate_recommendations():
         return jsonify({"error": str(e), "success": False}), 500
 
 @ai_enhanced_bp.route('/api/ai/models', methods=['GET'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def get_available_models():
     """Get available AI models and their capabilities"""
     try:
@@ -238,7 +254,7 @@ async def get_available_models():
         return jsonify({"error": str(e), "success": False}), 500
 
 @ai_enhanced_bp.route('/api/ai/health', methods=['GET'])
-@cross_origin()
+@cross_origin(origins=_cors_origins())
 async def health_check():
     """Health check for AI service"""
     try:

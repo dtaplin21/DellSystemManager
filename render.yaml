@@ -25,7 +25,7 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: CORS_ORIGIN
-        value: "*"
+        value: "https://dellsystemmanager.vercel.app"
       - key: JWT_SECRET
         sync: false
       - key: SUPABASE_JWT_SECRET
@@ -33,6 +33,24 @@ services:
       - key: AI_SERVICE_URL
         sync: false
       - key: REDIS_URL
+        sync: false
+      # Fail-closed durable uploads. Bucket and credential values are operator-supplied.
+      # This blueprint does not enable or name a live object-store bucket.
+      - key: STORAGE_REQUIRE_DURABLE
+        value: "1"
+      - key: S3_BUCKET
+        sync: false
+      - key: OBJECT_STORE_BUCKET
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: OBJECT_STORE_ENDPOINT
         sync: false
 
   # AI Service (Python/Flask)
@@ -101,4 +119,21 @@ services:
         sync: false
       - key: LOG_LEVEL
         value: info
+      # Align worker storage contract with the API. No live bucket is declared.
+      - key: STORAGE_REQUIRE_DURABLE
+        value: "1"
+      - key: S3_BUCKET
+        sync: false
+      - key: OBJECT_STORE_BUCKET
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: OBJECT_STORE_ENDPOINT
+        sync: false
 

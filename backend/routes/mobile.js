@@ -593,16 +593,9 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
         const formAutomationService = require('../services/formAutomationService');
         const triggerTiming = await formAutomationService.getAutomationTriggerTiming(req.user.id);
         
-        // #region debug log
-        fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:590',message:'Checking automation trigger timing',data:{recordId:asbuiltRecordId,userId:req.user.id,triggerTiming,requiresReview,domain:formType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-        // #endregion
-        
         // Auto-approve form if trigger timing is 'upload' and requiresReview is false
         if (triggerTiming === 'upload' && !requiresReview) {
           try {
-            // #region debug log
-            fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:595',message:'Attempting auto-approval',data:{recordId:asbuiltRecordId,userId:req.user.id,projectId,domain:formType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-            // #endregion
             const formReviewService = require('../services/formReviewService');
             const approvedForm = await formReviewService.approveForm(
               asbuiltRecordId,
@@ -610,9 +603,6 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
               'Auto-approved: Mobile form submission (trigger on upload)',
               req.headers.authorization
             );
-            // #region debug log
-            fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:597',message:'Auto-approval successful',data:{recordId:asbuiltRecordId,domain:formType},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-            // #endregion
             logger.info('[MOBILE] Form auto-approved (trigger on upload), triggering automation', {
               recordId: asbuiltRecordId,
               domain: formType,
@@ -664,9 +654,6 @@ router.post('/upload-defect/:projectId', auth, upload.single('image'), async (re
               });
             }
           } catch (approvalError) {
-            // #region debug log
-            fetch('http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'mobile.js:605',message:'Auto-approval failed',data:{recordId:asbuiltRecordId,error:approvalError.message},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'A'})}).catch(()=>{});
-            // #endregion
             logger.error('[MOBILE] Failed to auto-approve form', {
               recordId: asbuiltRecordId,
               error: approvalError.message,

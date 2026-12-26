@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
 const { v4: uuidv4 } = require('uuid');
+const { assertLocalDocumentPersistenceAllowed } = require('./documentStorageAdapter');
 
 // Promisify fs functions
 const mkdir = promisify(fs.mkdir);
@@ -66,6 +67,9 @@ ensureDirectoriesExist();
 
 // Save a file to storage
 async function saveFile(file, subDirectory = '') {
+  // Production / required-durable mode must not persist customer uploads only
+  // to local disk when no disposable object store is configured.
+  assertLocalDocumentPersistenceAllowed();
   const targetDir = path.join(UPLOAD_DIR, subDirectory);
   
   // Ensure target directory exists

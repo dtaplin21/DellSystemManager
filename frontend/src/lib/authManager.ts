@@ -70,9 +70,7 @@ class AuthManager {
         hasSession: !!session,
         hasError: !!error,
         errorMessage: error?.message,
-        hasAccessToken: !!session?.access_token,
-        tokenLength: session?.access_token?.length,
-        tokenPreview: session?.access_token?.substring(0, 20) + '...'
+        hasAccessToken: !!session?.access_token
       });
       
       if (error || !session) {
@@ -96,7 +94,7 @@ class AuthManager {
         return await this.refreshToken();
       }
 
-      console.log('🔐 [AUTH MANAGER] Returning valid token:', session.access_token.substring(0, 20) + '...');
+      console.log('🔐 [AUTH MANAGER] Returning valid token: present');
       return session.access_token;
     } catch (error) {
       console.error('Error getting valid token:', error);

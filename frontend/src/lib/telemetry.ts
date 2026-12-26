@@ -1,10 +1,10 @@
 /**
- * Telemetry logging helper for debug/development purposes
- * Only sends telemetry if explicitly enabled via environment variable
+ * Telemetry logging helper for debug/development purposes.
+ * Local-only: never posts to a machine-local debug collector.
+ * Only records telemetry if explicitly enabled via environment variable.
  */
 
 const TELEMETRY_ENABLED = process.env.NEXT_PUBLIC_ENABLE_TELEMETRY === 'true';
-const TELEMETRY_URL = 'http://127.0.0.1:7242/ingest/84023283-6bf6-4478-bbf7-27311cfc4893';
 
 interface TelemetryData {
   location: string;
@@ -23,29 +23,22 @@ export interface ErrorContext {
 }
 
 /**
- * Log telemetry data (only if telemetry is enabled)
- * Silently fails if telemetry service is unavailable
+ * Log telemetry data (only if telemetry is enabled).
+ * Does not send data to a remote or loopback debug ingest endpoint.
  */
 export function logTelemetry(data: TelemetryData): void {
-  // Only send telemetry if explicitly enabled
   if (!TELEMETRY_ENABLED) {
     return;
   }
 
-  // Ensure timestamp is set
   const telemetryData = {
     ...data,
     timestamp: data.timestamp || Date.now(),
   };
 
-  // Send telemetry asynchronously - don't block execution
-  fetch(TELEMETRY_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(telemetryData),
-  }).catch(() => {
-    // Silently fail - telemetry is optional and shouldn't break the app
-  });
+  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
+    console.debug('[telemetry]', telemetryData.location, telemetryData.message);
+  }
 }
 
 /**

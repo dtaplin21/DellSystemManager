@@ -58,7 +58,7 @@ struct UploadResultsView: View {
                     VStack(spacing: 12) {
                         Button(action: {
                             // Open web app URL
-                            if let url = URL(string: "http://localhost:3000/dashboard/projects/\(project.id)/panel-layout") {
+                            if let url = URL(string: "https://dellsystemmanager.vercel.app/dashboard/projects/\(project.id)/panel-layout") {
                                 UIApplication.shared.open(url)
                             }
                         }) {

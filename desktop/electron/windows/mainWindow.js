@@ -36,9 +36,12 @@ class MainWindow {
       this.window.loadURL('http://localhost:3000');
       this.window.webContents.openDevTools();
     } else {
-      this.window.loadFile(
-        path.join(__dirname, '..', '..', '..', 'frontend', '.next', 'server', 'pages', 'index.html')
-      );
+      const productionFrontendUrl = (
+        process.env.FRONTEND_URL ||
+        process.env.NEXT_PUBLIC_FRONTEND_URL ||
+        'https://dellsystemmanager.vercel.app'
+      ).replace(/\/$/, '');
+      this.window.loadURL(productionFrontendUrl);
     }
 
     this.window.once('ready-to-show', () => {

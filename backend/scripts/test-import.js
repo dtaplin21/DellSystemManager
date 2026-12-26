@@ -33,8 +33,7 @@ async function testImport() {
       form,
       {
         headers: {
-          ...form.getHeaders(),
-          'x-dev-bypass': 'true'
+          ...form.getHeaders()
         },
         maxContentLength: Infinity,
         maxBodyLength: Infinity
@@ -60,10 +59,7 @@ async function testImport() {
     // Verify records in database
     console.log('\n🔍 Verifying records in database...');
     const verifyResponse = await axios.get(
-      `http://localhost:8003/api/asbuilt/${projectId}`,
-      {
-        headers: { 'x-dev-bypass': 'true' }
-      }
+      `http://localhost:8003/api/asbuilt/${projectId}`
     );
 
     const records = verifyResponse.data.records;

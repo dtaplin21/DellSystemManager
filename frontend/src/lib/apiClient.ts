@@ -47,8 +47,7 @@ class ApiClient {
           const token = await authManager.getValidToken();
           headers['Authorization'] = `Bearer ${token}`;
           console.log('🔐 [API CLIENT] Auth token added to request:', {
-            tokenPreview: token.substring(0, 20) + '...',
-            tokenLength: token.length,
+            hasToken: true,
             endpoint: endpoint
           });
         } catch (authError) {
@@ -65,8 +64,7 @@ class ApiClient {
       console.log(`API Request: ${method} ${this.baseUrl}${endpoint}`);
       console.log('🔐 [API CLIENT] Request headers:', {
         contentType: headers['Content-Type'],
-        authorization: headers['Authorization'] ? 'Present' : 'Missing',
-        authPreview: headers['Authorization'] ? headers['Authorization'].substring(0, 20) + '...' : 'None'
+        authorization: headers['Authorization'] ? 'Present' : 'Missing'
       });
       
       const response = await fetch(`${this.baseUrl}${endpoint}`, {

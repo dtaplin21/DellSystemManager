@@ -7,25 +7,40 @@ class ServerSettingsService {
     
     private init() {}
     
+    /// Documented production backend. The AI host is not a valid API fallback.
+    private let documentedBackendURL = "https://geosyntec-backend-ugea.onrender.com"
+    private let aiServiceHost = "https://geosyntec-backend.onrender.com"
+
     /// Get the configured server URL, with fallback priority:
     /// 1. User-configured URL (from UserDefaults)
     /// 2. Info.plist API_BASE_URL
-    /// 3. Default localhost
+    /// 3. Documented production backend
     var serverURL: String {
         // First check UserDefaults for custom URL
         if let customURL = UserDefaults.standard.string(forKey: serverURLKey),
            !customURL.isEmpty {
-            return customURL
+            return sanitizedServerURL(customURL)
         }
         
         // Fall back to Info.plist
         if let apiURL = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String,
            !apiURL.isEmpty {
-            return apiURL
+            return sanitizedServerURL(apiURL)
         }
         
-        // Default fallback
-        return "http://localhost:8003"
+        // Production fallback uses the documented backend host
+        return documentedBackendURL
+    }
+
+    private func sanitizedServerURL(_ rawURL: String) -> String {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("$(") {
+            return documentedBackendURL
+        }
+        if trimmed == aiServiceHost || trimmed.hasPrefix("\(aiServiceHost)/") {
+            return documentedBackendURL
+        }
+        return trimmed
     }
     
     /// Set a custom server URL

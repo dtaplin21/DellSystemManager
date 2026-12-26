@@ -25,3 +25,21 @@ services:
         sync: false
       - key: CORS_ORIGIN
         value: "https://dellsystemmanager.vercel.app"
+      # Fail-closed durable uploads. Bucket and credential values are operator-supplied.
+      # This blueprint does not enable or name a live object-store bucket.
+      - key: STORAGE_REQUIRE_DURABLE
+        value: "1"
+      - key: S3_BUCKET
+        sync: false
+      - key: OBJECT_STORE_BUCKET
+        sync: false
+      - key: STORAGE_BUCKET
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: OBJECT_STORE_ENDPOINT
+        sync: false
