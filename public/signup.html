@@ -504,14 +504,7 @@
           return;
         }
         
-        console.log('Signup with:', { 
-          firstName, 
-          lastName, 
-          email, 
-          company, 
-          password,
-          plan: selectedPlan
-        });
+        console.log('Signup attempt started');
         
         // Disable submit button during signup
         const submitBtn = document.querySelector('button[type="submit"]');

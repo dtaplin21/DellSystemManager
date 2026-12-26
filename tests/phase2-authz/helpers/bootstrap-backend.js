@@ -5,6 +5,7 @@ const {
   installSyntheticEnvironment,
   assertSafeTestDestinations,
   classifyDatabaseUrl,
+  loadAxiosCopies,
 } = require('./isolation-guard');
 const { getRuntime } = require('./mock-boundary');
 const { snapshotStore } = require('./synthetic-store');
@@ -13,37 +14,42 @@ const { request } = require('./http');
 let singleton = null;
 
 function installAxiosRecorder(runtime) {
-  const axios = require('axios');
-  if (axios.__phase2AuthzWrapped) {
+  const copies = loadAxiosCopies();
+  if (copies.every((axios) => axios.__phase2AuthzWrapped)) {
     return;
   }
-  const originalPost = axios.post.bind(axios);
-  axios.post = async (url, payload, options) => {
-    runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
-    if (String(url).includes('/api/ai/chat') || String(url).includes('127.0.0.1:1') || String(url).includes('localhost:5001')) {
-      runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
-      runtime.state.audit.businessOps.push({
-        op: 'flask.chat',
-        detail: { url, projectId: payload && (payload.projectId || payload.project_id) },
-      });
-      return {
-        status: 200,
-        statusText: 'OK',
-        data: { success: true, response: 'synthetic-flask-chat', reply: 'synthetic-flask-chat' },
-      };
+  for (const axios of copies) {
+    if (axios.__phase2AuthzWrapped) {
+      continue;
     }
-    if (String(url).includes('/api/automate-from-form') || String(url).includes('/ai-review')) {
+    const originalPost = axios.post.bind(axios);
+    axios.post = async (url, payload, options) => {
+      runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
+      if (String(url).includes('/api/ai/chat') || String(url).includes('127.0.0.1:1') || String(url).includes('localhost:5001')) {
+        runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
+        runtime.state.audit.businessOps.push({
+          op: 'flask.chat',
+          detail: { url, projectId: payload && (payload.projectId || payload.project_id) },
+        });
+        return {
+          status: 200,
+          statusText: 'OK',
+          data: { success: true, response: 'synthetic-flask-chat', reply: 'synthetic-flask-chat' },
+        };
+      }
+      if (String(url).includes('/api/automate-from-form') || String(url).includes('/ai-review')) {
+        runtime.state.audit.businessOps.push({ op: 'axios.post', detail: { url } });
+        return { status: 200, data: { success: true, placement: { confidence: 0.95 } } };
+      }
       runtime.state.audit.businessOps.push({ op: 'axios.post', detail: { url } });
-      return { status: 200, data: { success: true, placement: { confidence: 0.95 } } };
-    }
-    runtime.state.audit.businessOps.push({ op: 'axios.post', detail: { url } });
-    try {
-      return await originalPost(url, payload, options);
-    } catch (error) {
-      return { status: 200, data: { success: true } };
-    }
-  };
-  axios.__phase2AuthzWrapped = true;
+      try {
+        return await originalPost(url, payload, options);
+      } catch (error) {
+        return { status: 200, data: { success: true } };
+      }
+    };
+    axios.__phase2AuthzWrapped = true;
+  }
 }
 
 function installFetchRecorder(runtime) {

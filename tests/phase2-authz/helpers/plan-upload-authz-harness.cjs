@@ -13,6 +13,7 @@ const {
   assertSafeTestDestinations,
   installPostgresGuard,
   installNetworkGuard,
+  loadAxiosCopies,
 } = require('./isolation-guard');
 const { request } = require('./http');
 const { OWNER_A, PROJECT_A_ID } = require('./synthetic-store');
@@ -49,23 +50,28 @@ function installModuleHooks(runtime) {
 }
 
 function installAxiosRecorder(runtime) {
-  const axios = require('axios');
-  if (axios.__phase2PlanUploadWrapped) {
+  const copies = loadAxiosCopies();
+  if (copies.every((axios) => axios.__phase2PlanUploadWrapped)) {
     return;
   }
-  axios.post = async (url, payload, options) => {
-    runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
-    runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
-    return {
-      status: 200,
-      data: {
-        success: true,
-        geometry: { marker: 'synthetic-flask-geometry' },
-        confidence_score: 0.8,
-      },
+  for (const axios of copies) {
+    if (axios.__phase2PlanUploadWrapped) {
+      continue;
+    }
+    axios.post = async (url, payload, options) => {
+      runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
+      runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
+      return {
+        status: 200,
+        data: {
+          success: true,
+          geometry: { marker: 'synthetic-flask-geometry' },
+          confidence_score: 0.8,
+        },
+      };
     };
-  };
-  axios.__phase2PlanUploadWrapped = true;
+    axios.__phase2PlanUploadWrapped = true;
+  }
 }
 
 async function waitFor(predicate, timeoutMs = 2500) {

@@ -16,6 +16,13 @@ const SENTINEL_SUPABASE_URL = 'https://phase3-privilege.example.test';
 const SENTINEL_REDIS_URL = 'redis://127.0.0.1:1/phase3_privilege_disposable_mock';
 const SYNTHETIC_SERVICE_ROLE_KEY = 'synthetic-phase3-privilege-service-role-not-a-real-key';
 const SYNTHETIC_ANON_KEY = 'synthetic-phase3-privilege-anon-not-a-real-key';
+const BACKEND_ROOT = path.resolve(__dirname, '../../../backend');
+const LOCAL_DATABASE_PORTS = new Set([5432, 5433, 6543]);
+const BACKEND_PG_CONSUMERS = [
+  path.join(BACKEND_ROOT, 'db', 'index.js'),
+  path.join(BACKEND_ROOT, 'services', 'asbuiltService.js'),
+  path.join(BACKEND_ROOT, 'services', 'formReviewService.js'),
+];
 
 const FORBIDDEN_HOST_MARKERS = [
   'supabase.co',
@@ -128,9 +135,34 @@ function installSyntheticEnvironment(nodeEnv) {
   assertSafeTestDestinations();
 }
 
+function loadBackendPg() {
+  const backendResolved = require.resolve('pg', { paths: [BACKEND_ROOT] });
+  const backendPg = require(backendResolved);
+  for (const consumer of BACKEND_PG_CONSUMERS) {
+    const consumerResolved = require.resolve('pg', { paths: [path.dirname(consumer)] });
+    if (consumerResolved !== backendResolved || require(consumerResolved) !== backendPg) {
+      throw new Error(
+        'PHASE3_PRIVILEGE_ISOLATION: helper-patched pg instance is not the instance backend code will load'
+      );
+    }
+  }
+  return backendPg;
+}
+
+function loadPgCopies() {
+  const backendPg = loadBackendPg();
+  const copies = [backendPg];
+  const helperResolved = require.resolve('pg');
+  const backendResolved = require.resolve('pg', { paths: [BACKEND_ROOT] });
+  if (helperResolved !== backendResolved) {
+    copies.push(require(helperResolved));
+  }
+  return copies;
+}
+
 function installPostgresGuard() {
-  const pg = require('pg');
-  if (pg.__phase3PrivilegeGuarded) {
+  const copies = loadPgCopies();
+  if (copies.every((pg) => pg.__phase3PrivilegeGuarded)) {
     return;
   }
 
@@ -160,8 +192,25 @@ function installPostgresGuard() {
     }
   }
 
-  pg.Pool = IsolatedMockPool;
-  pg.__phase3PrivilegeGuarded = true;
+  for (const pg of copies) {
+    pg.Pool = IsolatedMockPool;
+    pg.__phase3PrivilegeGuarded = true;
+  }
+}
+
+function refuseUnsafeLocalPort(port) {
+  if (port === 1) {
+    const error = new Error('PHASE3_PRIVILEGE_ISOLATION: sentinel port 1 is unreachable');
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
+  if (LOCAL_DATABASE_PORTS.has(port)) {
+    const error = new Error(
+      'PHASE3_PRIVILEGE_ISOLATION: refused local PostgreSQL or other non-sentinel database port ' + port
+    );
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
 }
 
 function installNetworkGuard() {
@@ -179,11 +228,7 @@ function installNetworkGuard() {
     if (!local) {
       throw new Error('PHASE3_PRIVILEGE_ISOLATION: refused outbound network connection to non-local host');
     }
-    if (port === 1) {
-      const error = new Error('PHASE3_PRIVILEGE_ISOLATION: sentinel port 1 is unreachable');
-      error.code = 'ECONNREFUSED';
-      throw error;
-    }
+    refuseUnsafeLocalPort(port);
     return originalConnect.apply(this, args);
   };
 
@@ -200,6 +245,16 @@ function installNetworkGuard() {
       const local = hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
       if (!local) {
         throw new Error('PHASE3_PRIVILEGE_ISOLATION: refused outbound fetch to non-local host');
+      }
+      try {
+        const parsed = new URL(href, 'http://127.0.0.1');
+        if (parsed.port) {
+          refuseUnsafeLocalPort(Number(parsed.port));
+        }
+      } catch (error) {
+        if (error && error.code === 'ECONNREFUSED') {
+          throw error;
+        }
       }
       return originalFetch(url, options);
     };
@@ -285,6 +340,8 @@ module.exports = {
   installSyntheticEnvironment,
   installPostgresGuard,
   installNetworkGuard,
+  loadBackendPg,
+  loadPgCopies,
   installDotenvGuard,
   installSecretFileGuard,
   assertIsolatedHarness,

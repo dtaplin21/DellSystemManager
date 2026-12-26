@@ -10,6 +10,20 @@ const {
 const { authHeader } = require('./helpers/http');
 const { flaskAxiosCalls, assertOutboundAuthorization } = require('./helpers/axios-headers');
 const { runRealComplianceHarness } = require('./helpers/real-compliance-runner');
+const { loadAxiosCopies } = require('./helpers/isolation-guard');
+
+function wrapAxiosCopies(handler) {
+  const copies = loadAxiosCopies();
+  const originals = copies.map((axios) => axios.post.bind(axios));
+  copies.forEach((axios) => {
+    axios.post = handler;
+  });
+  return () => {
+    copies.forEach((axios, index) => {
+      axios.post = originals[index];
+    });
+  };
+}
 
 const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -93,13 +107,11 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
   });
 
   test('automation worker Flask calls include Authorization', async () => {
-    const axios = require('axios');
     const recorded = [];
-    const originalPost = axios.post.bind(axios);
-    axios.post = async (url, payload, options) => {
+    const restoreAxios = wrapAxiosCopies(async (url, payload, options) => {
       recorded.push({ url, payload, options, headers: options && options.headers });
       return { status: 200, data: { success: true, job_id: 'synthetic-job', item_id: 'item-1' } };
-    };
+    });
 
     try {
       const AutomationWorker = require('../../backend/services/automationWorker');
@@ -151,18 +163,16 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
       );
       assertOutboundAuthorization(defectCalls, OWNER_A.token);
     } finally {
-      axios.post = originalPost;
+      restoreAxios();
     }
   });
 
   test('worker job with caller authorization uses that caller token', async () => {
-    const axios = require('axios');
     const recorded = [];
-    const originalPost = axios.post.bind(axios);
-    axios.post = async (url, payload, options) => {
+    const restoreAxios = wrapAxiosCopies(async (url, payload, options) => {
       recorded.push({ url, payload, options, headers: options && options.headers });
       return { status: 200, data: { success: true, job_id: 'synthetic-job', item_id: 'item-1' } };
-    };
+    });
 
     try {
       const AutomationWorker = require('../../backend/services/automationWorker');
@@ -189,18 +199,16 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
       const formCalls = recorded.filter((call) => String(call.url).includes('/api/automate-from-form'));
       assertOutboundAuthorization(formCalls, 'caller-forwarded-owner-a-token');
     } finally {
-      axios.post = originalPost;
+      restoreAxios();
     }
   });
 
   test('worker job without job.data.authorization fails unless a production-safe caller or service token is present', async () => {
-    const axios = require('axios');
     const recorded = [];
-    const originalPost = axios.post.bind(axios);
-    axios.post = async (url, payload, options) => {
+    const restoreAxios = wrapAxiosCopies(async (url, payload, options) => {
       recorded.push({ url, payload, options, headers: options && options.headers });
       return { status: 200, data: { success: true, job_id: 'synthetic-job', item_id: 'item-1' } };
-    };
+    });
 
     const previousService = process.env.AI_SERVICE_AUTH_TOKEN;
     const previousFlask = process.env.FLASK_SERVICE_TOKEN;
@@ -244,7 +252,7 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
         })
       ).toEqual([]);
     } finally {
-      axios.post = originalPost;
+      restoreAxios();
       if (previousService === undefined) {
         delete process.env.AI_SERVICE_AUTH_TOKEN;
       } else {
@@ -259,13 +267,11 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
   });
 
   test('form automation placement Flask call includes Authorization', async () => {
-    const axios = require('axios');
     const recorded = [];
-    const originalPost = axios.post.bind(axios);
-    axios.post = async (url, payload, options) => {
+    const restoreAxios = wrapAxiosCopies(async (url, payload, options) => {
       recorded.push({ url, payload, options, headers: options && options.headers });
       return { status: 200, data: { success: true, placement: { x: 1, y: 1, confidence: 0.9 } } };
-    };
+    });
     try {
       const formAutomationService = require('../../backend/services/formAutomationService');
       await formAutomationService.analyzePlacement(
@@ -276,7 +282,7 @@ describe('P2-18 Backend-to-Flask callers must send Authorization', () => {
       const calls = recorded.filter((call) => String(call.url).includes('/api/ai/analyze-placement'));
       assertOutboundAuthorization(calls);
     } finally {
-      axios.post = originalPost;
+      restoreAxios();
     }
   });
 });

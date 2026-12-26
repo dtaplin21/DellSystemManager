@@ -8,6 +8,7 @@ const {
   installDotenvGuard,
   installSecretFileGuard,
   assertSafeTestDestinations,
+  loadPgCopies,
 } = require('./isolation-guard');
 
 const MIGRATIONS_DIR = path.resolve(__dirname, '../../../backend/db/migrations');
@@ -17,8 +18,6 @@ const FIRST_SQL = '-- PHASE4_MIGRATION_FIRST\nSELECT 1;';
 const SECOND_SQL = '-- PHASE4_MIGRATION_SECOND\nSELECT 2;';
 
 function installMigrationMockPool(state) {
-  const pg = require('pg');
-
   class MigrationMockPool {
     constructor() {
       this.totalCount = 0;
@@ -86,8 +85,10 @@ function installMigrationMockPool(state) {
     }
   }
 
-  pg.Pool = MigrationMockPool;
-  pg.__phase4IntegrityGuarded = 'migration-mock';
+  for (const pg of loadPgCopies()) {
+    pg.Pool = MigrationMockPool;
+    pg.__phase4IntegrityGuarded = 'migration-mock';
+  }
 }
 
 function installMigrationFsMocks() {

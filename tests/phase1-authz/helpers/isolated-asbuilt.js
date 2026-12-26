@@ -5,6 +5,7 @@ const {
   assertSafeTestDestinations,
   classifyDatabaseUrl,
   installPostgresGuard,
+  loadPgCopies,
   SENTINEL_DATABASE_URL,
 } = require('./isolation-guard');
 const { createInitialStore } = require('./synthetic-store');
@@ -129,16 +130,19 @@ function installIsolatedMemoryPool(state) {
     throw new Error('PHASE1_AUTHZ_ISOLATION: destination verification failed before memory pool install');
   }
 
-  const pg = require('pg');
-  pg.Pool = createIsolatedMemoryPoolClass(() => state.store, state.audit);
-  pg.__phase1AuthzGuarded = true;
-  pg.__phase1AuthzMemoryPool = true;
+  const IsolatedMemoryPool = createIsolatedMemoryPoolClass(() => state.store, state.audit);
+  for (const pg of loadPgCopies()) {
+    pg.Pool = IsolatedMemoryPool;
+    pg.__phase1AuthzGuarded = true;
+    pg.__phase1AuthzMemoryPool = true;
+  }
 }
 
 function restoreForbiddenPostgresPool() {
-  const pg = require('pg');
-  pg.__phase1AuthzGuarded = false;
-  pg.__phase1AuthzMemoryPool = false;
+  for (const pg of loadPgCopies()) {
+    pg.__phase1AuthzGuarded = false;
+    pg.__phase1AuthzMemoryPool = false;
+  }
   installPostgresGuard();
 }
 

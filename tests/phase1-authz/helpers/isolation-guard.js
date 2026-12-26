@@ -5,11 +5,20 @@
  * These tests must never open a production, shared, or unverified database.
  */
 
+const path = require('path');
+
 const SENTINEL_HOST = 'phase1-authz.invalid';
 const SENTINEL_DB = 'phase1_authz_disposable_mock';
 const SENTINEL_DATABASE_URL =
   'postgresql://phase1_authz_mock:unused@127.0.0.1:1/' + SENTINEL_DB;
 const SENTINEL_SUPABASE_URL = 'https://phase1-authz.example.test';
+const BACKEND_ROOT = path.resolve(__dirname, '../../../backend');
+const LOCAL_DATABASE_PORTS = new Set([5432, 5433, 6543]);
+const BACKEND_PG_CONSUMERS = [
+  path.join(BACKEND_ROOT, 'db', 'index.js'),
+  path.join(BACKEND_ROOT, 'services', 'asbuiltService.js'),
+  path.join(BACKEND_ROOT, 'services', 'formReviewService.js'),
+];
 
 const FORBIDDEN_HOST_MARKERS = [
   'supabase.co',
@@ -86,9 +95,34 @@ function installSyntheticEnvironment(nodeEnv) {
   assertSafeTestDestinations();
 }
 
+function loadBackendPg() {
+  const backendResolved = require.resolve('pg', { paths: [BACKEND_ROOT] });
+  const backendPg = require(backendResolved);
+  for (const consumer of BACKEND_PG_CONSUMERS) {
+    const consumerResolved = require.resolve('pg', { paths: [path.dirname(consumer)] });
+    if (consumerResolved !== backendResolved || require(consumerResolved) !== backendPg) {
+      throw new Error(
+        'PHASE1_AUTHZ_ISOLATION: helper-patched pg instance is not the instance backend code will load'
+      );
+    }
+  }
+  return backendPg;
+}
+
+function loadPgCopies() {
+  const backendPg = loadBackendPg();
+  const copies = [backendPg];
+  const helperResolved = require.resolve('pg');
+  const backendResolved = require.resolve('pg', { paths: [BACKEND_ROOT] });
+  if (helperResolved !== backendResolved) {
+    copies.push(require(helperResolved));
+  }
+  return copies;
+}
+
 function installPostgresGuard() {
-  const pg = require('pg');
-  if (pg.__phase1AuthzGuarded) {
+  const copies = loadPgCopies();
+  if (copies.every((pg) => pg.__phase1AuthzGuarded)) {
     return;
   }
   class ForbiddenPool {
@@ -98,8 +132,72 @@ function installPostgresGuard() {
       );
     }
   }
-  pg.Pool = ForbiddenPool;
-  pg.__phase1AuthzGuarded = true;
+  for (const pg of copies) {
+    pg.Pool = ForbiddenPool;
+    pg.__phase1AuthzGuarded = true;
+  }
+}
+
+function refuseUnsafeLocalPort(port) {
+  if (port === 1) {
+    const error = new Error('PHASE1_AUTHZ_ISOLATION: sentinel port 1 is unreachable');
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
+  if (LOCAL_DATABASE_PORTS.has(port)) {
+    const error = new Error(
+      'PHASE1_AUTHZ_ISOLATION: refused local PostgreSQL or other non-sentinel database port ' + port
+    );
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
+}
+
+function installNetworkGuard() {
+  if (global.__phase1AuthzNetworkGuarded) {
+    return;
+  }
+
+  const net = require('net');
+  const originalConnect = net.Socket.prototype.connect;
+  net.Socket.prototype.connect = function guardedConnect(...args) {
+    const options = typeof args[0] === 'object' && args[0] !== null ? args[0] : { port: args[0], host: args[1] };
+    const host = String(options.host || options.hostname || 'localhost').toLowerCase();
+    const port = Number(options.port);
+    const local = host === '127.0.0.1' || host === 'localhost' || host === '::1';
+    if (!local) {
+      throw new Error('PHASE1_AUTHZ_ISOLATION: refused outbound network connection to non-local host');
+    }
+    refuseUnsafeLocalPort(port);
+    return originalConnect.apply(this, args);
+  };
+
+  const originalFetch = global.fetch;
+  if (typeof originalFetch === 'function' && !global.__phase1AuthzFetchGuarded) {
+    global.fetch = async (url, options) => {
+      const href = String(url);
+      let hostname = '';
+      let port = '';
+      try {
+        const parsed = new URL(href, 'http://127.0.0.1');
+        hostname = parsed.hostname.toLowerCase();
+        port = parsed.port;
+      } catch (error) {
+        hostname = href.toLowerCase();
+      }
+      const local = hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
+      if (!local) {
+        throw new Error('PHASE1_AUTHZ_ISOLATION: refused outbound fetch to non-local host');
+      }
+      if (port) {
+        refuseUnsafeLocalPort(Number(port));
+      }
+      return originalFetch(url, options);
+    };
+    global.__phase1AuthzFetchGuarded = true;
+  }
+
+  global.__phase1AuthzNetworkGuarded = true;
 }
 
 module.exports = {
@@ -111,4 +209,7 @@ module.exports = {
   assertSafeTestDestinations,
   installSyntheticEnvironment,
   installPostgresGuard,
+  installNetworkGuard,
+  loadBackendPg,
+  loadPgCopies,
 };

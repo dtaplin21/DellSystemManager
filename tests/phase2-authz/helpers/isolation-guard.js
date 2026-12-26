@@ -5,12 +5,30 @@
  * These tests must never open a production, shared, or unverified database.
  */
 
+const path = require('path');
+
 const SENTINEL_HOST = 'phase2-authz.invalid';
 const SENTINEL_DB = 'phase2_authz_disposable_mock';
 const SENTINEL_DATABASE_URL =
   'postgresql://phase2_authz_mock:unused@127.0.0.1:1/' + SENTINEL_DB;
 const SENTINEL_SUPABASE_URL = 'https://phase2-authz.example.test';
 const SENTINEL_REDIS_URL = 'redis://127.0.0.1:1/phase2_authz_disposable_mock';
+const BACKEND_ROOT = path.resolve(__dirname, '../../../backend');
+const LOCAL_DATABASE_PORTS = new Set([5432, 5433, 6543]);
+const BACKEND_PG_CONSUMERS = [
+  path.join(BACKEND_ROOT, 'db', 'index.js'),
+  path.join(BACKEND_ROOT, 'services', 'asbuiltService.js'),
+  path.join(BACKEND_ROOT, 'services', 'formReviewService.js'),
+];
+const BACKEND_AXIOS_CONSUMERS = [
+  path.join(BACKEND_ROOT, 'routes', 'forms.js'),
+  path.join(BACKEND_ROOT, 'services', 'formReviewService.js'),
+  path.join(BACKEND_ROOT, 'services', 'automationWorker.js'),
+  path.join(BACKEND_ROOT, 'services', 'formAutomationService.js'),
+  path.join(BACKEND_ROOT, 'services', 'complianceOperationsService.js'),
+  path.join(BACKEND_ROOT, 'routes', 'panels.js'),
+  path.join(BACKEND_ROOT, 'routes', 'mobile.js'),
+];
 
 const FORBIDDEN_HOST_MARKERS = [
   'supabase.co',
@@ -110,9 +128,52 @@ function installSyntheticEnvironment(nodeEnv) {
   assertSafeTestDestinations();
 }
 
+function loadBackendModule(moduleName, consumers) {
+  const backendResolved = require.resolve(moduleName, { paths: [BACKEND_ROOT] });
+  const backendModule = require(backendResolved);
+  for (const consumer of consumers) {
+    const consumerResolved = require.resolve(moduleName, { paths: [path.dirname(consumer)] });
+    if (consumerResolved !== backendResolved || require(consumerResolved) !== backendModule) {
+      throw new Error(
+        'PHASE2_AUTHZ_ISOLATION: helper-patched ' +
+          moduleName +
+          ' instance is not the instance backend code will load'
+      );
+    }
+  }
+  return backendModule;
+}
+
+function loadModuleCopies(moduleName, consumers) {
+  const backendModule = loadBackendModule(moduleName, consumers);
+  const copies = [backendModule];
+  const helperResolved = require.resolve(moduleName);
+  const backendResolved = require.resolve(moduleName, { paths: [BACKEND_ROOT] });
+  if (helperResolved !== backendResolved) {
+    copies.push(require(helperResolved));
+  }
+  return copies;
+}
+
+function loadBackendPg() {
+  return loadBackendModule('pg', BACKEND_PG_CONSUMERS);
+}
+
+function loadPgCopies() {
+  return loadModuleCopies('pg', BACKEND_PG_CONSUMERS);
+}
+
+function loadBackendAxios() {
+  return loadBackendModule('axios', BACKEND_AXIOS_CONSUMERS);
+}
+
+function loadAxiosCopies() {
+  return loadModuleCopies('axios', BACKEND_AXIOS_CONSUMERS);
+}
+
 function installPostgresGuard() {
-  const pg = require('pg');
-  if (pg.__phase2AuthzGuarded) {
+  const copies = loadPgCopies();
+  if (copies.every((pg) => pg.__phase2AuthzGuarded)) {
     return;
   }
 
@@ -140,8 +201,25 @@ function installPostgresGuard() {
     }
   }
 
-  pg.Pool = IsolatedMockPool;
-  pg.__phase2AuthzGuarded = true;
+  for (const pg of copies) {
+    pg.Pool = IsolatedMockPool;
+    pg.__phase2AuthzGuarded = true;
+  }
+}
+
+function refuseUnsafeLocalPort(port) {
+  if (port === 1) {
+    const error = new Error('PHASE2_AUTHZ_ISOLATION: sentinel port 1 is unreachable');
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
+  if (LOCAL_DATABASE_PORTS.has(port)) {
+    const error = new Error(
+      'PHASE2_AUTHZ_ISOLATION: refused local PostgreSQL or other non-sentinel database port ' + port
+    );
+    error.code = 'ECONNREFUSED';
+    throw error;
+  }
 }
 
 function installNetworkGuard() {
@@ -159,11 +237,7 @@ function installNetworkGuard() {
     if (!local) {
       throw new Error('PHASE2_AUTHZ_ISOLATION: refused outbound network connection to non-local host');
     }
-    if (port === 1) {
-      const error = new Error('PHASE2_AUTHZ_ISOLATION: sentinel port 1 is unreachable');
-      error.code = 'ECONNREFUSED';
-      throw error;
-    }
+    refuseUnsafeLocalPort(port);
     return originalConnect.apply(this, args);
   };
 
@@ -182,4 +256,8 @@ module.exports = {
   installSyntheticEnvironment,
   installPostgresGuard,
   installNetworkGuard,
+  loadBackendPg,
+  loadPgCopies,
+  loadBackendAxios,
+  loadAxiosCopies,
 };

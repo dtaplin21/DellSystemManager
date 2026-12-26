@@ -12,6 +12,7 @@ const {
   assertSafeTestDestinations,
   installPostgresGuard,
   installNetworkGuard,
+  loadAxiosCopies,
 } = require('./isolation-guard');
 const { request } = require('./http');
 const {
@@ -55,23 +56,28 @@ function installModuleHooks(runtime) {
 }
 
 function installAxiosRecorder(runtime) {
-  const axios = require('axios');
-  if (axios.__phase2RealComplianceWrapped) {
+  const copies = loadAxiosCopies();
+  if (copies.every((axios) => axios.__phase2RealComplianceWrapped)) {
     return;
   }
-  axios.post = async (url, payload, options) => {
-    runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
-    runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
-    return {
-      status: 200,
-      data: {
-        success: true,
-        geometry: { marker: 'synthetic-flask-geometry' },
-        confidence_score: 0.8,
-      },
+  for (const axios of copies) {
+    if (axios.__phase2RealComplianceWrapped) {
+      continue;
+    }
+    axios.post = async (url, payload, options) => {
+      runtime.state.audit.axiosCalls.push({ url, payload, options, at: Date.now() });
+      runtime.state.audit.flaskCalls.push({ url, payload, options, at: Date.now() });
+      return {
+        status: 200,
+        data: {
+          success: true,
+          geometry: { marker: 'synthetic-flask-geometry' },
+          confidence_score: 0.8,
+        },
+      };
     };
-  };
-  axios.__phase2RealComplianceWrapped = true;
+    axios.__phase2RealComplianceWrapped = true;
+  }
 }
 
 async function main() {
