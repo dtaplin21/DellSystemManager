@@ -10,7 +10,7 @@ from typing import Any, Optional
 
 import nest_asyncio
 from compat.crewai_tools import BaseTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from .browser_sessions import BrowserSessionManager
 
@@ -38,6 +38,8 @@ class BrowserNavigationTool(BaseTool):
     )
     args_schema: type = BrowserNavigationToolSchema
     session_manager: Any = None
+    _auth_token: Optional[str] = PrivateAttr(default=None)
+    _frontend_url: Optional[str] = PrivateAttr(default=None)
 
     def __init__(self, session_manager: BrowserSessionManager):
         super().__init__()

@@ -14,45 +14,65 @@ if (fs.existsSync(playwrightEnvPath)) {
   loadEnv({ path: playwrightEnvPath });
 }
 
-// Default to the deployed frontend domain (override via PLAYWRIGHT_TEST_BASE_URL when needed)
-const DEPLOYED_BASE_URL = 'https://dellsystemmanager.vercel.app';
-const baseURL = process.env.PLAYWRIGHT_TEST_BASE_URL || DEPLOYED_BASE_URL;
+const PRODUCTION_HOSTS = ['dellsystemmanager.vercel.app'];
+const LOCAL_BASE_URL = 'http://localhost:3000';
+const configuredBaseURL =
+  process.env.PLAYWRIGHT_TEST_BASE_URL || process.env.STAGING_BASE_URL || '';
+
+function isProductionUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return PRODUCTION_HOSTS.includes(host);
+  } catch {
+    return PRODUCTION_HOSTS.some(host => url.includes(host));
+  }
+}
+
+if (configuredBaseURL && isProductionUrl(configuredBaseURL)) {
+  throw new Error(
+    'Playwright refused the production host. Set PLAYWRIGHT_TEST_BASE_URL to the staging site.'
+  );
+}
+
+if (process.env.CI && !configuredBaseURL) {
+  throw new Error(
+    'CI browser tests require PLAYWRIGHT_TEST_BASE_URL or STAGING_BASE_URL pointing at staging, not production.'
+  );
+}
+
+const baseURL = configuredBaseURL || LOCAL_BASE_URL;
 const useLocalWebServer = baseURL.includes('localhost') || baseURL.includes('127.0.0.1');
 
 export default defineConfig({
   testDir: './tests/e2e',
-  
+
   // Test execution settings
   fullyParallel: true,
-  forbidOnly: !!process.env.CI,
+  forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
-  
+
   // Reporting
-  reporter: [
-    ['html'],
-    ['list'],
-    ...(process.env.CI ? [['github'] as const] : []),
-  ],
-  
+  reporter: [['html'], ['list'], ...(process.env.CI ? [['github'] as const] : [])],
+
   // Test timeout - increased for AI tests that may take longer
   timeout: 120 * 1000, // 2 minutes for AI tests
   expect: {
     timeout: 10000, // 10 seconds for assertions
   },
-  
+
   use: {
     // Base URL for all tests
     baseURL,
-    
+
     // Trace and debugging
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    
+
     // Viewport
     viewport: { width: 1280, height: 720 },
-    
+
     // Action timeout
     actionTimeout: 10000,
   },
@@ -88,4 +108,3 @@ export default defineConfig({
       }
     : {}),
 });
-

@@ -42,9 +42,9 @@ function request(port, method, urlPath, { token, body } = {}) {
             : {}),
         },
       },
-      (res) => {
+      res => {
         const chunks = [];
-        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('data', chunk => chunks.push(chunk));
         res.on('end', () => {
           const text = Buffer.concat(chunks).toString('utf8');
           let parsed = text;
@@ -58,7 +58,9 @@ function request(port, method, urlPath, { token, body } = {}) {
       }
     );
     req.on('error', reject);
-    if (payload) req.write(payload);
+    if (payload) {
+      req.write(payload);
+    }
     req.end();
   });
 }
@@ -81,7 +83,7 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
     await pool.query(schema);
 
     const dbExports = require('../../backend/db');
-    dbExports.supabase.auth.getUser = async (token) => {
+    dbExports.supabase.auth.getUser = async token => {
       try {
         const payload = jwt.verify(token, JWT_SECRET);
         return {
@@ -113,7 +115,7 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
     app.use('/api/panel-layout', panelLayoutRoutes);
     app.use('/api/ai-automation', aiAutomationRoutes);
 
-    await new Promise((resolve) => {
+    await new Promise(resolve => {
       server = app.listen(0, '127.0.0.1', resolve);
     });
     port = server.address().port;
@@ -124,16 +126,24 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
     console.log = originalLog;
     console.info = originalInfo;
     if (server) {
-      await new Promise((resolve) => server.close(resolve));
+      await new Promise(resolve => {
+        server.close(resolve);
+      });
     }
     try {
       const dbExports = require('../../backend/db');
-      if (dbExports.pool) await dbExports.pool.end();
+      if (dbExports.pool) {
+        await dbExports.pool.end();
+      }
     } catch (_error) {
       // Pool may already be closed.
     }
-    if (pool) await pool.end();
-    if (cluster) await cluster.stop();
+    if (pool) {
+      await pool.end();
+    }
+    if (cluster) {
+      await cluster.stop();
+    }
   });
 
   test('duplicate panel_layouts rows merge and project_id becomes unique', async () => {
@@ -143,10 +153,11 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
       `INSERT INTO users (id, email, display_name, subscription) VALUES ($1, $2, $3, 'basic')`,
       [userId, 'dup@example.test', 'Dup Owner']
     );
-    await pool.query(
-      `INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`,
-      [projectId, userId, 'Duplicate Layout Project']
-    );
+    await pool.query(`INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`, [
+      projectId,
+      userId,
+      'Duplicate Layout Project',
+    ]);
     await pool.query(
       `INSERT INTO panel_layouts (id, project_id, panels, last_updated)
        VALUES
@@ -167,16 +178,17 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
     );
     await pool.query(migration);
 
-    const rows = await pool.query('SELECT panels FROM panel_layouts WHERE project_id = $1', [projectId]);
+    const rows = await pool.query('SELECT panels FROM panel_layouts WHERE project_id = $1', [
+      projectId,
+    ]);
     expect(rows.rowCount).toBe(1);
-    const ids = rows.rows[0].panels.map((panel) => panel.id).sort();
+    const ids = rows.rows[0].panels.map(panel => panel.id).sort();
     expect(ids).toEqual(['panel-new', 'panel-old']);
 
     await expect(
-      pool.query(
-        `INSERT INTO panel_layouts (project_id, panels) VALUES ($1, '[]'::jsonb)`,
-        [projectId]
-      )
+      pool.query(`INSERT INTO panel_layouts (project_id, panels) VALUES ($1, '[]'::jsonb)`, [
+        projectId,
+      ])
     ).rejects.toThrow(/unique|duplicate/i);
   });
 
@@ -188,10 +200,11 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
       `INSERT INTO users (id, email, display_name, subscription) VALUES ($1, $2, $3, 'basic')`,
       [OWNER_ID, 'owner@example.test', 'Owner']
     );
-    await pool.query(
-      `INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`,
-      [PROJECT_ID, OWNER_ID, 'Concurrent Move Project']
-    );
+    await pool.query(`INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`, [
+      PROJECT_ID,
+      OWNER_ID,
+      'Concurrent Move Project',
+    ]);
 
     const panels = Array.from({ length: 50 }, (_, index) => ({
       id: `panel-${index}`,
@@ -201,10 +214,10 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
       height: 10,
       rotation: 0,
     }));
-    await pool.query(
-      `INSERT INTO panel_layouts (project_id, panels) VALUES ($1, $2::jsonb)`,
-      [PROJECT_ID, JSON.stringify(panels)]
-    );
+    await pool.query(`INSERT INTO panel_layouts (project_id, panels) VALUES ($1, $2::jsonb)`, [
+      PROJECT_ID,
+      JSON.stringify(panels),
+    ]);
 
     const responses = await Promise.all(
       panels.map((panel, index) =>
@@ -219,18 +232,66 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
       )
     );
 
-    const successes = responses.filter((response) => response.status === 200 && response.body && response.body.success);
+    const successes = responses.filter(
+      response => response.status === 200 && response.body && response.body.success
+    );
     expect(successes).toHaveLength(50);
 
-    const saved = await pool.query('SELECT panels FROM panel_layouts WHERE project_id = $1', [PROJECT_ID]);
+    const saved = await pool.query('SELECT panels FROM panel_layouts WHERE project_id = $1', [
+      PROJECT_ID,
+    ]);
     const savedPanels = saved.rows[0].panels;
     expect(savedPanels).toHaveLength(50);
     for (let index = 0; index < 50; index += 1) {
-      const panel = savedPanels.find((entry) => entry.id === `panel-${index}`);
+      const panel = savedPanels.find(entry => entry.id === `panel-${index}`);
       expect(panel).toBeTruthy();
       expect(panel.x).toBe(1000 + index);
       expect(panel.y).toBe(2000 + index);
     }
+  });
+
+  test('10 simultaneous first writes create one layout with 10 panels', async () => {
+    console.log = () => {};
+    console.info = () => {};
+
+    const userId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+    const projectId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+    await pool.query(
+      `INSERT INTO users (id, email, display_name, subscription) VALUES ($1, $2, $3, 'basic')`,
+      [userId, 'first-write@example.test', 'First Write Owner']
+    );
+    await pool.query(`INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`, [
+      projectId,
+      userId,
+      'First Write Project',
+    ]);
+
+    const token = signUser(userId, 'first-write@example.test');
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, (_, index) =>
+        request(port, 'POST', '/api/panel-layout/create-panel', {
+          token,
+          body: {
+            projectId,
+            panelData: {
+              panelNumber: `FW-${index + 1}`,
+              x: index,
+              y: index,
+              width: 10,
+              height: 10,
+            },
+          },
+        })
+      )
+    );
+
+    expect(responses.map(response => response.status)).toEqual(Array(10).fill(200));
+
+    const layouts = await pool.query('SELECT panels FROM panel_layouts WHERE project_id = $1', [
+      projectId,
+    ]);
+    expect(layouts.rowCount).toBe(1);
+    expect(layouts.rows[0].panels).toHaveLength(10);
   });
 
   test('40 users making 100 moves each are never rate limited', async () => {
@@ -247,14 +308,15 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
         `INSERT INTO users (id, email, display_name, subscription) VALUES ($1, $2, $3, 'basic')`,
         [userId, email, `User ${userIndex}`]
       );
-      await pool.query(
-        `INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`,
-        [projectId, userId, `Project ${userIndex}`]
-      );
-      await pool.query(
-        `INSERT INTO panel_layouts (project_id, panels) VALUES ($1, $2::jsonb)`,
-        [projectId, JSON.stringify([{ id: `move-panel-${userIndex}`, x: 0, y: 0, width: 10, height: 10 }])]
-      );
+      await pool.query(`INSERT INTO projects (id, user_id, name) VALUES ($1, $2, $3)`, [
+        projectId,
+        userId,
+        `Project ${userIndex}`,
+      ]);
+      await pool.query(`INSERT INTO panel_layouts (project_id, panels) VALUES ($1, $2::jsonb)`, [
+        projectId,
+        JSON.stringify([{ id: `move-panel-${userIndex}`, x: 0, y: 0, width: 10, height: 10 }]),
+      ]);
       users.push({
         userId,
         projectId,
@@ -265,7 +327,7 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
 
     const started = Date.now();
     const workerResults = await Promise.all(
-      users.map(async (user) => {
+      users.map(async user => {
         const statuses = [];
         for (let move = 0; move < 100; move += 1) {
           const response = await request(port, 'POST', '/api/panel-layout/move-panel', {
@@ -286,15 +348,20 @@ describe('Phase 7 exit tests against disposable Postgres', () => {
 
     const allStatuses = workerResults.flat();
     expect(allStatuses).toHaveLength(4000);
-    expect(allStatuses.filter((status) => status === 429)).toEqual([]);
-    expect(allStatuses.every((status) => status === 200)).toBe(true);
+    expect(allStatuses.filter(status => status === 429)).toEqual([]);
+    expect(allStatuses.every(status => status === 200)).toBe(true);
   });
 
   test('basic users cannot run layout automation and metadata cannot raise the tier', async () => {
-    const response = await request(port, 'POST', `/api/ai-automation/${PROJECT_ID}/optimize-panels`, {
-      token: ownerToken,
-      body: { optimizationSettings: { mode: 'material' } },
-    });
+    const response = await request(
+      port,
+      'POST',
+      `/api/ai-automation/${PROJECT_ID}/optimize-panels`,
+      {
+        token: ownerToken,
+        body: { optimizationSettings: { mode: 'material' } },
+      }
+    );
     expect(response.status).toBe(403);
     expect(response.body.requiredTier).toBe('premium');
 

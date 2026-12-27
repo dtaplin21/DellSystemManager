@@ -129,6 +129,7 @@ def install_flask_stubs():
     pydantic = _ensure_module("pydantic")
     pydantic.BaseModel = _BaseModel
     pydantic.Field = _Field
+    pydantic.PrivateAttr = _Field
 
     class _BaseTool:
         name = ""

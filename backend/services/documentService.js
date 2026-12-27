@@ -37,24 +37,29 @@ class DocumentService {
       const callerUserId = access && (access.userId || access.user_id);
 
       if (!callerUserId) {
-        console.warn(`[DOCUMENT SERVICE] Refusing document text load without caller ownership for ${documentId}`);
+        console.warn(
+          `[DOCUMENT SERVICE] Refusing document text load without caller ownership for ${documentId}`
+        );
         return null;
       }
 
       const supabase = getDocumentsTableClient(access);
-      
+
       // First try to get from database
       const { data: document, error } = await supabase
         .from('documents')
         .select('text_content, path, name, project_id, projectId')
         .eq('id', documentId)
         .single();
-      
+
       if (error) {
-        console.warn(`[DOCUMENT SERVICE] Database error for document ${documentId}:`, error.message);
+        console.warn(
+          `[DOCUMENT SERVICE] Database error for document ${documentId}:`,
+          error.message
+        );
         return null;
       }
-      
+
       if (!document) {
         console.warn(`[DOCUMENT SERVICE] Document not found: ${documentId}`);
         return null;
@@ -71,13 +76,13 @@ class DocumentService {
         console.warn(`[DOCUMENT SERVICE] Caller is not authorized for document ${documentId}`);
         return null;
       }
-      
+
       // If text content is already stored in database, return it
       if (document.text_content) {
         console.log(`[DOCUMENT SERVICE] Found text content in database for: ${document.name}`);
         return document.text_content;
       }
-      
+
       // If no text content in database, try to extract from a confined project file
       if (document.path) {
         const confinedPath = confineDocumentPath(documentProjectId, document.path);
@@ -87,30 +92,29 @@ class DocumentService {
         }
         console.log(`[DOCUMENT SERVICE] Extracting text from file: ${confinedPath}`);
         const extractedText = await this.extractTextFromFile(confinedPath);
-        
+
         if (extractedText) {
           // Update database with extracted text
           await this.updateDocumentText(documentId, extractedText, access);
           return extractedText;
         }
       }
-      
+
       console.warn(`[DOCUMENT SERVICE] No text content available for document: ${documentId}`);
       return null;
-      
     } catch (error) {
       console.error(`[DOCUMENT SERVICE] Error getting document text for ${documentId}:`, error);
       return null;
     }
   }
-  
+
   /**
    * Extract text from file based on file type
    */
   async extractTextFromFile(filePath) {
     try {
       const fileExtension = path.extname(filePath).toLowerCase();
-      
+
       switch (fileExtension) {
         case '.txt':
           return await this.extractTextFromTxt(filePath);
@@ -130,7 +134,7 @@ class DocumentService {
       return null;
     }
   }
-  
+
   /**
    * Extract text from TXT file
    */
@@ -143,7 +147,7 @@ class DocumentService {
       return null;
     }
   }
-  
+
   /**
    * Extract text from PDF file
    */
@@ -159,7 +163,7 @@ class DocumentService {
       return '[PDF content - text extraction not available]';
     }
   }
-  
+
   /**
    * Extract text from DOCX file
    */
@@ -180,111 +184,116 @@ class DocumentService {
    */
   async extractTextFromExcel(filePath) {
     try {
-      // Use xlsx library if available, otherwise return placeholder
-      const xlsx = require('xlsx');
-      const workbook = xlsx.readFile(filePath);
-      const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-      
-      // Convert to JSON for structured data
-      const jsonData = xlsx.utils.sheet_to_json(worksheet);
-      
-      // Get cell range for raw text extraction
-      const range = xlsx.utils.decode_range(worksheet['!ref'] || 'A1');
+      const { readFirstSheetObjectsFromFile } = require('./spreadsheet');
+      const {
+        workbook,
+        worksheet,
+        matrix,
+        rows: jsonData,
+      } = await readFirstSheetObjectsFromFile(filePath);
+      const sheetName = worksheet ? worksheet.name : '';
+      const columnCount = matrix[0] ? matrix[0].length : 0;
       let rawText = '';
-      
-      // Extract text from each cell with better formatting
-      for (let row = range.s.r; row <= range.e.r; row++) {
-        for (let col = range.s.c; col <= range.e.c; col++) {
-          const cellAddress = xlsx.utils.encode_cell({ r: row, c: col });
-          const cell = worksheet[cellAddress];
-          if (cell && cell.v !== undefined) {
-            rawText += cell.v.toString() + '\t';
-          } else {
-            rawText += '\t';
-          }
-        }
-        rawText += '\n';
-      }
-      
+      matrix.forEach(row => {
+        rawText += `${row.map(cell => (cell === null || cell === undefined ? '' : String(cell))).join('\t')}\n`;
+      });
+
       // Enhanced Excel content for better AI analysis
       let extractedText = `=== EXCEL FILE ANALYSIS ===\n\n`;
       extractedText += `File: ${path.basename(filePath)}\n`;
       extractedText += `Sheet: ${sheetName}\n`;
       extractedText += `Total Rows: ${jsonData.length}\n`;
-      extractedText += `Total Columns: ${range.e.c - range.s.c + 1}\n`;
-      extractedText += `Range: ${worksheet['!ref'] || 'A1'}\n`;
-      extractedText += `Available Sheets: ${workbook.SheetNames.join(', ')}\n\n`;
-      
+      extractedText += `Total Columns: ${columnCount}\n`;
+      extractedText += `Range: A1:${columnCount}x${matrix.length}\n`;
+      extractedText += `Available Sheets: ${workbook.worksheets.map(sheet => sheet.name).join(', ')}\n\n`;
+
       // Add column headers if available
       if (jsonData.length > 0) {
         const headers = Object.keys(jsonData[0]);
         extractedText += `Column Headers: ${headers.join(', ')}\n\n`;
       }
-      
+
       // Add structured data with better formatting
       extractedText += `=== STRUCTURED DATA ===\n`;
       extractedText += JSON.stringify(jsonData, null, 2);
       extractedText += `\n\n=== RAW TEXT CONTENT ===\n`;
       extractedText += rawText || 'No raw text content available';
-      
+
       // Add data summary for AI analysis
       extractedText += `\n\n=== DATA SUMMARY ===\n`;
       extractedText += `- Total data rows: ${jsonData.length}\n`;
       extractedText += `- Data types present: ${this.analyzeDataTypes(jsonData)}\n`;
       extractedText += `- Numeric values: ${this.countNumericValues(jsonData)}\n`;
       extractedText += `- Text values: ${this.countTextValues(jsonData)}\n`;
-      
+
       return extractedText;
     } catch (error) {
-      console.warn(`[DOCUMENT SERVICE] Excel parsing not available for ${filePath}:`, error.message);
+      console.warn(
+        `[DOCUMENT SERVICE] Excel parsing not available for ${filePath}:`,
+        error.message
+      );
       return '[Excel content - text extraction not available]';
     }
   }
 
   // Helper methods for Excel analysis
   analyzeDataTypes(jsonData) {
-    if (!jsonData || jsonData.length === 0) return 'No data';
-    
+    if (!jsonData || jsonData.length === 0) {
+      return 'No data';
+    }
+
     const types = new Set();
     jsonData.forEach(row => {
       Object.values(row).forEach(value => {
-        if (typeof value === 'number') types.add('numeric');
-        else if (typeof value === 'string') types.add('text');
-        else if (typeof value === 'boolean') types.add('boolean');
-        else if (value === null || value === undefined) types.add('empty');
+        if (typeof value === 'number') {
+          types.add('numeric');
+        } else if (typeof value === 'string') {
+          types.add('text');
+        } else if (typeof value === 'boolean') {
+          types.add('boolean');
+        } else if (value === null || value === undefined) {
+          types.add('empty');
+        }
       });
     });
-    
+
     return Array.from(types).join(', ');
   }
 
   countNumericValues(jsonData) {
-    if (!jsonData || jsonData.length === 0) return 0;
-    
+    if (!jsonData || jsonData.length === 0) {
+      return 0;
+    }
+
     let count = 0;
     jsonData.forEach(row => {
       Object.values(row).forEach(value => {
-        if (typeof value === 'number') count++;
+        if (typeof value === 'number') {
+          count++;
+        }
       });
     });
-    
+
     return count;
   }
 
   countTextValues(jsonData) {
-    if (!jsonData || jsonData.length === 0) return 0;
-    
+    if (!jsonData || jsonData.length === 0) {
+      return 0;
+    }
+
     let count = 0;
     jsonData.forEach(row => {
       Object.values(row).forEach(value => {
-        if (typeof value === 'string') count++;
+        if (typeof value === 'string') {
+          count++;
+        }
       });
     });
-    
+
     return count;
   }
-  
+
   /**
    * Update document text content in database
    */
@@ -295,7 +304,7 @@ class DocumentService {
         .from('documents')
         .update({ text_content: textContent })
         .eq('id', documentId);
-      
+
       if (error) {
         console.error(`[DOCUMENT SERVICE] Error updating document text for ${documentId}:`, error);
       } else {
@@ -305,7 +314,7 @@ class DocumentService {
       console.error(`[DOCUMENT SERVICE] Error updating document text:`, error);
     }
   }
-  
+
   /**
    * Get documents for a project with text content
    */
@@ -313,13 +322,17 @@ class DocumentService {
     try {
       const callerUserId = access && (access.userId || access.user_id);
       if (!projectId || !callerUserId) {
-        console.warn(`[DOCUMENT SERVICE] Refusing project document load without caller ownership for ${projectId}`);
+        console.warn(
+          `[DOCUMENT SERVICE] Refusing project document load without caller ownership for ${projectId}`
+        );
         return [];
       }
 
       const ownedProject = await findOwnedProject(projectId, callerUserId);
       if (!ownedProject) {
-        console.warn(`[DOCUMENT SERVICE] Caller is not authorized for project documents ${projectId}`);
+        console.warn(
+          `[DOCUMENT SERVICE] Caller is not authorized for project documents ${projectId}`
+        );
         return [];
       }
 
@@ -329,15 +342,15 @@ class DocumentService {
         .select('id, name, text_content, path, uploaded_at')
         .eq('project_id', projectId)
         .order('uploaded_at', { ascending: false });
-      
+
       if (error) {
         console.error(`[DOCUMENT SERVICE] Error fetching project documents:`, error);
         return [];
       }
-      
+
       // Enhance documents with text content if missing
       const enhancedDocuments = await Promise.all(
-        documents.map(async (doc) => {
+        documents.map(async doc => {
           if (!doc.text_content && doc.id) {
             const textContent = await this.getDocumentText(doc.id, {
               projectId,
@@ -347,16 +360,16 @@ class DocumentService {
             });
             return {
               ...doc,
-              text: textContent
+              text: textContent,
             };
           }
           return {
             ...doc,
-            text: doc.text_content
+            text: doc.text_content,
           };
         })
       );
-      
+
       return enhancedDocuments;
     } catch (error) {
       console.error(`[DOCUMENT SERVICE] Error getting project documents:`, error);
@@ -365,4 +378,4 @@ class DocumentService {
   }
 }
 
-module.exports = new DocumentService(); 
+module.exports = new DocumentService();

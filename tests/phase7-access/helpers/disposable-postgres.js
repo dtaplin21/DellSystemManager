@@ -43,9 +43,12 @@ function getFreePort() {
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
       const port = address && address.port;
-      server.close((error) => {
-        if (error) reject(error);
-        else resolve(port);
+      server.close(error => {
+        if (error) {
+          reject(error);
+        } else {
+          resolve(port);
+        }
       });
     });
     server.on('error', reject);
@@ -53,6 +56,17 @@ function getFreePort() {
 }
 
 async function startDisposablePostgres() {
+  const externalUrl = process.env.PHASE7_DATABASE_URL || process.env.CI_DATABASE_URL;
+  if (externalUrl) {
+    return {
+      binDir: null,
+      dataDir: null,
+      port: null,
+      databaseUrl: externalUrl,
+      async stop() {},
+    };
+  }
+
   const binDir = findPgBinDir();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phase7-pg-'));
   const port = await getFreePort();

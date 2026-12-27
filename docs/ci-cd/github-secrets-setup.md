@@ -9,12 +9,14 @@ This guide explains how to configure GitHub Actions secrets for CI/CD workflows.
 These are required for E2E tests to authenticate:
 
 #### `TEST_USER_EMAIL`
+
 - **Description**: Email address for the test user account
 - **Example**: `playwright-e2e-1767906508@example.com`
 - **Required**: Yes (for E2E tests)
 - **Where to get**: Create a test user in your Supabase project
 
 #### `TEST_USER_PASSWORD`
+
 - **Description**: Password for the test user account
 - **Example**: `YOUR_TEST_PASSWORD`
 - **Required**: Yes (for E2E tests)
@@ -23,12 +25,14 @@ These are required for E2E tests to authenticate:
 ### 2. Test Configuration (Optional)
 
 #### `PLAYWRIGHT_TEST_BASE_URL`
+
 - **Description**: Base URL for Playwright tests
-- **Default**: `https://dellsystemmanager.vercel.app`
-- **Required**: No (has default)
-- **When to override**: If testing against staging or local environment
+- **Default**: none; CI refuses to run against production
+- **Required**: Yes for CI browser tests
+- **When to override**: Point this at the staging site, never production
 
 #### `RUN_LIVE_AI_TESTS`
+
 - **Description**: Enable live AI service tests (makes real API calls)
 - **Default**: `false`
 - **Required**: No
@@ -38,12 +42,14 @@ These are required for E2E tests to authenticate:
 ### 3. Service URLs (Optional)
 
 #### `BACKEND_URL`
+
 - **Description**: Backend service URL for keep-alive pings
 - **Default**: `https://geosyntec-backend-ugea.onrender.com`
 - **Required**: No (has default)
 - **Used by**: Keep-alive workflow
 
 #### `AI_SERVICE_URL`
+
 - **Description**: AI service URL for keep-alive pings
 - **Default**: `https://geosyntec-backend.onrender.com`
 - **Required**: No (has default)
@@ -126,6 +132,7 @@ Create a test workflow or check existing workflow runs:
 **Problem**: `TEST_USER_EMAIL` or `TEST_USER_PASSWORD` not set or incorrect
 
 **Solution**:
+
 1. Verify secrets are set in GitHub
 2. Check test user exists in Supabase
 3. Verify credentials are correct
@@ -135,6 +142,7 @@ Create a test workflow or check existing workflow runs:
 **Problem**: `PLAYWRIGHT_TEST_BASE_URL` pointing to wrong URL
 
 **Solution**:
+
 1. Check the URL is accessible
 2. Verify the URL matches your deployment
 3. Update secret if needed
@@ -144,6 +152,7 @@ Create a test workflow or check existing workflow runs:
 **Problem**: `BACKEND_URL` or `AI_SERVICE_URL` incorrect
 
 **Solution**:
+
 1. Verify service URLs are correct
 2. Check services are running
 3. Update secrets if URLs changed
@@ -153,7 +162,9 @@ Create a test workflow or check existing workflow runs:
 - [ ] Create test user in Supabase
 - [ ] Set `TEST_USER_EMAIL` secret
 - [ ] Set `TEST_USER_PASSWORD` secret
-- [ ] (Optional) Set `PLAYWRIGHT_TEST_BASE_URL` if using custom URL
+- [ ] Set `PLAYWRIGHT_TEST_BASE_URL` to the staging site
+- [ ] Set `PLAYWRIGHT_BACKEND_URL` to the staging backend
+- [ ] Set `PLAYWRIGHT_AI_SERVICE_URL` to the staging AI service
 - [ ] (Optional) Set `RUN_LIVE_AI_TESTS` to `true` if needed
 - [ ] Verify secrets are set correctly
 - [ ] Test workflow runs successfully
@@ -181,4 +192,3 @@ gh secret list
 - Check workflow logs: `https://github.com/dtaplin21/DellSystemManager/actions`
 - Review test documentation: `tests/README.md`
 - Check Playwright config: `playwright.config.ts`
-

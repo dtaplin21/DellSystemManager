@@ -1048,13 +1048,19 @@ class DellSystemAIService:
         )
         return tools
 
-    def get_orchestrator(self, user_id: str, user_tier: str):
+    def _build_request_tools(self, tool_auth: Optional[str]) -> Dict[str, BaseTool]:
+        """Create tools for one request so login tokens are never shared between users."""
+        request_tools = self._initialize_tools()
+        bind_tool_auth(request_tools, tool_auth)
+        return request_tools
+
+    def get_orchestrator(self, user_id: str, user_tier: str, tools: Optional[Dict[str, BaseTool]] = None):
         """Get workflow orchestrator for the user"""
         return WorkflowOrchestrator(
             user_id,
             user_tier,
             self.cost_optimizer,
-            self.tools,
+            tools if tools is not None else self.tools,
             self.context_store,
         )
 
@@ -1104,9 +1110,9 @@ class DellSystemAIService:
             logger.error(f"Error handling query: {e}")
             return {"error": str(e), "fallback": True}
 
-    def _create_agent_for_task(self, model_name: str, complexity: TaskComplexity, requires_browser_tools: bool = False):
+    def _create_agent_for_task(self, model_name: str, complexity: TaskComplexity, requires_browser_tools: bool = False, tools: Optional[Dict[str, BaseTool]] = None):
         """Create an appropriate agent for the given task complexity"""
-        tools = list(self.tools.values())
+        tools = list((tools if tools is not None else self.tools).values())
 
         try:
             # CRITICAL: Force GPT-4o for browser tool tasks
@@ -1305,7 +1311,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
         """Handle chat messages with pre-flight automation and intelligent model routing"""
         context = context or {}
         tool_auth = tool_auth or extract_tool_auth_token(context=context)
-        bind_tool_auth(self.tools, tool_auth)
+        request_tools = self._build_request_tools(tool_auth)
         context = strip_auth_secrets(context)
         logger.info(f"[handle_chat_message] Processing chat message from user {user_id} (tier: {user_tier})")
         
@@ -1368,13 +1374,10 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                 try:
                     # STEP 1: Navigation
                     logger.info(f"[handle_chat_message] ═══ STEP 1: NAVIGATION ═══")
-                    nav_tool = self.tools.get("browser_navigate")
+                    nav_tool = request_tools.get("browser_navigate")
                     if nav_tool:
-                        # Set auth token and frontend URL for navigation
-                        if tool_auth and hasattr(nav_tool, '_auth_token'):
-                            nav_tool._auth_token = tool_auth
-                        if hasattr(nav_tool, '_frontend_url'):
-                            nav_tool._frontend_url = frontend_url
+                        # Set frontend URL for navigation
+                        nav_tool._frontend_url = frontend_url
                         
                         navigation_result = await nav_tool._arun(
                             action="navigate",
@@ -1409,7 +1412,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                     
                     # STEP 2: Screenshot
                     logger.info(f"[handle_chat_message] ═══ STEP 2: SCREENSHOT ═══")
-                    screenshot_tool = self.tools.get("browser_screenshot")
+                    screenshot_tool = request_tools.get("browser_screenshot")
                     screenshot_success = False
                     if screenshot_tool and nav_success:
                         try:
@@ -1429,7 +1432,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                     
                     # STEP 3: Panel Extraction
                     logger.info(f"[handle_chat_message] ═══ STEP 3: PANEL EXTRACTION ═══")
-                    extraction_tool = self.tools.get("browser_extract")
+                    extraction_tool = request_tools.get("browser_extract")
                     extraction_success = False
                     if extraction_tool and nav_success:
                         try:
@@ -1493,7 +1496,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                 logger.info(f"[handle_chat_message] Routing browser tool task to multi-agent workflow")
                 
                 try:
-                    orchestrator = self.get_orchestrator(user_id, user_tier)
+                    orchestrator = self.get_orchestrator(user_id, user_tier, tools=request_tools)
                     
                     # Extract requested actions from user message
                     requested_actions = self._extract_requested_actions(message)
@@ -1568,14 +1571,14 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
             
             # Non-browser tasks OR fallback: use single agent
             logger.info(f"[handle_chat_message] Creating single agent with model: {optimal_model}, requires_browser_tools: {requires_browser_tools}")
-            agent = self._create_agent_for_task(optimal_model, complexity, requires_browser_tools)
+            agent = self._create_agent_for_task(optimal_model, complexity, requires_browser_tools, tools=request_tools)
             logger.info(f"[handle_chat_message] Agent created with {len(agent.tools)} tools")
             logger.info(f"[handle_chat_message] Agent tools: {[tool.name if hasattr(tool, 'name') else str(tool) for tool in agent.tools]}")
             
             # Build query with enforcement for browser tools
             if requires_browser_tools:
                 # Add critical instructions to the query
-                browser_tools_available = [name for name in self.tools.keys() if name.startswith("browser_")]
+                browser_tools_available = [name for name in request_tools.keys() if name.startswith("browser_")]
                 
                 # Clean context to remove None/undefined values that can't be serialized
                 cleaned_context = strip_auth_secrets({k: v for k, v in enhanced_context.items() if v is not None})
@@ -1634,16 +1637,16 @@ IMPORTANT TOOL USAGE RULES:
             
             if requires_browser_tools:
                 logger.info(f"[handle_chat_message] Visual layout question detected - expecting browser automation usage")
-                browser_tools_available = [name for name in self.tools.keys() if name.startswith("browser_")]
+                browser_tools_available = [name for name in request_tools.keys() if name.startswith("browser_")]
                 logger.info(f"[handle_chat_message] Available browser tools: {browser_tools_available}")
             
             logger.info(f"[handle_chat_message] Total tools available: {len(agent.tools)}")
-            logger.info(f"[handle_chat_message] All tool names: {[name for name in self.tools.keys()]}")
+            logger.info(f"[handle_chat_message] All tool names: {[name for name in request_tools.keys()]}")
             
             # Log tool details for debugging
             for tool_name in ["browser_navigate", "browser_interact", "browser_extract", "browser_screenshot"]:
-                if tool_name in self.tools:
-                    tool = self.tools[tool_name]
+                if tool_name in request_tools:
+                    tool = request_tools[tool_name]
                     logger.info(f"[handle_chat_message] Browser tool '{tool_name}': description={getattr(tool, 'description', 'N/A')}")
                     if hasattr(tool, 'args_schema'):
                         logger.info(f"[handle_chat_message] Tool Arguments: {getattr(tool.args_schema, 'schema', {})}")

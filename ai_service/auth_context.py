@@ -43,7 +43,7 @@ def strip_auth_secrets(value: Any) -> Any:
 
 
 def bind_tool_auth(tools: Optional[Dict[str, Any]], auth_token: Optional[str]) -> None:
-    if not tools or not auth_token:
+    if not tools:
         return
     for tool in tools.values():
         if hasattr(tool, "_auth_token"):

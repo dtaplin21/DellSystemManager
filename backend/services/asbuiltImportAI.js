@@ -1,4 +1,4 @@
-const xlsx = require('xlsx');
+const { readFirstSheetMatrix } = require('./spreadsheet');
 const { Pool } = require('pg');
 const OpenAI = require('openai');
 const DuplicateDetectionService = require('./duplicateDetectionService');
@@ -18,13 +18,15 @@ class AsbuiltImportAI {
   constructor() {
     this.pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false }
+      ssl: { rejectUnauthorized: false },
     });
 
     // Initialize Claude Haiku (fast & cheap)
-    this.openai = process.env.OPENAI_API_KEY ? new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY
-    }) : null;
+    this.openai = process.env.OPENAI_API_KEY
+      ? new OpenAI({
+          apiKey: process.env.OPENAI_API_KEY,
+        })
+      : null;
 
     // Initialize new services
     this.duplicateDetectionService = new DuplicateDetectionService();
@@ -38,7 +40,7 @@ class AsbuiltImportAI {
       nonPlacement: 0,
       skipped: 0,
       overrides: 0,
-      byDomain: {}
+      byDomain: {},
     };
 
     this.promptTemplates = {
@@ -48,19 +50,74 @@ class AsbuiltImportAI {
       repairs: repairsPrompt,
       destructive: destructivePrompt,
       trial_weld: generalPrompt,
-      default: generalPrompt
+      default: generalPrompt,
     };
 
     this.schedulePatternRefresh();
 
     // Canonical field definitions per domain
     this.canonicalFields = {
-      panel_placement: ['panelNumber', 'rollNumber', 'dateTime', 'location', 'coordinates', 'notes', 'weatherComments', 'length', 'width'],
-      panel_seaming: ['panelNumber', 'seamId', 'dateTime', 'seamType', 'temperature', 'operator', 'seamerInitials', 'machineNumber', 'wedgeTemp', 'vboxPassFail'],
-      non_destructive: ['panelNumber', 'testId', 'testType', 'result', 'dateTime', 'inspector', 'operatorInitials', 'vboxPassFail'],
-      trial_weld: ['panelNumber', 'weldId', 'material', 'temperature', 'result', 'dateTime', 'passFail'],
-      repairs: ['panelNumber', 'repairId', 'issueType', 'description', 'dateTime', 'technician', 'repairId'],
-      destructive: ['panelNumber', 'sampleId', 'testType', 'result', 'dateTime', 'lab', 'testerInitials', 'passFail']
+      panel_placement: [
+        'panelNumber',
+        'rollNumber',
+        'dateTime',
+        'location',
+        'coordinates',
+        'notes',
+        'weatherComments',
+        'length',
+        'width',
+      ],
+      panel_seaming: [
+        'panelNumber',
+        'seamId',
+        'dateTime',
+        'seamType',
+        'temperature',
+        'operator',
+        'seamerInitials',
+        'machineNumber',
+        'wedgeTemp',
+        'vboxPassFail',
+      ],
+      non_destructive: [
+        'panelNumber',
+        'testId',
+        'testType',
+        'result',
+        'dateTime',
+        'inspector',
+        'operatorInitials',
+        'vboxPassFail',
+      ],
+      trial_weld: [
+        'panelNumber',
+        'weldId',
+        'material',
+        'temperature',
+        'result',
+        'dateTime',
+        'passFail',
+      ],
+      repairs: [
+        'panelNumber',
+        'repairId',
+        'issueType',
+        'description',
+        'dateTime',
+        'technician',
+        'repairId',
+      ],
+      destructive: [
+        'panelNumber',
+        'sampleId',
+        'testType',
+        'result',
+        'dateTime',
+        'lab',
+        'testerInitials',
+        'passFail',
+      ],
     };
 
     // Explicit mapping rules (fast path - no AI needed)
@@ -69,98 +126,97 @@ class AsbuiltImportAI {
         'panel #': 'panelNumber',
         'panel number': 'panelNumber',
         'panel id': 'panelNumber',
-        'panel': 'panelNumber',
-        'date': 'dateTime',
-        'datetime': 'dateTime',
+        panel: 'panelNumber',
+        date: 'dateTime',
+        datetime: 'dateTime',
         'date/time': 'dateTime',
-        'location': 'location',
-        'notes': 'notes',
-        'comments': 'notes',
+        location: 'location',
+        notes: 'notes',
+        comments: 'notes',
         'panel location / comment': 'location',
         'panel location': 'location',
-        'comment': 'notes',
-        'weather': 'weatherComments',
+        comment: 'notes',
+        weather: 'weatherComments',
         'weather comments': 'weatherComments',
-        'length': 'length',
-        'width': 'width',
+        length: 'length',
+        width: 'width',
         'roll number': 'rollNumber',
         'roll #': 'rollNumber',
-        'roll': 'rollNumber',
+        roll: 'rollNumber',
         'roll id': 'rollNumber',
         'roll identifier': 'rollNumber',
-        'roll_number': 'rollNumber',
-        'roll-no': 'rollNumber'
+        roll_number: 'rollNumber',
+        'roll-no': 'rollNumber',
       },
       panel_seaming: {
         'panel #': 'panelNumber',
         'panel number': 'panelNumber',
         'panel numbers': 'panelNumber',
-        'panels': 'panelNumber',
+        panels: 'panelNumber',
         'seam id': 'seamId',
-        'date': 'dateTime',
-        'datetime': 'dateTime',
+        date: 'dateTime',
+        datetime: 'dateTime',
         'date/ time': 'dateTime',
         'seam type': 'seamType',
-        'temperature': 'temperature',
-        'temp': 'temperature',
+        temperature: 'temperature',
+        temp: 'temperature',
         'machine temp': 'temperature',
-        'operator': 'operator',
-        'seamer': 'operator',
+        operator: 'operator',
+        seamer: 'operator',
         'seamer initials': 'seamerInitials',
         'machine number': 'machineNumber',
         'machine #': 'machineNumber',
         'wedge temp': 'wedgeTemp',
-        'vbox': 'vboxPassFail',
+        vbox: 'vboxPassFail',
         'pass/fail': 'vboxPassFail',
-        'weather / comments': 'vboxPassFail'
+        'weather / comments': 'vboxPassFail',
       },
       non_destructive: {
         'panel #': 'panelNumber',
         'panel number': 'panelNumber',
         'test id': 'testId',
         'test type': 'testType',
-        'result': 'result',
-        'date': 'dateTime',
-        'inspector': 'inspector',
-        'operator': 'inspector',
+        result: 'result',
+        date: 'dateTime',
+        inspector: 'inspector',
+        operator: 'inspector',
         'operator initials': 'operatorInitials',
-        'vbox': 'vboxPassFail'
+        vbox: 'vboxPassFail',
       },
       trial_weld: {
         'panel #': 'panelNumber',
         'weld id': 'weldId',
-        'material': 'material',
-        'temperature': 'temperature',
-        'result': 'result',
+        material: 'material',
+        temperature: 'temperature',
+        result: 'result',
         'pass/fail': 'passFail',
-        'date': 'dateTime'
+        date: 'dateTime',
       },
       repairs: {
         'panel #': 'panelNumber',
         'panel number': 'panelNumber',
         'repair id': 'repairId',
         'issue type': 'issueType',
-        'type': 'issueType',
-        'description': 'description',
-        'desc': 'description',
-        'date': 'dateTime',
-        'technician': 'technician',
-        'tech': 'technician'
+        type: 'issueType',
+        description: 'description',
+        desc: 'description',
+        date: 'dateTime',
+        technician: 'technician',
+        tech: 'technician',
       },
       destructive: {
         'panel #': 'panelNumber',
         'panel number': 'panelNumber',
         'sample id': 'sampleId',
         'test type': 'testType',
-        'result': 'result',
-        'date': 'dateTime',
-        'lab': 'lab',
-        'technician': 'testerInitials',
-        'pass/fail': 'passFail'
-      }
+        result: 'result',
+        date: 'dateTime',
+        lab: 'lab',
+        technician: 'testerInitials',
+        'pass/fail': 'passFail',
+      },
     };
   }
-
 
   /**
    * Main import function - Production ready
@@ -170,18 +226,23 @@ class AsbuiltImportAI {
       return;
     }
 
-    this.patternRefreshInterval = setInterval(() => {
-      this.historicalPatternLearner
-        .learnFromCorrections()
-        .then(patterns => {
-          if (patterns && patterns.length) {
-            console.log(`🧠 [AI] Learned ${patterns.length} correction pattern(s) in the last 30 days`);
-          }
-        })
-        .catch(error => {
-          console.error('❌ [AI] Failed to refresh historical patterns', error.message);
-        });
-    }, 6 * 60 * 60 * 1000);
+    this.patternRefreshInterval = setInterval(
+      () => {
+        this.historicalPatternLearner
+          .learnFromCorrections()
+          .then(patterns => {
+            if (patterns && patterns.length) {
+              console.log(
+                `🧠 [AI] Learned ${patterns.length} correction pattern(s) in the last 30 days`
+              );
+            }
+          })
+          .catch(error => {
+            console.error('❌ [AI] Failed to refresh historical patterns', error.message);
+          });
+      },
+      6 * 60 * 60 * 1000
+    );
   }
 
   recordFilenameGateDecision(classification) {
@@ -210,14 +271,17 @@ class AsbuiltImportAI {
       }
     }
 
-    console.log(`📈 [AI][FilenameGate][Metrics]`, JSON.stringify({
-      total: this.filenameGateMetrics.total,
-      placement: this.filenameGateMetrics.placement,
-      nonPlacement: this.filenameGateMetrics.nonPlacement,
-      skipped: this.filenameGateMetrics.skipped,
-      overrides: this.filenameGateMetrics.overrides,
-      byDomain: this.filenameGateMetrics.byDomain
-    }));
+    console.log(
+      `📈 [AI][FilenameGate][Metrics]`,
+      JSON.stringify({
+        total: this.filenameGateMetrics.total,
+        placement: this.filenameGateMetrics.placement,
+        nonPlacement: this.filenameGateMetrics.nonPlacement,
+        skipped: this.filenameGateMetrics.skipped,
+        overrides: this.filenameGateMetrics.overrides,
+        byDomain: this.filenameGateMetrics.byDomain,
+      })
+    );
   }
 
   async importExcelData(fileBuffer, projectId, domain, userId, options = {}) {
@@ -232,27 +296,32 @@ class AsbuiltImportAI {
       const classificationContext = {
         requestedDomain: domain,
         overrideDomain: options.overrideDomain,
-        forcePlacement: options.forcePlacement
+        forcePlacement: options.forcePlacement,
       };
-      const classification = options.filenameClassification &&
-        options.filenameClassification.fileName === fileName
-        ? options.filenameClassification
-        : classifyFilename(fileName, classificationContext);
+      const classification =
+        options.filenameClassification && options.filenameClassification.fileName === fileName
+          ? options.filenameClassification
+          : classifyFilename(fileName, classificationContext);
 
       this.recordFilenameGateDecision(classification);
-      console.log(`🧭 [AI][FilenameGate] Decision`, JSON.stringify({
-        fileName,
-        requestedDomain: domain,
-        decision: classification.decision,
-        domain: classification.domain,
-        reason: classification.reason,
-        matchedRule: classification.matchedRule,
-        overrideApplied: classification.overrideApplied,
-        fallbackApplied: classification.fallbackApplied
-      }));
+      console.log(
+        `🧭 [AI][FilenameGate] Decision`,
+        JSON.stringify({
+          fileName,
+          requestedDomain: domain,
+          decision: classification.decision,
+          domain: classification.domain,
+          reason: classification.reason,
+          matchedRule: classification.matchedRule,
+          overrideApplied: classification.overrideApplied,
+          fallbackApplied: classification.fallbackApplied,
+        })
+      );
 
       if (classification.decision === 'non_placement' && !classification.shouldProcess) {
-        console.log(`⛔ [AI][FilenameGate] Skipping placement pipeline for ${fileName} (reason: ${classification.reason})`);
+        console.log(
+          `⛔ [AI][FilenameGate] Skipping placement pipeline for ${fileName} (reason: ${classification.reason})`
+        );
         return {
           success: true,
           records: [],
@@ -262,14 +331,14 @@ class AsbuiltImportAI {
           detectedDomain: null,
           usedAI: false,
           confidence: 0,
-          classifierDecision: classification
+          classifierDecision: classification,
         };
       }
 
       let detectedDomain = classification.domain || domain;
 
       // Step 1: Parse Excel file
-      const { headers, dataRows } = this.parseExcelFile(fileBuffer);
+      const { headers, dataRows } = await this.parseExcelFile(fileBuffer);
       console.log(`📊 [AI] Parsed ${dataRows.length} rows with ${headers.length} columns`);
 
       // Step 2: Detect domain if not provided
@@ -279,12 +348,20 @@ class AsbuiltImportAI {
       console.log(`🎯 [AI] Using domain: ${detectedDomain}`);
 
       // Step 3: Map headers to canonical fields
-      const { mappings, confidence, usedAI } = await this.mapHeaders(headers, detectedDomain, dataRows);
-      console.log(`📋 [AI] Mapped ${mappings.length} fields (confidence: ${(confidence * 100).toFixed(1)}%, AI: ${usedAI})`);
+      const { mappings, confidence, usedAI } = await this.mapHeaders(
+        headers,
+        detectedDomain,
+        dataRows
+      );
+      console.log(
+        `📋 [AI] Mapped ${mappings.length} fields (confidence: ${(confidence * 100).toFixed(1)}%, AI: ${usedAI})`
+      );
 
       // Step 4: Validate mappings
       if (!this.hasRequiredFields(mappings, detectedDomain)) {
-        throw new Error(`Missing required fields for domain ${detectedDomain}. Required: panelNumber`);
+        throw new Error(
+          `Missing required fields for domain ${detectedDomain}. Required: panelNumber`
+        );
       }
 
       // Step 5: Process rows with validation
@@ -295,11 +372,11 @@ class AsbuiltImportAI {
       for (let i = 0; i < dataRows.length; i++) {
         try {
           const record = await this.processRow(
-            dataRows[i], 
-            headers, 
-            mappings, 
-            detectedDomain, 
-            projectId, 
+            dataRows[i],
+            headers,
+            mappings,
+            detectedDomain,
+            projectId,
             userId
           );
 
@@ -330,19 +407,19 @@ class AsbuiltImportAI {
       // Step 6: Enhanced duplicate detection
       const panelNumbers = records.map(r => r.mappedData?.panelNumber).filter(Boolean);
       const duplicateCheck = await this.duplicateDetectionService.checkForDuplicates(
-        projectId, 
-        panelNumbers, 
+        projectId,
+        panelNumbers,
         detectedDomain,
         null,
         {
           userId,
-          accessToken: options.accessToken || options.token || null
+          accessToken: options.accessToken || options.token || null,
         }
       );
 
       console.log(`🔍 [AI] Duplicate check completed:`, {
         duplicates: duplicateCheck.duplicates.length,
-        conflicts: duplicateCheck.conflicts.length
+        conflicts: duplicateCheck.conflicts.length,
       });
 
       // Step 7: AI-powered similarity detection
@@ -354,7 +431,7 @@ class AsbuiltImportAI {
 
       console.log(`🤖 [AI] Similarity check completed:`, {
         similarRecords: similarityCheck.similarRecords.length,
-        confidence: similarityCheck.confidence
+        confidence: similarityCheck.confidence,
       });
 
       // Step 8: Filter out duplicates from records
@@ -363,12 +440,16 @@ class AsbuiltImportAI {
         return !duplicateCheck.duplicates.some(dup => dup.panelNumber === panelNumber);
       });
 
-      console.log(`🧹 [AI] Filtered records: ${records.length} → ${cleanRecords.length} (removed ${records.length - cleanRecords.length} duplicates)`);
+      console.log(
+        `🧹 [AI] Filtered records: ${records.length} → ${cleanRecords.length} (removed ${records.length - cleanRecords.length} duplicates)`
+      );
 
       // Step 9: Generate AI analysis
       const processingTime = Date.now() - startTime;
-      const averageConfidence = records.length > 0 ? 
-        records.reduce((sum, r) => sum + (r.ai_confidence || 0), 0) / records.length : 0;
+      const averageConfidence =
+        records.length > 0
+          ? records.reduce((sum, r) => sum + (r.ai_confidence || 0), 0) / records.length
+          : 0;
 
       const importResult = {
         records: cleanRecords,
@@ -378,7 +459,7 @@ class AsbuiltImportAI {
         aiConfidence: averageConfidence,
         detectedDomain,
         confidence,
-        usedAI
+        usedAI,
       };
 
       const fileMetadata = {
@@ -386,7 +467,7 @@ class AsbuiltImportAI {
         fileSize: fileBuffer.length,
         fileType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         processingTime,
-        uploadedAt: new Date().toISOString()
+        uploadedAt: new Date().toISOString(),
       };
 
       // Step 10: Generate comprehensive AI analysis
@@ -404,28 +485,30 @@ class AsbuiltImportAI {
         aiAnalysis = null;
       }
 
-      const safeAiAnalysis = aiAnalysis || this.duplicateDetectionService.createFallbackAnalysis(
-        importResult,
-        duplicateCheck.duplicates,
-        duplicateCheck.conflicts,
-        {
-          row: 0,
-          issue: aiAnalysis ? 'AI analysis returned empty result' : 'AI analysis unavailable',
-          severity: 'warning'
-        }
-      );
+      const safeAiAnalysis =
+        aiAnalysis ||
+        this.duplicateDetectionService.createFallbackAnalysis(
+          importResult,
+          duplicateCheck.duplicates,
+          duplicateCheck.conflicts,
+          {
+            row: 0,
+            issue: aiAnalysis ? 'AI analysis returned empty result' : 'AI analysis unavailable',
+            severity: 'warning',
+          }
+        );
 
       console.log(`🤖 [AI] AI analysis result:`, {
         aiAnalysis: safeAiAnalysis,
         isNull: safeAiAnalysis === null,
         isUndefined: safeAiAnalysis === undefined,
-        type: typeof safeAiAnalysis
+        type: typeof safeAiAnalysis,
       });
 
       console.log(`🤖 [AI] AI analysis completed:`, {
-        summary: safeAiAnalysis?.summary?.substring(0, 100) + '...',
+        summary: `${safeAiAnalysis?.summary?.substring(0, 100)}...`,
         dataQuality: safeAiAnalysis?.dataQuality?.score,
-        recommendations: safeAiAnalysis?.recommendations?.length
+        recommendations: safeAiAnalysis?.recommendations?.length,
       });
 
       // Step 11: Create import session and summary
@@ -436,7 +519,7 @@ class AsbuiltImportAI {
         sessionId: `session_${Date.now()}`,
         totalRecords: records.length,
         duplicatesFound: duplicateCheck.duplicates.length,
-        conflictsResolved: duplicateCheck.conflicts.length
+        conflictsResolved: duplicateCheck.conflicts.length,
       };
 
       const importSummary = await this.duplicateDetectionService.createImportSummary(
@@ -447,7 +530,7 @@ class AsbuiltImportAI {
 
       console.log(`📝 [AI] Import summary created:`, {
         sessionId: importSession.id,
-        breakdown: importSummary.breakdown
+        breakdown: importSummary.breakdown,
       });
 
       return {
@@ -456,7 +539,7 @@ class AsbuiltImportAI {
         duplicates: duplicateCheck.duplicates,
         conflicts: duplicateCheck.conflicts,
         summary: duplicateCheck.summary,
-        
+
         // NEW: AI Analysis and Insights
         aiAnalysis: {
           summary: safeAiAnalysis.summary,
@@ -465,9 +548,9 @@ class AsbuiltImportAI {
           panelCoverage: safeAiAnalysis.panelCoverage,
           recommendations: safeAiAnalysis.recommendations,
           insights: safeAiAnalysis.insights,
-          processingTime: safeAiAnalysis.processingTime
+          processingTime: safeAiAnalysis.processingTime,
         },
-        
+
         // NEW: Detailed breakdown
         breakdown: {
           totalProcessed: records.length,
@@ -476,7 +559,7 @@ class AsbuiltImportAI {
           conflictsResolved: duplicateCheck.conflicts.length,
           panelsAffected: new Set(panelNumbers).size,
           filesProcessed: 1,
-          aiConfidence: averageConfidence
+          aiConfidence: averageConfidence,
         },
 
         // Legacy fields for backward compatibility
@@ -486,9 +569,8 @@ class AsbuiltImportAI {
         confidence,
         usedAI,
         isDuplicate: duplicateCheck.duplicates.length > 0,
-        classifierDecision: classification
+        classifierDecision: classification,
       };
-
     } catch (error) {
       console.error(`❌ [AI] Enhanced import failed:`, error);
       throw error;
@@ -500,16 +582,16 @@ class AsbuiltImportAI {
    */
   detectMultipleTables(jsonData) {
     const headerRows = [];
-    
+
     for (let i = 0; i < jsonData.length; i++) {
       const row = jsonData[i];
       if (this.looksLikeHeaderRow(row)) {
         headerRows.push(i);
       }
     }
-    
+
     console.log(`📊 [AI] Found ${headerRows.length} header rows at positions:`, headerRows);
-    
+
     // If multiple headers found, check if they're duplicates
     if (headerRows.length > 1) {
       const firstHeader = jsonData[headerRows[0]].map(h => h?.toString().toLowerCase().trim());
@@ -517,7 +599,7 @@ class AsbuiltImportAI {
         const header = jsonData[idx].map(h => h?.toString().toLowerCase().trim());
         return JSON.stringify(header) === JSON.stringify(firstHeader);
       });
-      
+
       if (isDuplicateHeader) {
         console.log(`⚠️ [AI] Multiple sections detected with identical headers`);
         return { multiTable: true, headerRows, isDuplicate: true };
@@ -526,20 +608,17 @@ class AsbuiltImportAI {
         return { multiTable: true, headerRows, isDuplicate: false };
       }
     }
-    
+
     return { multiTable: false, headerRows };
   }
 
   /**
    * Parse Excel file with multi-table detection
    */
-  parseExcelFile(fileBuffer) {
-      const workbook = xlsx.read(fileBuffer, { type: 'buffer' });
-    const sheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[sheetName];
-    const jsonData = xlsx.utils.sheet_to_json(worksheet, { header: 1, defval: null });
-      
-      if (jsonData.length < 2) {
+  async parseExcelFile(fileBuffer) {
+    const jsonData = await readFirstSheetMatrix(fileBuffer);
+
+    if (jsonData.length < 2) {
       throw new Error('Excel file must contain at least a header row and one data row');
     }
 
@@ -547,7 +626,7 @@ class AsbuiltImportAI {
 
     // Detect multiple tables
     const tableDetection = this.detectMultipleTables(jsonData);
-    
+
     if (tableDetection.multiTable && tableDetection.isDuplicate) {
       // Multiple sections with same headers - handle deduplication
       console.log(`📊 [AI] Multi-section file detected, processing with deduplication...`);
@@ -568,7 +647,7 @@ class AsbuiltImportAI {
     for (let i = 0; i < Math.min(30, jsonData.length); i++) {
       const row = jsonData[i];
       const nonEmptyCells = row.filter(cell => cell && cell.toString().trim() !== '');
-      
+
       if (nonEmptyCells.length >= 3 && this.looksLikeHeaderRow(row)) {
         headerRowIndex = i;
         console.log(`✅ [AI] Found header row at index ${i}`);
@@ -577,9 +656,9 @@ class AsbuiltImportAI {
     }
 
     const headers = jsonData[headerRowIndex];
-    const dataRows = jsonData.slice(headerRowIndex + 1).filter(row => 
-      row.some(cell => cell && cell.toString().trim() !== '')
-    );
+    const dataRows = jsonData
+      .slice(headerRowIndex + 1)
+      .filter(row => row.some(cell => cell && cell.toString().trim() !== ''));
 
     console.log(`📋 [AI] Headers:`, headers);
     console.log(`📊 [AI] Data rows: ${dataRows.length}`);
@@ -598,20 +677,38 @@ class AsbuiltImportAI {
     const candidates = [];
 
     headers.forEach((header, index) => {
-      if (!header) return;
+      if (!header) {
+        return;
+      }
 
       const normalized = header.toString().toLowerCase().trim();
-      if (!normalized.includes('panel')) return;
+      if (!normalized.includes('panel')) {
+        return;
+      }
 
       let score = 1; // base score when column references "panel"
 
-      if (/panel\s*#/.test(normalized)) score += 4;
-      if (normalized.includes('#')) score += 2;
-      if (normalized.includes('number') || normalized.includes('no.')) score += 3;
-      if (normalized.includes('id')) score += 2;
-      if (normalized === 'panel') score += 2;
+      if (/panel\s*#/.test(normalized)) {
+        score += 4;
+      }
+      if (normalized.includes('#')) {
+        score += 2;
+      }
+      if (normalized.includes('number') || normalized.includes('no.')) {
+        score += 3;
+      }
+      if (normalized.includes('id')) {
+        score += 2;
+      }
+      if (normalized === 'panel') {
+        score += 2;
+      }
 
-      if (normalized.includes('location') || normalized.includes('comment') || normalized.includes('notes')) {
+      if (
+        normalized.includes('location') ||
+        normalized.includes('comment') ||
+        normalized.includes('notes')
+      ) {
         score -= 4;
       }
 
@@ -620,9 +717,7 @@ class AsbuiltImportAI {
       }
     });
 
-    return candidates
-      .sort((a, b) => b.score - a.score)
-      .map(candidate => candidate.index);
+    return candidates.sort((a, b) => b.score - a.score).map(candidate => candidate.index);
   }
 
   /**
@@ -637,9 +732,15 @@ class AsbuiltImportAI {
    * Determine priority of a mapping based on source and metadata.
    */
   getMappingPriority(mapping) {
-    if (!mapping) return -Infinity;
-    if (mapping.method === 'explicit') return 3;
-    if (mapping.method === 'ai') return 2;
+    if (!mapping) {
+      return -Infinity;
+    }
+    if (mapping.method === 'explicit') {
+      return 3;
+    }
+    if (mapping.method === 'ai') {
+      return 2;
+    }
     return mapping.confidence || 0;
   }
 
@@ -650,15 +751,23 @@ class AsbuiltImportAI {
     const existingPriority = this.getMappingPriority(existing);
     const candidatePriority = this.getMappingPriority(candidate);
 
-    if (candidatePriority > existingPriority) return true;
-    if (candidatePriority < existingPriority) return false;
+    if (candidatePriority > existingPriority) {
+      return true;
+    }
+    if (candidatePriority < existingPriority) {
+      return false;
+    }
 
     const existingHasIndex = Number.isInteger(existing.sourceIndex);
     const candidateHasIndex = Number.isInteger(candidate.sourceIndex);
 
-    if (!existingHasIndex && candidateHasIndex) return true;
-    if (existingHasIndex && candidateHasIndex && candidate.sourceIndex < existing.sourceIndex) return true;
-    
+    if (!existingHasIndex && candidateHasIndex) {
+      return true;
+    }
+    if (existingHasIndex && candidateHasIndex && candidate.sourceIndex < existing.sourceIndex) {
+      return true;
+    }
+
     return false;
   }
 
@@ -667,25 +776,29 @@ class AsbuiltImportAI {
    */
   addMapping(mappingTracker, mapping) {
     if (mapping.sourceIndex === undefined || mapping.sourceIndex === null) {
-      console.log(`🚫 [AI] Skipping mapping for "${mapping.sourceHeader}" due to missing source index`);
+      console.log(
+        `🚫 [AI] Skipping mapping for "${mapping.sourceHeader}" due to missing source index`
+      );
       return false;
     }
-    
+
     const key = mapping.canonicalField;
     const existing = mappingTracker.get(key);
 
     if (!existing) {
       mappingTracker.set(key, mapping);
-        return true;
-      }
+      return true;
+    }
 
     if (this.shouldReplaceMapping(existing, mapping)) {
       console.log(`🔁 [AI] Replacing mapping for "${key}" with column "${mapping.sourceHeader}"`);
       mappingTracker.set(key, mapping);
-    return true;
+      return true;
     }
-    
-    console.log(`🚫 [AI] Skipping ${mapping.method} mapping for "${mapping.sourceHeader}" → "${key}" (better mapping already exists)`);
+
+    console.log(
+      `🚫 [AI] Skipping ${mapping.method} mapping for "${mapping.sourceHeader}" → "${key}" (better mapping already exists)`
+    );
     return false;
   }
 
@@ -694,8 +807,12 @@ class AsbuiltImportAI {
    */
   getSortedMappings(mappingTracker) {
     return Array.from(mappingTracker.values()).sort((a, b) => {
-      if (a.sourceIndex === undefined) return 1;
-      if (b.sourceIndex === undefined) return -1;
+      if (a.sourceIndex === undefined) {
+        return 1;
+      }
+      if (b.sourceIndex === undefined) {
+        return -1;
+      }
       return a.sourceIndex - b.sourceIndex;
     });
   }
@@ -705,13 +822,15 @@ class AsbuiltImportAI {
    */
   parseMultiSectionFile(jsonData, headerRows) {
     console.log(`📊 [AI] Processing ${headerRows.length} sections...`);
-    
+
     const headers = jsonData[headerRows[0]];
     const allDataRows = [];
     const seenPanels = new Set();
     const panelCandidateIndices = this.getPanelCandidateIndices(headers);
     const panelHeaderIndices = headers.reduce((indices, header, index) => {
-      if (!header) return indices;
+      if (!header) {
+        return indices;
+      }
       const normalized = header.toString().toLowerCase().trim();
       if (normalized.includes('panel')) {
         indices.push(index);
@@ -720,25 +839,27 @@ class AsbuiltImportAI {
     }, []);
     const dedupeIndices = panelCandidateIndices.length ? panelCandidateIndices : panelHeaderIndices;
     const canDedupe = dedupeIndices.length > 0;
-    
+
     if (!canDedupe) {
-      console.warn(`⚠️ [AI] Could not identify a reliable panel number column; skipping deduplication`);
+      console.warn(
+        `⚠️ [AI] Could not identify a reliable panel number column; skipping deduplication`
+      );
     } else if (panelCandidateIndices.length === 0) {
       console.warn(`⚠️ [AI] Falling back to generic panel column detection for deduplication`);
     }
-    
+
     // Process each section
     for (let i = 0; i < headerRows.length; i++) {
       const sectionStart = headerRows[i] + 1;
       const sectionEnd = i < headerRows.length - 1 ? headerRows[i + 1] : jsonData.length;
-      
+
       console.log(`📊 [AI] Section ${i + 1}: rows ${sectionStart}-${sectionEnd}`);
-      
+
       // Extract data rows for this section
-      const sectionData = jsonData.slice(sectionStart, sectionEnd).filter(row => 
-        row.some(cell => cell && cell.toString().trim() !== '')
-      );
-      
+      const sectionData = jsonData
+        .slice(sectionStart, sectionEnd)
+        .filter(row => row.some(cell => cell && cell.toString().trim() !== ''));
+
       // Deduplicate by panel number (keep first occurrence)
       for (const row of sectionData) {
         if (!canDedupe) {
@@ -751,10 +872,14 @@ class AsbuiltImportAI {
 
         for (const index of dedupeIndices) {
           const cell = row[index];
-          if (cell === undefined || cell === null || cell === '') continue;
+          if (cell === undefined || cell === null || cell === '') {
+            continue;
+          }
 
           const normalized = this.getNormalizedPanelValue(cell);
-          if (!normalized) continue;
+          if (!normalized) {
+            continue;
+          }
 
           rawPanelValue = cell.toString().trim();
           normalizedPanelValue = normalized;
@@ -766,19 +891,23 @@ class AsbuiltImportAI {
           console.log(`⚠️ [AI] Unable to normalize panel number in section ${i + 1}; keeping row`);
           continue;
         }
-        
+
         if (!seenPanels.has(normalizedPanelValue)) {
           seenPanels.add(normalizedPanelValue);
           allDataRows.push(row);
-          console.log(`✅ [AI] Keeping panel ${rawPanelValue} (normalized ${normalizedPanelValue}) from section ${i + 1}`);
+          console.log(
+            `✅ [AI] Keeping panel ${rawPanelValue} (normalized ${normalizedPanelValue}) from section ${i + 1}`
+          );
         } else {
-          console.log(`🚫 [AI] Skipping duplicate panel ${rawPanelValue} (normalized ${normalizedPanelValue}) from section ${i + 1}`);
+          console.log(
+            `🚫 [AI] Skipping duplicate panel ${rawPanelValue} (normalized ${normalizedPanelValue}) from section ${i + 1}`
+          );
         }
       }
     }
-    
+
     console.log(`📊 [AI] Total unique panels after deduplication: ${allDataRows.length}`);
-    
+
     return { headers, dataRows: allDataRows };
   }
 
@@ -786,16 +915,30 @@ class AsbuiltImportAI {
    * Check if a row looks like headers
    */
   looksLikeHeaderRow(row) {
-    const headerKeywords = ['panel', 'date', 'id', 'number', 'type', 'name', 'location', 'test', 'result'];
+    const headerKeywords = [
+      'panel',
+      'date',
+      'id',
+      'number',
+      'type',
+      'name',
+      'location',
+      'test',
+      'result',
+    ];
     const cellsWithKeywords = row.filter(cell => {
-      if (!cell) return false;
+      if (!cell) {
+        return false;
+      }
       const cellStr = cell.toString().toLowerCase();
       return headerKeywords.some(keyword => cellStr.includes(keyword));
     });
 
     // More strict check: require at least 3 header keywords and no null cells in key positions
-    const nonNullCells = row.filter(cell => cell !== null && cell !== undefined && cell.toString().trim() !== '');
-    
+    const nonNullCells = row.filter(
+      cell => cell !== null && cell !== undefined && cell.toString().trim() !== ''
+    );
+
     return cellsWithKeywords.length >= 3 && nonNullCells.length >= 4;
   }
 
@@ -804,7 +947,7 @@ class AsbuiltImportAI {
    */
   async detectDomain(headers, dataRows, fileName = null) {
     const headerText = headers.join(' ').toLowerCase();
-    
+
     // Rule-based detection (fast path)
     const domainScores = {
       panel_placement: 0,
@@ -812,25 +955,36 @@ class AsbuiltImportAI {
       non_destructive: 0,
       trial_weld: 0,
       repairs: 0,
-      destructive: 0
+      destructive: 0,
     };
 
     // Step 1: Analyze filename for domain hints (high confidence)
     if (fileName) {
       const fileNameLower = fileName.toLowerCase();
       console.log(`📁 [AI] Analyzing filename: ${fileName}`);
-      
+
       // Filename-based domain detection with high confidence scores
       // Use more specific patterns to avoid conflicts
-      if (fileNameLower.includes('placement') || fileNameLower.includes('install') || fileNameLower.includes('location')) {
+      if (
+        fileNameLower.includes('placement') ||
+        fileNameLower.includes('install') ||
+        fileNameLower.includes('location')
+      ) {
         domainScores.panel_placement += 10;
         console.log(`📁 [AI] Filename suggests panel_placement (+10)`);
       }
-      if ((fileNameLower.includes('seam') || fileNameLower.includes('seaming')) && !fileNameLower.includes('trial')) {
+      if (
+        (fileNameLower.includes('seam') || fileNameLower.includes('seaming')) &&
+        !fileNameLower.includes('trial')
+      ) {
         domainScores.panel_seaming += 10;
         console.log(`📁 [AI] Filename suggests panel_seaming (+10)`);
       }
-      if (fileNameLower.includes('non-destructive') || fileNameLower.includes('ndt') || (fileNameLower.includes('non_destructive'))) {
+      if (
+        fileNameLower.includes('non-destructive') ||
+        fileNameLower.includes('ndt') ||
+        fileNameLower.includes('non_destructive')
+      ) {
         domainScores.non_destructive += 10;
         console.log(`📁 [AI] Filename suggests non_destructive (+10)`);
       }
@@ -838,7 +992,11 @@ class AsbuiltImportAI {
         domainScores.trial_weld += 10;
         console.log(`📁 [AI] Filename suggests trial_weld (+10)`);
       }
-      if (fileNameLower.includes('repair') || fileNameLower.includes('fix') || fileNameLower.includes('patch')) {
+      if (
+        fileNameLower.includes('repair') ||
+        fileNameLower.includes('fix') ||
+        fileNameLower.includes('patch')
+      ) {
         domainScores.repairs += 10;
         console.log(`📁 [AI] Filename suggests repairs (+10)`);
       }
@@ -849,7 +1007,12 @@ class AsbuiltImportAI {
     }
 
     // Score each domain
-    if (headerText.includes('location') || headerText.includes('coordinates') || headerText.includes('panel placement') || headerText.includes('roll number')) {
+    if (
+      headerText.includes('location') ||
+      headerText.includes('coordinates') ||
+      headerText.includes('panel placement') ||
+      headerText.includes('roll number')
+    ) {
       domainScores.panel_placement += 3;
     }
     if (headerText.includes('seam') || headerText.includes('weld')) {
@@ -865,12 +1028,15 @@ class AsbuiltImportAI {
     if (headerText.includes('repair') || headerText.includes('fix')) {
       domainScores.repairs += 3;
     }
-    if (headerText.includes('destructive') || headerText.includes('sample') || headerText.includes('lab')) {
+    if (
+      headerText.includes('destructive') ||
+      headerText.includes('sample') ||
+      headerText.includes('lab')
+    ) {
       domainScores.destructive += 3;
     }
 
-    const bestDomain = Object.entries(domainScores)
-      .sort(([,a], [,b]) => b - a)[0];
+    const bestDomain = Object.entries(domainScores).sort(([, a], [, b]) => b - a)[0];
 
     console.log(`🎯 [AI] Domain scores:`, domainScores);
     console.log(`🎯 [AI] Best domain: ${bestDomain[0]} (score: ${bestDomain[1]})`);
@@ -878,7 +1044,9 @@ class AsbuiltImportAI {
     // Check if filename gave us a clear winner (score >= 10)
     const filenameWinner = Object.entries(domainScores).find(([domain, score]) => score >= 10);
     if (filenameWinner) {
-      console.log(`🎯 [AI] Filename clearly indicates domain: ${filenameWinner[0]} (score: ${filenameWinner[1]})`);
+      console.log(
+        `🎯 [AI] Filename clearly indicates domain: ${filenameWinner[0]} (score: ${filenameWinner[1]})`
+      );
       return filenameWinner[0];
     }
 
@@ -908,9 +1076,9 @@ class AsbuiltImportAI {
     if (fileName) {
       console.log(`🤖 [AI] Filename context: ${fileName}`);
     }
-    
+
     const sampleRows = dataRows.slice(0, 3);
-    
+
     const prompt = `Analyze this construction as-built data and determine the domain type.
 
 ${fileName ? `Filename: ${fileName}` : ''}
@@ -931,17 +1099,17 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
 
     const startTime = Date.now();
     const completion = await this.openai.chat.completions.create({
-      model: "gpt-4o",
+      model: 'gpt-4o',
       max_tokens: 50,
-      messages: [{ role: "user", content: prompt }]
+      messages: [{ role: 'user', content: prompt }],
     });
-    
+
     const processingTime = Date.now() - startTime;
     const domain = completion.choices[0].message.content.trim();
-    
+
     console.log(`🤖 [AI] OpenAI detected domain: ${domain} (${processingTime}ms)`);
     console.log(`🤖 [AI] OpenAI response: ${completion.choices[0].message.content}`);
-    
+
     return domain;
   }
 
@@ -950,25 +1118,27 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    */
   async mapHeaders(headers, domain, dataRows) {
     console.log(`📋 [AI] Mapping headers for domain: ${domain}`);
-    
+
     const mappingTracker = new Map();
     const domainMappings = this.explicitMappings[domain] || {};
-    let unmappedHeaders = [];
+    const unmappedHeaders = [];
     const totalHeaderCount = headers.filter(h => h).length || 1;
 
     // Try explicit mappings first (fast and free)
     headers.forEach((header, index) => {
-      if (!header) return;
+      if (!header) {
+        return;
+      }
 
       const headerClean = header.toString().trim().toLowerCase();
-      
+
       if (domainMappings[headerClean]) {
         const mapping = {
           sourceHeader: header,
           sourceIndex: index,
           canonicalField: domainMappings[headerClean],
-        confidence: 1.0,
-          method: 'explicit'
+          confidence: 1.0,
+          method: 'explicit',
         };
         this.addMapping(mappingTracker, mapping);
         console.log(`✅ [AI] Explicit mapping: "${header}" → "${domainMappings[headerClean]}"`);
@@ -987,17 +1157,19 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
       const aiMappings = await this.aiMapHeaders(unmappedHeaders, domain, dataRows);
       aiMappings.forEach(mapping => this.addMapping(mappingTracker, mapping));
 
-    return {
+      return {
         mappings: this.getSortedMappings(mappingTracker),
         confidence: 0.95, // High confidence when using OpenAI
-        usedAI: true
+        usedAI: true,
       };
-          } else {
-      console.log(`✅ [AI] Using explicit mappings only (${(explicitConfidence * 100).toFixed(1)}% confidence)`);
+    } else {
+      console.log(
+        `✅ [AI] Using explicit mappings only (${(explicitConfidence * 100).toFixed(1)}% confidence)`
+      );
       return {
         mappings: explicitMappings,
         confidence: Math.max(explicitConfidence, 0.7), // Minimum 70% for explicit
-        usedAI: false
+        usedAI: false,
       };
     }
   }
@@ -1007,7 +1179,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    */
   async aiMapHeaders(unmappedHeaders, domain, dataRows) {
     console.log(`🤖 [AI] OpenAI mapping ${unmappedHeaders.length} headers for domain: ${domain}`);
-    
+
     const canonicalFields = this.canonicalFields[domain] || [];
     const sampleData = dataRows.slice(0, 3);
     const headersList = unmappedHeaders.map(h => h.header).filter(Boolean);
@@ -1016,7 +1188,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
       headers: headersList,
       canonicalFields,
       sampleData,
-      domain
+      domain,
     });
 
     let aiResponse = '';
@@ -1026,15 +1198,17 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     try {
       const startTime = Date.now();
       const completion = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-4o',
         max_tokens: 1024,
-        messages
+        messages,
       });
 
       const processingTime = Date.now() - startTime;
       aiResponse = completion.choices[0].message.content;
 
-      console.log(`🤖 [AI] OpenAI mapped headers in ${processingTime}ms using prompt ${promptTemplate.id} v${version}`);
+      console.log(
+        `🤖 [AI] OpenAI mapped headers in ${processingTime}ms using prompt ${promptTemplate.id} v${version}`
+      );
       console.log(`🤖 [AI] OpenAI response: ${aiResponse}`);
 
       const parsed = JSON.parse(aiResponse);
@@ -1051,7 +1225,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
         aiMappings = parsed;
       }
 
-      success = !!aiMappings && Object.keys(aiMappings).length > 0;
+      success = Boolean(aiMappings) && Object.keys(aiMappings).length > 0;
     } catch (error) {
       console.error(`❌ [AI] Failed to map headers for ${domain}: ${error.message}`);
       aiMappings = {};
@@ -1060,7 +1234,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
         .trackUsage(promptTemplate.id, version, success, null, {
           domain,
           headerCount: headersList.length,
-          sampleSize: sampleData.length
+          sampleSize: sampleData.length,
         })
         .catch(trackError => {
           console.error('❌ [AI] Failed to record prompt usage', trackError.message);
@@ -1071,17 +1245,26 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
       .map(([sourceHeader, canonicalField]) => {
         const sanitizedCanonical = canonicalField?.toString().trim();
         if (!sanitizedCanonical || !canonicalFields.includes(sanitizedCanonical)) {
-          console.log(`⚠️ [AI] Ignoring unsupported canonical field "${canonicalField}" for header "${sourceHeader}"`);
+          console.log(
+            `⚠️ [AI] Ignoring unsupported canonical field "${canonicalField}" for header "${sourceHeader}"`
+          );
           return null;
         }
 
         const headerInfo = unmappedHeaders.find(h => {
-          if (!h.header) return false;
-          return h.header.toString().trim().toLowerCase() === sourceHeader.toString().trim().toLowerCase();
+          if (!h.header) {
+            return false;
+          }
+          return (
+            h.header.toString().trim().toLowerCase() ===
+            sourceHeader.toString().trim().toLowerCase()
+          );
         });
 
         if (!headerInfo) {
-          console.log(`⚠️ [AI] Could not match AI-mapped header "${sourceHeader}" to original headers`);
+          console.log(
+            `⚠️ [AI] Could not match AI-mapped header "${sourceHeader}" to original headers`
+          );
           return null;
         }
 
@@ -1090,7 +1273,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
           sourceIndex: headerInfo.index,
           canonicalField: sanitizedCanonical,
           confidence: 0.95,
-          method: 'ai'
+          method: 'ai',
         };
       })
       .filter(Boolean);
@@ -1104,57 +1287,73 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    * PRODUCTION-READY: Handles all edge cases with precise logic
    */
   isValidDataRow(row, headers) {
-    const cellValues = row.map(cell => cell ? cell.toString().toLowerCase().trim() : '');
-    
+    const cellValues = row.map(cell => (cell ? cell.toString().toLowerCase().trim() : ''));
+
     // === STEP 1: Check for duplicate headers ===
     // If this row contains the same text as headers, it's a duplicate header row
-    const headerKeywords = headers.map(h => h ? h.toString().toLowerCase().trim() : '');
+    const headerKeywords = headers.map(h => (h ? h.toString().toLowerCase().trim() : ''));
     let exactHeaderMatches = 0;
-    
+
     cellValues.forEach((cell, idx) => {
       if (cell && headerKeywords[idx] && cell === headerKeywords[idx]) {
         exactHeaderMatches++;
       }
     });
-    
+
     // If more than 50% of cells match their header position exactly, it's a header row
     if (exactHeaderMatches > headers.length * 0.5) {
       console.log(`🚫 [AI] Skipping duplicate header row (${exactHeaderMatches} exact matches)`);
       return false;
     }
-    
+
     // === STEP 2: Check for metadata/project info rows ===
     const metadataKeywords = [
-      'geomembrane', 'mil', 'black', 'hdpe', 'lldpe', 
-      'specification', 'project name:', 'project location:', 
-      'project description:', 'project manager:', 'supervisor:', 
-      'engineer:', 'contractor:', 'contact:', 'material:',
-      'wpwm mod', 'wpwm-mod', 'job #:', 'job number'
+      'geomembrane',
+      'mil',
+      'black',
+      'hdpe',
+      'lldpe',
+      'specification',
+      'project name:',
+      'project location:',
+      'project description:',
+      'project manager:',
+      'supervisor:',
+      'engineer:',
+      'contractor:',
+      'contact:',
+      'material:',
+      'wpwm mod',
+      'wpwm-mod',
+      'job #:',
+      'job number',
     ];
-    
-    const hasMetadata = cellValues.some(cell => 
+
+    const hasMetadata = cellValues.some(cell =>
       metadataKeywords.some(keyword => cell.includes(keyword))
     );
-    
+
     if (hasMetadata) {
       console.log(`🚫 [AI] Skipping metadata row`);
       return false;
     }
-    
+
     // === STEP 3: Check for sparse/empty rows ===
     const nonEmptyCells = cellValues.filter(cell => cell !== '');
     if (nonEmptyCells.length < 3) {
       console.log(`🚫 [AI] Skipping sparse row (only ${nonEmptyCells.length} cells)`);
       return false;
     }
-    
+
     // === STEP 4: CRITICAL - Must have valid panel number ===
     // Prefer columns that look like panel identifiers (e.g. "Panel #", "Panel Number")
     const panelCandidateIndices = this.getPanelCandidateIndices(headers);
     const fallbackPanelIndices = panelCandidateIndices.length
       ? panelCandidateIndices
       : headers.reduce((indices, header, index) => {
-          if (!header) return indices;
+          if (!header) {
+            return indices;
+          }
           const normalized = header.toString().toLowerCase().trim();
           if (normalized.includes('panel')) {
             indices.push(index);
@@ -1170,10 +1369,14 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
 
     for (const index of attemptIndices) {
       const cell = row[index];
-      if (cell === undefined || cell === null || cell === '') continue;
+      if (cell === undefined || cell === null || cell === '') {
+        continue;
+      }
 
       const normalized = this.getNormalizedPanelValue(cell);
-      if (!normalized) continue;
+      if (!normalized) {
+        continue;
+      }
 
       panelNumberFound = true;
       panelValue = cell.toString().trim();
@@ -1185,10 +1388,14 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     if (!panelNumberFound) {
       for (let i = 0; i < row.length; i++) {
         const cell = row[i];
-        if (cell === undefined || cell === null || cell === '') continue;
+        if (cell === undefined || cell === null || cell === '') {
+          continue;
+        }
 
         const normalized = this.getNormalizedPanelValue(cell);
-        if (!normalized) continue;
+        if (!normalized) {
+          continue;
+        }
 
         panelNumberFound = true;
         panelValue = cell.toString().trim();
@@ -1196,13 +1403,13 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
         break;
       }
     }
-    
+
     if (!panelNumberFound) {
       console.log(`🚫 [AI] Skipping row - no valid panel number found`);
       console.log(`   Row values:`, cellValues.slice(0, 6)); // Debug first 6 cells
       return false;
     }
-    
+
     console.log(`✅ [AI] Valid data row - Panel: ${panelValue} (normalized ${normalizedPanel})`);
     return true;
   }
@@ -1213,13 +1420,15 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
   hasRequiredFields(mappings, domain) {
     const required = ['panelNumber'];
     const mappedFields = mappings.map(m => m.canonicalField);
-    
+
     const hasRequired = required.every(field => mappedFields.includes(field));
-    
+
     if (!hasRequired) {
-      console.error(`❌ [AI] Missing required field: panelNumber. Have: ${mappedFields.join(', ')}`);
+      console.error(
+        `❌ [AI] Missing required field: panelNumber. Have: ${mappedFields.join(', ')}`
+      );
     }
-    
+
     return hasRequired;
   }
 
@@ -1228,7 +1437,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    */
   async processRow(row, headers, mappings, domain, projectId, userId) {
     // Validate row is not a header or metadata
-    
+
     // Validate row is actual data (not header/metadata)
     if (!this.isValidDataRow(row, headers)) {
       return null;
@@ -1248,7 +1457,11 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     mappings.forEach(mapping => {
       const value = row[mapping.sourceIndex];
       if (value !== undefined && value !== null && value !== '') {
-        mappedData[mapping.canonicalField] = this.normalizeValue(value, mapping.canonicalField, domain);
+        mappedData[mapping.canonicalField] = this.normalizeValue(
+          value,
+          mapping.canonicalField,
+          domain
+        );
       }
     });
 
@@ -1273,10 +1486,9 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
       mappedData,
       aiConfidence: 0.95,
       requiresReview: false,
-      createdBy: userId
+      createdBy: userId,
     };
   }
-
 
   /**
    * Find panel ID from database (CRITICAL)
@@ -1285,7 +1497,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     try {
       const query = `SELECT panels FROM panel_layouts WHERE project_id = $1`;
       const result = await this.pool.query(query, [projectId]);
-      
+
       if (result.rows.length === 0 || !result.rows[0].panels) {
         console.error(`❌ [AI] No panel layout found for project ${projectId}`);
         return null;
@@ -1293,39 +1505,44 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
 
       const panels = result.rows[0].panels;
       const normalizedSearch = this.normalizePanelNumber(panelNumber);
-      
+
       // Search by both panelNumber and rollNumber
       const panel = panels.find(p => {
         // Check panelNumber if it exists
-        const normalizedPanelNumber = p.panelNumber ? this.normalizePanelNumber(p.panelNumber) : null;
+        const normalizedPanelNumber = p.panelNumber
+          ? this.normalizePanelNumber(p.panelNumber)
+          : null;
         // Check rollNumber if it exists
         const normalizedRollNumber = p.rollNumber ? this.normalizePanelNumber(p.rollNumber) : null;
-        
+
         // Match if either field matches the search term
-        return (normalizedPanelNumber === normalizedSearch) || 
-               (normalizedRollNumber === normalizedSearch);
+        return (
+          normalizedPanelNumber === normalizedSearch || normalizedRollNumber === normalizedSearch
+        );
       });
 
       if (panel) {
         // Log which field matched for debugging
-        const matchedBy = panel.panelNumber && 
-                         this.normalizePanelNumber(panel.panelNumber) === normalizedSearch 
-          ? 'panelNumber' 
-          : 'rollNumber';
+        const matchedBy =
+          panel.panelNumber && this.normalizePanelNumber(panel.panelNumber) === normalizedSearch
+            ? 'panelNumber'
+            : 'rollNumber';
         console.log(`✅ [AI] Found panel: ${panelNumber} → ${panel.id} (matched by ${matchedBy})`);
         return panel.id;
       }
 
       console.error(`❌ [AI] Panel not found: ${panelNumber} (normalized: ${normalizedSearch})`);
-      console.log(`Available panels:`, panels.slice(0, 5).map(p => ({ 
-        id: p.id, 
-        panelNumber: p.panelNumber || null,
-        rollNumber: p.rollNumber || null,
-        normalizedPanelNumber: p.panelNumber ? this.normalizePanelNumber(p.panelNumber) : null,
-        normalizedRollNumber: p.rollNumber ? this.normalizePanelNumber(p.rollNumber) : null
-      })));
+      console.log(
+        `Available panels:`,
+        panels.slice(0, 5).map(p => ({
+          id: p.id,
+          panelNumber: p.panelNumber || null,
+          rollNumber: p.rollNumber || null,
+          normalizedPanelNumber: p.panelNumber ? this.normalizePanelNumber(p.panelNumber) : null,
+          normalizedRollNumber: p.rollNumber ? this.normalizePanelNumber(p.rollNumber) : null,
+        }))
+      );
       return null;
-
     } catch (error) {
       console.error(`❌ [AI] Error finding panel:`, error);
       return null;
@@ -1341,7 +1558,9 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     }
 
     const normalized = this.normalizePanelNumber(value);
-    if (!normalized) return null;
+    if (!normalized) {
+      return null;
+    }
 
     const numericPortion = parseInt(normalized.slice(1), 10);
     if (Number.isNaN(numericPortion) || numericPortion <= 0 || numericPortion >= 1000) {
@@ -1355,8 +1574,10 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    * Normalize panel number for comparison
    */
   normalizePanelNumber(panelNumber, domain = null) {
-    if (!panelNumber) return null;
-    
+    if (!panelNumber) {
+      return null;
+    }
+
     let str = panelNumber.toString().trim().toUpperCase();
 
     // For panel seaming, preserve the "/" format to show welded panels
@@ -1367,7 +1588,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
 
     // For other domains, use the existing normalization logic
     // Normalize common prefixes/suffixes and remove separators while preserving suffix letters
-    
+
     // Handle roll number format (R prefix) - normalize R21 to P021 format for comparison
     if (/^R\d{1,4}[A-Z]{0,3}$/i.test(str)) {
       const match = str.match(/^R(\d{1,4})([A-Z]{0,3})$/i);
@@ -1379,7 +1600,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
         }
       }
     }
-    
+
     str = str
       .replace(/^PANEL\s*/, 'P')
       .replace(/^PNL\s*/, 'P')
@@ -1393,7 +1614,9 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     if (/^P\d{1,4}[A-Z]{0,3}$/.test(str)) {
       const [, digits, suffix] = str.match(/^P(\d{1,4})([A-Z]{0,3})$/);
       const numeric = parseInt(digits, 10);
-      if (Number.isNaN(numeric)) return null;
+      if (Number.isNaN(numeric)) {
+        return null;
+      }
       return `P${numeric.toString().padStart(3, '0')}${suffix || ''}`;
     }
 
@@ -1407,7 +1630,7 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
         return `P${numeric.toString().padStart(3, '0')}${suffix}`;
       }
     }
-    
+
     const match = str.match(/(\d{1,4})([A-Z]{0,3})$/);
     if (!match) {
       return null;
@@ -1426,7 +1649,9 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    * Normalize field values
    */
   normalizeValue(value, fieldName, domain = null) {
-    if (value === null || value === undefined) return null;
+    if (value === null || value === undefined) {
+      return null;
+    }
 
     const strValue = value.toString().trim();
 
@@ -1438,18 +1663,23 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     // Date fields - handle Excel date serial numbers
     if (fieldName.includes('date') || fieldName.includes('Date') || fieldName.includes('Time')) {
       // Check if it's an Excel serial date number
-      if (!isNaN(strValue) && parseFloat(strValue) > 25569) { // Excel epoch starts at 25569
+      if (!isNaN(strValue) && parseFloat(strValue) > 25569) {
+        // Excel epoch starts at 25569
         const excelDate = parseFloat(strValue);
         const date = new Date((excelDate - 25569) * 86400 * 1000);
         return isNaN(date.getTime()) ? strValue : date.toISOString();
       }
-      
+
       const date = new Date(strValue);
       return isNaN(date.getTime()) ? strValue : date.toISOString();
     }
 
     // Numeric fields
-    if (['temperature', 'pressure', 'speed', 'thickness', 'length', 'width', 'wedgeTemp'].includes(fieldName)) {
+    if (
+      ['temperature', 'pressure', 'speed', 'thickness', 'length', 'width', 'wedgeTemp'].includes(
+        fieldName
+      )
+    ) {
       const num = parseFloat(strValue);
       return isNaN(num) ? strValue : num;
     }
@@ -1457,8 +1687,12 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
     // Pass/Fail fields
     if (fieldName === 'result' || fieldName === 'vboxPassFail' || fieldName === 'passFail') {
       const lower = strValue.toLowerCase();
-      if (lower.includes('pass')) return 'Pass';
-      if (lower.includes('fail')) return 'Fail';
+      if (lower.includes('pass')) {
+        return 'Pass';
+      }
+      if (lower.includes('fail')) {
+        return 'Fail';
+      }
       return strValue;
     }
 
@@ -1469,7 +1703,9 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
    * Check for duplicate imports
    */
   async checkDuplicateImport(projectId, records) {
-    if (records.length === 0) return false;
+    if (records.length === 0) {
+      return false;
+    }
 
     try {
       const sampleRecord = records[0];
@@ -1483,9 +1719,8 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
 
       const result = await this.pool.query(query, [projectId, sampleRecord.domain]);
       const recentCount = parseInt(result.rows[0].count);
-      
+
       return recentCount >= records.length * 0.5;
-      
     } catch (error) {
       console.error(`Error checking duplicates:`, error);
       return false;
@@ -1505,7 +1740,10 @@ Respond with ONLY the domain name (e.g., "panel_placement").`;
       await this.promptVersionManager.close();
     }
 
-    if (this.historicalPatternLearner && typeof this.historicalPatternLearner.close === 'function') {
+    if (
+      this.historicalPatternLearner &&
+      typeof this.historicalPatternLearner.close === 'function'
+    ) {
       await this.historicalPatternLearner.close();
     }
 

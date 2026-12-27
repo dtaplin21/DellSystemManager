@@ -38,7 +38,7 @@ from document_processor import DocumentProcessor
 from openai_service import OpenAIService
 from utils import setup_logging, save_temp_file
 from integration_layer import get_ai_integration, run_async
-from auth_context import extract_tool_auth_token, strip_auth_secrets, bind_tool_auth
+from auth_context import extract_tool_auth_token, strip_auth_secrets
 from telemetry import get_telemetry
 from content_safety import content_safety_checker
 
@@ -628,8 +628,6 @@ def chat_message():
         context = data.get('context', {}) or {}
         tool_auth = extract_tool_auth_token(data, context)
         context = strip_auth_secrets(context)
-        if tool_auth and getattr(ai_integration, 'ai_service', None) is not None:
-            bind_tool_auth(getattr(ai_integration.ai_service, 'tools', None), tool_auth)
         
         # Fix: Extract projectId from top-level data and add to context
         project_id = data.get('projectId') or context.get('projectId') or context.get('project_id')

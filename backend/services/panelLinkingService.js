@@ -1,5 +1,4 @@
 const { Pool } = require('pg');
-const xlsx = require('xlsx');
 const fs = require('fs').promises;
 const path = require('path');
 const PanelLookupService = require('./panelLookupService');
@@ -13,7 +12,7 @@ class PanelLinkingService {
   constructor() {
     this.pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false }
+      ssl: { rejectUnauthorized: false },
     });
     this.panelLookup = new PanelLookupService();
     this.asbuiltService = new AsbuiltService();
@@ -26,35 +25,37 @@ class PanelLinkingService {
   async processDocumentsForProject(projectId, userId = null) {
     try {
       console.log(`🚀 [PANEL_LINKING] Starting document processing for project: ${projectId}`);
-      
+
       // Get all documents for the project
       const documents = await this.getProjectDocuments(projectId);
       console.log(`📄 [PANEL_LINKING] Found ${documents.length} documents to process`);
-      
+
       if (documents.length === 0) {
         return {
           success: true,
           message: 'No documents found for processing',
           projectId,
           documentsProcessed: 0,
-          recordsLinked: 0
+          recordsLinked: 0,
         };
       }
-      
+
       let totalRecordsLinked = 0;
       const processingResults = [];
-      
+
       // Process each document
       for (const document of documents) {
         try {
           console.log(`📄 [PANEL_LINKING] Processing: ${document.name}`);
-          
+
           const result = await this.processDocument(document, projectId, userId);
           processingResults.push(result);
-          
+
           if (result.success) {
             totalRecordsLinked += result.recordsLinked || 0;
-            console.log(`✅ [PANEL_LINKING] Linked ${result.recordsLinked || 0} records from ${document.name}`);
+            console.log(
+              `✅ [PANEL_LINKING] Linked ${result.recordsLinked || 0} records from ${document.name}`
+            );
           } else {
             console.log(`⚠️ [PANEL_LINKING] Failed to process ${document.name}: ${result.error}`);
           }
@@ -64,28 +65,32 @@ class PanelLinkingService {
             success: false,
             documentId: document.id,
             documentName: document.name,
-            error: error.message
+            error: error.message,
           });
         }
       }
-      
-      console.log(`🎉 [PANEL_LINKING] Processing complete! Linked ${totalRecordsLinked} total records`);
-      console.log(`📊 [PANEL_LINKING] Filename gate metrics:`, this.asbuiltImportAI.filenameGateMetrics);
+
+      console.log(
+        `🎉 [PANEL_LINKING] Processing complete! Linked ${totalRecordsLinked} total records`
+      );
+      console.log(
+        `📊 [PANEL_LINKING] Filename gate metrics:`,
+        this.asbuiltImportAI.filenameGateMetrics
+      );
 
       return {
         success: true,
         projectId,
         documentsProcessed: documents.length,
         recordsLinked: totalRecordsLinked,
-        results: processingResults
+        results: processingResults,
       };
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error processing project:`, error);
       return {
         success: false,
         error: error.message,
-        projectId
+        projectId,
       };
     }
   }
@@ -97,9 +102,9 @@ class PanelLinkingService {
     try {
       const documentType = this.categorizeDocument(document);
       console.log(`🔍 [PANEL_LINKING] Document type: ${documentType} for ${document.name}`);
-      
+
       let recordsLinked = 0;
-      
+
       switch (documentType) {
         case 'excel_asbuilt':
           recordsLinked = await this.processExcelAsbuiltDocument(document, projectId, userId);
@@ -116,25 +121,24 @@ class PanelLinkingService {
             success: false,
             documentId: document.id,
             documentName: document.name,
-            error: 'Unknown document type'
+            error: 'Unknown document type',
           };
       }
-      
+
       return {
         success: true,
         documentId: document.id,
         documentName: document.name,
         documentType,
-        recordsLinked
+        recordsLinked,
       };
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error processing document:`, error);
       return {
         success: false,
         documentId: document.id,
         documentName: document.name,
-        error: error.message
+        error: error.message,
       };
     }
   }
@@ -150,7 +154,7 @@ class PanelLinkingService {
         WHERE project_id = $1
         ORDER BY uploaded_at DESC
       `;
-      
+
       const result = await this.pool.query(query, [projectId]);
       return result.rows;
     } catch (error) {
@@ -165,30 +169,49 @@ class PanelLinkingService {
   categorizeDocument(document) {
     const name = document.name.toLowerCase();
     const type = document.type.toLowerCase();
-    
+
     // Excel files that look like as-built data
-    if (type.includes('excel') || type.includes('spreadsheet') || name.includes('.xlsx') || name.includes('.xls')) {
-      if (name.includes('asbuilt') || name.includes('as-built') || name.includes('qc') || 
-          name.includes('weld') || name.includes('test') || name.includes('placement') ||
-          name.includes('seaming') || name.includes('seam') || name.includes('ndt') ||
-          name.includes('repair') || name.includes('destructive')) {
+    if (
+      type.includes('excel') ||
+      type.includes('spreadsheet') ||
+      name.includes('.xlsx') ||
+      name.includes('.xls')
+    ) {
+      if (
+        name.includes('asbuilt') ||
+        name.includes('as-built') ||
+        name.includes('qc') ||
+        name.includes('weld') ||
+        name.includes('test') ||
+        name.includes('placement') ||
+        name.includes('seaming') ||
+        name.includes('seam') ||
+        name.includes('ndt') ||
+        name.includes('repair') ||
+        name.includes('destructive')
+      ) {
         return 'excel_asbuilt';
       }
     }
-    
+
     // PDF reports
     if (type.includes('pdf') || name.includes('.pdf')) {
-      if (name.includes('report') || name.includes('test') || name.includes('qc') || 
-          name.includes('inspection') || name.includes('asbuilt')) {
+      if (
+        name.includes('report') ||
+        name.includes('test') ||
+        name.includes('qc') ||
+        name.includes('inspection') ||
+        name.includes('asbuilt')
+      ) {
         return 'pdf_report';
       }
     }
-    
+
     // Panel specifications
     if (name.includes('panel') || name.includes('spec') || name.includes('layout')) {
       return 'panel_specs';
     }
-    
+
     return 'unknown';
   }
 
@@ -198,23 +221,28 @@ class PanelLinkingService {
   async processExcelAsbuiltDocument(document, projectId, userId = null) {
     try {
       console.log(`📊 [PANEL_LINKING] Processing Excel as-built document: ${document.name}`);
-      
+
       // Read the Excel file
       const overrideConfig = this.extractFilenameOverrides(document);
       const classification = classifyFilename(document.name, overrideConfig);
 
-      console.log(`🧭 [PANEL_LINKING][FilenameGate]`, JSON.stringify({
-        fileName: document.name,
-        decision: classification.decision,
-        domain: classification.domain,
-        reason: classification.reason,
-        matchedRule: classification.matchedRule,
-        overrideApplied: classification.overrideApplied,
-        fallbackApplied: classification.fallbackApplied
-      }));
+      console.log(
+        `🧭 [PANEL_LINKING][FilenameGate]`,
+        JSON.stringify({
+          fileName: document.name,
+          decision: classification.decision,
+          domain: classification.domain,
+          reason: classification.reason,
+          matchedRule: classification.matchedRule,
+          overrideApplied: classification.overrideApplied,
+          fallbackApplied: classification.fallbackApplied,
+        })
+      );
 
       if (classification.decision === 'non_placement' && !classification.shouldProcess) {
-        console.log(`⛔ [PANEL_LINKING] Skipping layout ingestion for ${document.name} due to conservative filename gate.`);
+        console.log(
+          `⛔ [PANEL_LINKING] Skipping layout ingestion for ${document.name} due to conservative filename gate.`
+        );
         return 0;
       }
 
@@ -247,18 +275,18 @@ class PanelLinkingService {
           fileType: document.type,
           overrideDomain: overrideConfig.overrideDomain,
           forcePlacement: overrideConfig.forcePlacement,
-          filenameClassification: classification
+          filenameClassification: classification,
         }
       );
-      
+
       console.log(`📊 [PANEL_LINKING] Import result:`, {
         success: importResult.success,
         records: importResult.records?.length || 0,
         errors: importResult.errors?.length || 0,
         confidence: importResult.confidence,
-        usedAI: importResult.usedAI
+        usedAI: importResult.usedAI,
       });
-      
+
       // Insert records into database
       let recordsLinked = 0;
       if (importResult.success && importResult.records && importResult.records.length > 0) {
@@ -272,9 +300,8 @@ class PanelLinkingService {
           }
         }
       }
-      
+
       return recordsLinked;
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error processing Excel document:`, error);
       return 0;
@@ -287,17 +314,17 @@ class PanelLinkingService {
   async processPdfReportDocument(document, projectId, userId = null) {
     try {
       console.log(`📄 [PANEL_LINKING] Processing PDF report document: ${document.name}`);
-      
+
       // Extract text content if available
       const textContent = document.text_content;
       if (!textContent) {
         console.log(`⚠️ [PANEL_LINKING] No text content available for PDF: ${document.name}`);
         return 0;
       }
-      
+
       // Use AI to extract panel-specific data from PDF
       const extractedData = await this.extractPanelDataFromText(textContent, document.name);
-      
+
       // Link extracted data to panels
       let recordsLinked = 0;
       for (const data of extractedData) {
@@ -313,22 +340,23 @@ class PanelLinkingService {
               mappedData: data.mappedData,
               aiConfidence: data.confidence || 0.8,
               requiresReview: data.confidence < 0.7,
-              createdBy: userId
+              createdBy: userId,
             };
-            
+
             try {
               const insertedRecord = await this.asbuiltService.createRecord(record, userId);
               recordsLinked++;
-              console.log(`✅ [PANEL_LINKING] Created ${data.domain} record for panel ${data.panelNumber}`);
+              console.log(
+                `✅ [PANEL_LINKING] Created ${data.domain} record for panel ${data.panelNumber}`
+              );
             } catch (insertError) {
               console.error(`❌ [PANEL_LINKING] Error inserting PDF record:`, insertError.message);
             }
           }
         }
       }
-      
+
       return recordsLinked;
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error processing PDF document:`, error);
       return 0;
@@ -341,11 +369,10 @@ class PanelLinkingService {
   async processPanelSpecsDocument(document, projectId, userId = null) {
     try {
       console.log(`📋 [PANEL_LINKING] Processing panel specs document: ${document.name}`);
-      
+
       // This would use the existing panel document analyzer
       // For now, return 0 as this is handled by other services
       return 0;
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error processing panel specs document:`, error);
       return 0;
@@ -391,7 +418,8 @@ class PanelLinkingService {
       return overrides;
     }
 
-    const directDomain = document.manualDomain || document.ingestionDomain || document.domainOverride;
+    const directDomain =
+      document.manualDomain || document.ingestionDomain || document.domainOverride;
     if (directDomain) {
       overrides.overrideDomain = directDomain;
     }
@@ -408,12 +436,15 @@ class PanelLinkingService {
         try {
           metadata = JSON.parse(metadataSource);
         } catch (error) {
-          console.warn(`⚠️ [PANEL_LINKING] Failed to parse document metadata for overrides: ${error.message}`);
+          console.warn(
+            `⚠️ [PANEL_LINKING] Failed to parse document metadata for overrides: ${error.message}`
+          );
         }
       }
 
       if (metadata && typeof metadata === 'object') {
-        const override = metadata.ingestionOverride || metadata.ingestion_override || metadata.override;
+        const override =
+          metadata.ingestionOverride || metadata.ingestion_override || metadata.override;
         if (override && typeof override === 'object') {
           if (override.domain) {
             overrides.overrideDomain = override.domain;
@@ -439,7 +470,9 @@ class PanelLinkingService {
   async extractPanelDataFromText(textContent, documentName) {
     // This would use OpenAI to extract panel-specific data from text
     // For now, return empty array as this requires more complex AI integration
-    console.log(`🔍 [PANEL_LINKING] Would extract panel data from text (${textContent.length} chars)`);
+    console.log(
+      `🔍 [PANEL_LINKING] Would extract panel data from text (${textContent.length} chars)`
+    );
     return [];
   }
 
@@ -450,10 +483,12 @@ class PanelLinkingService {
     try {
       // Check if file exists
       await fs.access(filePath);
-      
+
       // Read the file
       const fileBuffer = await fs.readFile(filePath);
-      console.log(`📁 [PANEL_LINKING] Successfully read file: ${filePath} (${fileBuffer.length} bytes)`);
+      console.log(
+        `📁 [PANEL_LINKING] Successfully read file: ${filePath} (${fileBuffer.length} bytes)`
+      );
       return fileBuffer;
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error reading file ${filePath}:`, error.message);
@@ -467,27 +502,29 @@ class PanelLinkingService {
   async createTestAsbuiltData(projectId, userId = null) {
     try {
       console.log(`🧪 [PANEL_LINKING] Creating test as-built data for project: ${projectId}`);
-      
+
       // Get existing panels
       const panels = await this.panelLookup.getAllPanels(projectId);
       console.log(`📋 [PANEL_LINKING] Found ${panels.length} existing panels`);
-      
+
       if (panels.length === 0) {
         console.log('❌ [PANEL_LINKING] No panels found, cannot create test data');
         return 0;
       }
-      
+
       // Use the first few panels for test data
       const testPanels = panels.slice(0, 3);
-      console.log(`🎯 [PANEL_LINKING] Using panels: ${testPanels.map(p => p.panelNumber || p.id).join(', ')}`);
-      
+      console.log(
+        `🎯 [PANEL_LINKING] Using panels: ${testPanels.map(p => p.panelNumber || p.id).join(', ')}`
+      );
+
       // Create test as-built records for different domains
       const testRecords = [];
-      
+
       for (let i = 0; i < testPanels.length; i++) {
         const panel = testPanels[i];
         const panelNumber = panel.panelNumber || `P-${i + 1}`;
-        
+
         // Panel Placement record
         testRecords.push({
           projectId,
@@ -498,19 +535,19 @@ class PanelLinkingService {
             panelNumber,
             dateTime: new Date().toISOString(),
             locationNote: `Test location for ${panelNumber}`,
-            weatherComments: 'Clear skies, 75°F'
+            weatherComments: 'Clear skies, 75°F',
           },
           mappedData: {
             panelNumber,
             dateTime: new Date().toISOString(),
             locationNote: `Test location for ${panelNumber}`,
-            weatherComments: 'Clear skies, 75°F'
+            weatherComments: 'Clear skies, 75°F',
           },
           aiConfidence: 0.95,
           requiresReview: false,
-          createdBy: userId
+          createdBy: userId,
         });
-        
+
         // Panel Seaming record
         testRecords.push({
           projectId,
@@ -523,7 +560,7 @@ class PanelLinkingService {
             seamerInitials: 'JD',
             machineNumber: 'M001',
             wedgeTemp: 450,
-            vboxPassFail: 'Pass'
+            vboxPassFail: 'Pass',
           },
           mappedData: {
             panelNumbers: panelNumber,
@@ -531,13 +568,13 @@ class PanelLinkingService {
             seamerInitials: 'JD',
             machineNumber: 'M001',
             wedgeTemp: 450,
-            vboxPassFail: 'Pass'
+            vboxPassFail: 'Pass',
           },
-          aiConfidence: 0.90,
+          aiConfidence: 0.9,
           requiresReview: false,
-          createdBy: userId
+          createdBy: userId,
         });
-        
+
         // Non-Destructive Testing record
         testRecords.push({
           projectId,
@@ -549,38 +586,44 @@ class PanelLinkingService {
             dateTime: new Date().toISOString(),
             operatorInitials: 'SM',
             vboxPassFail: 'Pass',
-            notes: `NDT completed for ${panelNumber}`
+            notes: `NDT completed for ${panelNumber}`,
           },
           mappedData: {
             panelNumbers: panelNumber,
             dateTime: new Date().toISOString(),
             operatorInitials: 'SM',
             vboxPassFail: 'Pass',
-            notes: `NDT completed for ${panelNumber}`
+            notes: `NDT completed for ${panelNumber}`,
           },
           aiConfidence: 0.85,
           requiresReview: false,
-          createdBy: userId
+          createdBy: userId,
         });
       }
-      
+
       console.log(`📊 [PANEL_LINKING] Creating ${testRecords.length} test records...`);
-      
+
       // Insert all test records
       let recordsCreated = 0;
       for (const record of testRecords) {
         try {
           const createdRecord = await this.asbuiltService.createRecord(record, userId);
           recordsCreated++;
-          console.log(`✅ [PANEL_LINKING] Created ${record.domain} record for panel ${record.mappedData.panelNumber || record.mappedData.panelNumbers}`);
+          console.log(
+            `✅ [PANEL_LINKING] Created ${record.domain} record for panel ${record.mappedData.panelNumber || record.mappedData.panelNumbers}`
+          );
         } catch (error) {
-          console.error(`❌ [PANEL_LINKING] Failed to create ${record.domain} record:`, error.message);
+          console.error(
+            `❌ [PANEL_LINKING] Failed to create ${record.domain} record:`,
+            error.message
+          );
         }
       }
-      
-      console.log(`🎉 [PANEL_LINKING] Successfully created ${recordsCreated} test as-built records!`);
+
+      console.log(
+        `🎉 [PANEL_LINKING] Successfully created ${recordsCreated} test as-built records!`
+      );
       return recordsCreated;
-      
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error creating test data:`, error);
       return 0;
@@ -598,7 +641,7 @@ class PanelLinkingService {
         FROM documents 
         WHERE project_id = $1
       `;
-      
+
       const docResult = await this.pool.query(documentQuery, [projectId]);
       const documentCount = parseInt(docResult.rows[0].document_count);
 
@@ -608,7 +651,7 @@ class PanelLinkingService {
         FROM asbuilt_records 
         WHERE project_id = $1
       `;
-      
+
       const recordResult = await this.pool.query(recordQuery, [projectId]);
       const recordCount = parseInt(recordResult.rows[0].record_count);
 
@@ -617,14 +660,14 @@ class PanelLinkingService {
         projectId,
         documentCount,
         recordCount,
-        processingStatus: recordCount > 0 ? 'processed' : 'pending'
+        processingStatus: recordCount > 0 ? 'processed' : 'pending',
       };
     } catch (error) {
       console.error(`❌ [PANEL_LINKING] Error getting status:`, error);
       return {
         success: false,
         error: error.message,
-        projectId
+        projectId,
       };
     }
   }

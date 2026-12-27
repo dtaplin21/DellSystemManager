@@ -2,8 +2,20 @@
  * Test data fixtures for E2E tests
  */
 
-const DEPLOYED_DEFAULT_BASE_URL = 'https://dellsystemmanager.vercel.app';
-const baseUrlForTests = process.env.PLAYWRIGHT_TEST_BASE_URL || DEPLOYED_DEFAULT_BASE_URL;
+const LOCAL_DEFAULT_BASE_URL = 'http://localhost:3000';
+const configuredBaseUrl =
+  process.env.PLAYWRIGHT_TEST_BASE_URL || process.env.STAGING_BASE_URL || '';
+if (configuredBaseUrl.includes('dellsystemmanager.vercel.app')) {
+  throw new Error(
+    'E2E tests refused the production host. Set PLAYWRIGHT_TEST_BASE_URL to the staging site.'
+  );
+}
+if (process.env.CI && !configuredBaseUrl) {
+  throw new Error(
+    'CI E2E tests require PLAYWRIGHT_TEST_BASE_URL or STAGING_BASE_URL pointing at staging.'
+  );
+}
+const baseUrlForTests = configuredBaseUrl || LOCAL_DEFAULT_BASE_URL;
 const isRemoteTarget =
   /^https?:\/\//i.test(baseUrlForTests) &&
   !baseUrlForTests.includes('localhost') &&
@@ -99,17 +111,17 @@ export const testAIData = {
   documents: {
     pdf: {
       path: '../../backend/test-document.pdf',
-      type: 'application/pdf'
+      type: 'application/pdf',
     },
     qc: {
       path: '../../backend/test-qc-document.pdf',
-      type: 'application/pdf'
-    }
+      type: 'application/pdf',
+    },
   },
   images: {
     form: '../../backend/test-form-image.jpg',
     defect: '../../backend/test-defect-image.jpg',
-    clean: '../../backend/test-clean-image.jpg'
+    clean: '../../backend/test-clean-image.jpg',
   },
   panels: {
     sample: [
@@ -119,7 +131,7 @@ export const testAIData = {
         height: 100,
         x: 0,
         y: 0,
-        rotation: 0
+        rotation: 0,
       },
       {
         id: 'P002',
@@ -127,14 +139,13 @@ export const testAIData = {
         height: 100,
         x: 50,
         y: 0,
-        rotation: 0
-      }
-    ]
+        rotation: 0,
+      },
+    ],
   },
   workflows: {
     newProject: 'new_project_setup',
     panelOptimization: 'panel_optimization',
-    formReview: 'form_review_and_placement'
-  }
+    formReview: 'form_review_and_placement',
+  },
 };
-

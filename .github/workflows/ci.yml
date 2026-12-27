@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  phase-suites:
+    name: Phase suites 1-6
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      - name: Run phase 1-6 suites
+        run: |
+          npx jest --config tests/phase1-authz/jest.config.js --runInBand
+          npx jest --config tests/phase2-authz/jest.config.js --runInBand
+          npx jest --config tests/phase3-privilege/jest.config.js --runInBand
+          npx jest --config tests/phase4-integrity/jest.config.js --runInBand
+          npx jest --config tests/phase5-payments/jest.config.js --runInBand
+          npx jest --config tests/phase6-operability/jest.config.js --runInBand
+
+  ci-saving-gate:
+    name: Postgres save and schema gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: phase8
+          POSTGRES_PASSWORD: phase8
+          POSTGRES_DB: phase8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phase8 -d phase8"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PHASE7_DATABASE_URL: postgresql://phase8:phase8@127.0.0.1:5432/phase8
+      CI_DATABASE_URL: postgresql://phase8:phase8@127.0.0.1:5432/phase8
+      PGSSLMODE: disable
+      SUPABASE_CONNECTION_MODE: auto
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: backend
+
+      - name: Build empty database from repo migrations
+        run: npx jest --config tests/phase8-ci/jest.config.js --runInBand
+
+      - name: Run simultaneous-save tests against real Postgres
+        run: npx jest --config tests/phase7-access/jest.config.js --runInBand

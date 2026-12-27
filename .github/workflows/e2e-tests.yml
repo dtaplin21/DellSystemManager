@@ -28,9 +28,44 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
       
+      - name: Require a staging browser target
+        env:
+          PLAYWRIGHT_TEST_BASE_URL: ${{ secrets.PLAYWRIGHT_TEST_BASE_URL }}
+          STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+          PLAYWRIGHT_BACKEND_URL: ${{ secrets.PLAYWRIGHT_BACKEND_URL }}
+          STAGING_BACKEND_URL: ${{ secrets.STAGING_BACKEND_URL }}
+          PLAYWRIGHT_AI_SERVICE_URL: ${{ secrets.PLAYWRIGHT_AI_SERVICE_URL }}
+          STAGING_AI_SERVICE_URL: ${{ secrets.STAGING_AI_SERVICE_URL }}
+        run: |
+          TARGET="${PLAYWRIGHT_TEST_BASE_URL:-$STAGING_BASE_URL}"
+          BACKEND="${PLAYWRIGHT_BACKEND_URL:-$STAGING_BACKEND_URL}"
+          AI="${PLAYWRIGHT_AI_SERVICE_URL:-$STAGING_AI_SERVICE_URL}"
+          if [ -z "$TARGET" ]; then
+            echo "PLAYWRIGHT_TEST_BASE_URL or STAGING_BASE_URL must point at staging."
+            exit 1
+          fi
+          if [ -z "$BACKEND" ]; then
+            echo "PLAYWRIGHT_BACKEND_URL or STAGING_BACKEND_URL must point at staging."
+            exit 1
+          fi
+          if [ -z "$AI" ]; then
+            echo "PLAYWRIGHT_AI_SERVICE_URL or STAGING_AI_SERVICE_URL must point at staging."
+            exit 1
+          fi
+          for CANDIDATE in "$TARGET" "$BACKEND" "$AI"; do
+            case "$CANDIDATE" in
+              *dellsystemmanager.vercel.app*|*geosyntec-backend-ugea.onrender.com*|*geosyntec-backend.onrender.com*)
+                echo "Browser tests refuse the production host: $CANDIDATE"
+                exit 1
+                ;;
+            esac
+          done
+
       - name: Run E2E regression tests
         env:
-          PLAYWRIGHT_TEST_BASE_URL: ${{ secrets.PLAYWRIGHT_TEST_BASE_URL || 'https://dellsystemmanager.vercel.app' }}
+          PLAYWRIGHT_TEST_BASE_URL: ${{ secrets.PLAYWRIGHT_TEST_BASE_URL || secrets.STAGING_BASE_URL }}
+          PLAYWRIGHT_BACKEND_URL: ${{ secrets.PLAYWRIGHT_BACKEND_URL || secrets.STAGING_BACKEND_URL }}
+          PLAYWRIGHT_AI_SERVICE_URL: ${{ secrets.PLAYWRIGHT_AI_SERVICE_URL || secrets.STAGING_AI_SERVICE_URL }}
           TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
           TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
           # Don't run live AI tests in CI by default (expensive)
@@ -86,7 +121,7 @@ jobs:
             
             comment += `📊 [View HTML Report](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})\n`;
             comment += `📹 Test videos available in artifacts (if tests failed)\n\n`;
-            const testUrl = process.env.TEST_BASE_URL || 'https://dellsystemmanager.vercel.app';
+            const testUrl = process.env.TEST_BASE_URL || 'staging URL not configured';
             comment += `---\n*Tests run against: ${testUrl}*`;
             
             // Find existing comment
