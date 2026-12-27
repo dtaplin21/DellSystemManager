@@ -1,6 +1,7 @@
 const { db } = require('../db/index');
 const { projects, documents, panelLayouts, qcData } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
+const { withLockedLayout } = require('./layoutLock');
 const { v4: uuidv4 } = require('uuid');
 const { confineDocumentPath } = require('../utils/projectUploadPath');
 
@@ -348,29 +349,33 @@ class ProjectContextStore {
       switch (action) {
         case 'create':
         case 'update':
-          // Insert or update panel layout
-          await db.insert(panelLayouts).values({
-            projectId,
-            panels: data.panels, // JSONB handles serialization automatically
-            width: data.width,
-            height: data.height,
-            scale: data.scale || 1,
-            lastUpdated: new Date()
-          }).onConflictDoUpdate({
-            target: panelLayouts.projectId,
-            set: {
-              panels: data.panels, // JSONB handles serialization automatically
+          await withLockedLayout(projectId, async (tx, layout) => {
+            if (!layout) {
+              await tx.insert(panelLayouts).values({
+                id: uuidv4(),
+                projectId,
+                panels: data.panels,
+                width: data.width,
+                height: data.height,
+                scale: data.scale || 1,
+                lastUpdated: new Date()
+              });
+              return;
+            }
+            await tx.update(panelLayouts).set({
+              panels: data.panels,
               width: data.width,
               height: data.height,
               scale: data.scale || 1,
               lastUpdated: new Date()
-            }
+            }).where(eq(panelLayouts.projectId, projectId));
           });
           break;
         case 'delete':
-          // Delete panel layout
-          await db.delete(panelLayouts)
-            .where(eq(panelLayouts.projectId, projectId));
+          await withLockedLayout(projectId, async (tx) => {
+            await tx.delete(panelLayouts)
+              .where(eq(panelLayouts.projectId, projectId));
+          });
           break;
         default:
           console.warn(`Unknown action for panel layout: ${action}`);

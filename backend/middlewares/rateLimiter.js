@@ -1,5 +1,6 @@
 const rateLimit = require('express-rate-limit');
 const logger = require('../lib/logger');
+const { rateLimitKey } = require('./rateLimitIdentity');
 
 function requestPath(req) {
   const original = typeof req.originalUrl === 'string' ? req.originalUrl.split('?')[0] : '';
@@ -29,16 +30,17 @@ function isStripeWebhookRequest(req) {
 
 /**
  * General API rate limiter
- * Limits: 600 requests per 15 minutes per IP
+ * Limits: 600 requests per 15 minutes per signed-in user or IP
  * Sized for authenticated dashboard reads and forms polling.
  * Stripe webhook traffic is skipped here and authenticated by signature verification.
  */
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: parseInt(process.env.RATE_LIMIT_MAX || '600', 10), // Limit each IP to 600 requests per windowMs
+  max: parseInt(process.env.RATE_LIMIT_MAX || '600', 10), // 600 requests per window per signed-in user or IP
+  keyGenerator: rateLimitKey,
   message: {
     error: 'RATE_LIMIT_EXCEEDED',
-    message: 'Too many requests from this IP, please try again later.',
+    message: 'Too many requests, please try again later.',
     retryAfter: '15 minutes'
   },
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
@@ -52,7 +54,7 @@ const generalLimiter = rateLimit({
     });
     res.status(429).json({
       error: 'RATE_LIMIT_EXCEEDED',
-      message: 'Too many requests from this IP, please try again later.',
+      message: 'Too many requests, please try again later.',
       retryAfter: '15 minutes'
     });
   },
@@ -101,11 +103,12 @@ const authLimiter = rateLimit({
 
 /**
  * AI endpoint rate limiter
- * Limits: 40 requests per hour per IP
+ * Limits: 40 requests per hour per signed-in user or IP
  */
 const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: parseInt(process.env.RATE_LIMIT_AI_MAX || '40', 10), // Limit each IP to 40 requests per hour
+  max: parseInt(process.env.RATE_LIMIT_AI_MAX || '40', 10),
+  keyGenerator: rateLimitKey,
   message: {
     error: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many AI requests, please try again later.',
@@ -130,12 +133,13 @@ const aiLimiter = rateLimit({
 
 /**
  * File upload rate limiter
- * Limits: 20 uploads per hour per IP
+ * Limits: 20 uploads per hour per signed-in user or IP
  * GET reads on /api/documents and /api/mobile are skipped so listing is not treated as upload abuse.
  */
 const uploadLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: parseInt(process.env.RATE_LIMIT_UPLOAD_MAX || '20', 10), // Limit each IP to 20 uploads per hour
+  max: parseInt(process.env.RATE_LIMIT_UPLOAD_MAX || '20', 10),
+  keyGenerator: rateLimitKey,
   message: {
     error: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many file uploads, please try again later.',

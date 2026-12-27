@@ -7,6 +7,7 @@ const logger = require('../lib/logger');
 const panelLayoutService = require('../services/panelLayoutService');
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { subscriptionCheck } = require('../middlewares/subscription');
 const { findProjectDocument } = require('../middlewares/recordAccess');
 const { getCostMonitor } = require('../services/costMonitor');
 
@@ -394,28 +395,41 @@ router.post('/chat', auth, requireProjectAccess, async (req, res) => {
           });
         }
         
+        const safeContext = { ...context };
+        delete safeContext.auth_token;
+        delete safeContext.authToken;
+        delete safeContext.access_token;
+        delete safeContext.accessToken;
+        delete safeContext.token;
+        delete safeContext.authorization;
+        delete safeContext.Authorization;
+
         const payload = {
           projectId,
           user_id: req.user?.id || 'anonymous',
           user_tier: req.user?.tier || 'paid_user',
           message: userMessage,
           context: {
-            ...context,
+            ...safeContext,
             projectId,
-            projectInfo: context.projectInfo || context.project || {},
+            projectInfo: safeContext.projectInfo || safeContext.project || {},
             panelLayoutUrl: panelLayoutUrl,
             panel_layout_url: panelLayoutUrl, // Support both naming conventions
             frontendUrl: frontendBaseUrl,
-            frontend_url: frontendBaseUrl,
-            auth_token: authToken,  // Add auth token for browser automation
-            authToken: authToken    // Support both naming conventions
-          }
+            frontend_url: frontendBaseUrl
+          },
+          tool_auth: authToken
         }
         
         logger.info('[AI CHAT] Calling Python AI service...', {
           requestId,
           url: `${AI_SERVICE_URL}/api/ai/chat`,
-          payloadSize: JSON.stringify(payload).length,
+          payloadSize: JSON.stringify({
+            projectId: payload.projectId,
+            user_id: payload.user_id,
+            messageLength: userMessage.length,
+            contextKeys: Object.keys(payload.context || {}),
+          }).length,
           contextKeys: Object.keys(payload.context || {}),
           timeout: 300000 // Increased to 5 minutes for cold starts and slow AI responses
         })
@@ -1136,7 +1150,7 @@ Please provide a structured analysis in JSON format with the following sections:
 });
 
 // Enhanced AI layout generation endpoint with panel requirements system
-router.post('/automate-layout', auth, requireProjectAccess, async (req, res) => {
+router.post('/automate-layout', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res) => {
   try {
     const { projectId } = req.body;
 
@@ -1260,7 +1274,7 @@ router.post('/automate-layout', auth, requireProjectAccess, async (req, res) => 
 });
 
 // New endpoint to execute AI-generated layout actions
-router.post('/execute-ai-layout', auth, requireProjectAccess, async (req, res) => {
+router.post('/execute-ai-layout', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res) => {
   try {
     const { projectId, actions } = req.body;
 
@@ -1470,7 +1484,7 @@ Please extract the data in a structured JSON format with appropriate fields for 
 });
 
 // Enhanced document analysis for panel requirements (Phase 2)
-router.post('/analyze-panel-requirements', auth, requireProjectAccess, async (req, res) => {
+router.post('/analyze-panel-requirements', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res) => {
   try {
     const { projectId, documentIds } = req.body;
 
@@ -1678,7 +1692,7 @@ router.post('/analyze-panel-requirements', auth, requireProjectAccess, async (re
 });
 
 // Phase 3: Advanced AI Layout Generation Route
-router.post('/generate-advanced-layout', auth, requireProjectAccess, async (req, res) => {
+router.post('/generate-advanced-layout', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res) => {
   try {
     logger.debug('[AI ROUTE] Phase 3: Advanced layout generation request received');
     

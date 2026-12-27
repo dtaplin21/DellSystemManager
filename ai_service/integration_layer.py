@@ -166,7 +166,8 @@ class AIServiceIntegration:
             return {"error": str(e)}
     
     async def chat_message_hybrid(self, message: str, context: Dict = None, 
-                                user_id: str = "default", user_tier: str = "paid_user") -> Dict:
+                                user_id: str = "default", user_tier: str = "paid_user",
+                                tool_auth: str = None) -> Dict:
         """Handle chat messages using hybrid AI architecture"""
         if not self.is_hybrid_ai_available():
             return {"error": "Hybrid AI architecture not available"}
@@ -177,7 +178,8 @@ class AIServiceIntegration:
                 user_id=user_id,
                 user_tier=user_tier,
                 message=message,
-                context=context
+                context=context,
+                tool_auth=tool_auth
             )
             
             return result

@@ -3,6 +3,7 @@ const router = express.Router();
 const panelLayoutService = require('../services/panelLayoutService');
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
+const { subscriptionCheck } = require('../middlewares/subscription');
 
 function handleRouteError(error, res, next, fallbackMessage) {
   if (error?.code === 'PROJECT_NOT_FOUND' || error?.code === 'AUTH_USER_REQUIRED' || error?.status === 404 || error?.status === 401) {
@@ -247,7 +248,7 @@ router.post('/batch-operations', auth, requireProjectAccess, async (req, res, ne
 });
 
 // Optimize layout
-router.post('/optimize', auth, requireProjectAccess, async (req, res, next) => {
+router.post('/optimize', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res, next) => {
   try {
     const { projectId, constraints } = req.body;
 
@@ -269,7 +270,7 @@ router.post('/optimize', auth, requireProjectAccess, async (req, res, next) => {
 });
 
 // Execute AI-generated layout actions
-router.post('/execute-ai-layout', auth, requireProjectAccess, async (req, res, next) => {
+router.post('/execute-ai-layout', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res, next) => {
   try {
     const { projectId, actions } = req.body;
 

@@ -8,6 +8,7 @@ const {
   documents
 } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
+const { withLockedLayout } = require('./layoutLock');
 const { v4: uuidv4 } = require('uuid');
 const logger = require('../lib/logger');
 const axios = require('axios');
@@ -1043,10 +1044,10 @@ class ComplianceOperationsService {
    */
   async _executeApplyTransform(projectId, operationData) {
     const { transformId, scope, transform } = operationData;
-    const [layout] = await db.select()
-      .from(panelLayouts)
-      .where(eq(panelLayouts.projectId, projectId))
-      .limit(1);
+    return withLockedLayout(projectId, async (tx, layout) => {
+    if (!layout) {
+      throw new Error('Panel layout not found');
+    }
 
     // Apply transform to items
     const itemsToTransform = scope === 'ALL_ITEMS' 
@@ -1067,8 +1068,7 @@ class ComplianceOperationsService {
       });
     });
 
-    // Update layout
-    await db.update(panelLayouts)
+    await tx.update(panelLayouts)
       .set({
         panels: layout.panels,
         patches: layout.patches,
@@ -1081,6 +1081,7 @@ class ComplianceOperationsService {
       success: true,
       affected_count: itemsToTransform.reduce((sum, type) => sum + (layout[type]?.length || 0), 0)
     };
+    });
   }
 
   /**
@@ -1088,10 +1089,10 @@ class ComplianceOperationsService {
    */
   async _executeClampBoundary(projectId, operationData) {
     const { itemIds, boundary, strategy } = operationData;
-    const [layout] = await db.select()
-      .from(panelLayouts)
-      .where(eq(panelLayouts.projectId, projectId))
-      .limit(1);
+    return withLockedLayout(projectId, async (tx, layout) => {
+    if (!layout) {
+      throw new Error('Panel layout not found');
+    }
 
     // Find and move items
     let movedCount = 0;
@@ -1111,8 +1112,7 @@ class ComplianceOperationsService {
       }
     });
 
-    // Update layout
-    await db.update(panelLayouts)
+    await tx.update(panelLayouts)
       .set({
         panels: layout.panels,
         patches: layout.patches,
@@ -1125,6 +1125,7 @@ class ComplianceOperationsService {
       success: true,
       moved_count: movedCount
     };
+    });
   }
 
   /**

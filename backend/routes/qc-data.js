@@ -10,6 +10,7 @@ const { db } = require('../db');
 const { qcData, projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const { wsSendToRoom } = require('../services/websocket');
+const { applyRowLock } = require('../services/layoutLock');
 
 function parseJsonArray(value) {
   if (Array.isArray(value)) {
@@ -56,10 +57,13 @@ async function insertQcRecord(executor, values) {
 }
 
 async function applyQcStatusToPanelLayout(executor, projectId, panelId, result) {
-  const [panelLayout] = await executor
-    .select()
-    .from(panelLayouts)
-    .where(eq(panelLayouts.projectId, projectId));
+  const lockedQuery = applyRowLock(
+    executor
+      .select()
+      .from(panelLayouts)
+      .where(eq(panelLayouts.projectId, projectId))
+  );
+  const [panelLayout] = await lockedQuery;
 
   if (!panelLayout) {
     return null;

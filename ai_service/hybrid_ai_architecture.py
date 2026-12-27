@@ -33,6 +33,7 @@ from browser_tools import (
     BrowserSessionManager,
 )
 from openai_service import OpenAIService
+from auth_context import extract_tool_auth_token, strip_auth_secrets, bind_tool_auth
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -152,7 +153,7 @@ class SharedContextStore:
         return {"history": [], "artifacts": {}, "lastWorkflow": None}
 
     def _save_sync(self, user_id: str, context: Dict[str, Any]) -> None:
-        self.redis.setex(self._key(user_id), 60 * 60 * 24 * 7, json.dumps(context))
+        self.redis.setex(self._key(user_id), 60 * 60 * 24 * 7, json.dumps(strip_auth_secrets(context)))
 
     async def load(self, user_id: str) -> Dict[str, Any]:
         return await asyncio.to_thread(self._load_sync, user_id)
@@ -235,7 +236,7 @@ You MUST use the available browser tools to complete this task."""
 
         result = await asyncio.to_thread(
             crew.kickoff,
-            {"user_context": context or {}, "query": query},
+            {"user_context": strip_auth_secrets(context or {}), "query": query},
         )
 
         response = result["output"] if isinstance(result, dict) and "output" in result else str(result)
@@ -420,16 +421,13 @@ class PanelManipulationTool(BaseTool):
         default=None,
         description="Default project identifier applied when a request omits the project_id argument.",
     )
-    auth_token: Optional[str] = Field(
-        default=None,
-        description="Bearer token used when authenticating requests to the panel manipulation API.",
-    )
     caller_session: Dict[str, Any] = Field(
         default_factory=dict,
         description="Session payload forwarded to downstream services for authenticated requests.",
     )
     _session: requests.Session = PrivateAttr()
     _timeout: int = PrivateAttr(default=15)
+    _auth_token: Optional[str] = PrivateAttr(default=None)
 
     def __init__(
         self,
@@ -450,15 +448,14 @@ class PanelManipulationTool(BaseTool):
         )
         headers = dict(default_headers or {})
         headers.pop("x-dev-bypass", None)
-        if auth_token and "Authorization" not in headers:
-            headers["Authorization"] = f"Bearer {auth_token}"
+        headers.pop("Authorization", None)
+        headers.pop("authorization", None)
 
         init_data: Dict[str, Any] = {
             "base_url": resolved_base_url,
             "browser_base_url": resolved_browser_base.rstrip("/"),
             "default_headers": headers,
             "project_id": project_id,
-            "auth_token": auth_token,
             "caller_session": dict(caller_session or {}),
         }
 
@@ -469,8 +466,9 @@ class PanelManipulationTool(BaseTool):
         self.browser_base_url = (self.browser_base_url or self.base_url).rstrip("/")
         self.default_headers = dict(self.default_headers or {})
         self.default_headers.pop("x-dev-bypass", None)
-        if self.auth_token and "Authorization" not in self.default_headers:
-            self.default_headers["Authorization"] = f"Bearer {self.auth_token}"
+        self.default_headers.pop("Authorization", None)
+        self.default_headers.pop("authorization", None)
+        self._auth_token = auth_token
         self.caller_session = dict(self.caller_session or {})
 
         self._session = requests.Session()
@@ -511,7 +509,7 @@ class PanelManipulationTool(BaseTool):
             base_url=base_url or self.base_url,
             default_headers=headers,
             project_id=project_id or self.project_id,
-            auth_token=auth_token or self.auth_token,
+            auth_token=auth_token or self._auth_token,
             caller_session=session_payload,
             browser_base_url=browser_base_url or self.browser_base_url,
         )
@@ -745,8 +743,8 @@ class PanelManipulationTool(BaseTool):
 
         combined_headers.pop("x-dev-bypass", None)
 
-        if self.auth_token:
-            combined_headers.setdefault("Authorization", f"Bearer {self.auth_token}")
+        if self._auth_token:
+            combined_headers.setdefault("Authorization", f"Bearer {self._auth_token}")
 
         logger.info(
             f"[PanelManipulationTool] {method} {url} (headers: {list(combined_headers.keys())})"
@@ -1303,9 +1301,12 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
         except Exception as error:
             logger.warning("Unable to persist orchestrator manifest: %s", error)
 
-    async def handle_chat_message(self, user_id: str, user_tier: str, message: str, context: Dict = None) -> Dict:
+    async def handle_chat_message(self, user_id: str, user_tier: str, message: str, context: Dict = None, tool_auth: str = None) -> Dict:
         """Handle chat messages with pre-flight automation and intelligent model routing"""
         context = context or {}
+        tool_auth = tool_auth or extract_tool_auth_token(context=context)
+        bind_tool_auth(self.tools, tool_auth)
+        context = strip_auth_secrets(context)
         logger.info(f"[handle_chat_message] Processing chat message from user {user_id} (tier: {user_tier})")
         
         try:
@@ -1370,9 +1371,8 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                     nav_tool = self.tools.get("browser_navigate")
                     if nav_tool:
                         # Set auth token and frontend URL for navigation
-                        auth_token = context.get("auth_token") or context.get("authToken")
-                        if hasattr(nav_tool, '_auth_token'):
-                            nav_tool._auth_token = auth_token
+                        if tool_auth and hasattr(nav_tool, '_auth_token'):
+                            nav_tool._auth_token = tool_auth
                         if hasattr(nav_tool, '_frontend_url'):
                             nav_tool._frontend_url = frontend_url
                         
@@ -1479,7 +1479,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                     automation_details["error"] = str(automation_error)
             
             # Build enhanced context with pre-flight results
-            enhanced_context = copy.deepcopy(context)
+            enhanced_context = strip_auth_secrets(copy.deepcopy(context))
             enhanced_context["preflight_automation"] = {
                 "success": preflight_success,
                 "error": preflight_error,
@@ -1505,7 +1505,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                         "user_id": user_id,
                         "session_id": session_id,
                         "user_message": message,
-                        "user_context": enhanced_context,
+                        "user_context": strip_auth_secrets(enhanced_context),
                         "preflight_automation": {
                             "success": preflight_success,
                             "details": automation_details
@@ -1578,7 +1578,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
                 browser_tools_available = [name for name in self.tools.keys() if name.startswith("browser_")]
                 
                 # Clean context to remove None/undefined values that can't be serialized
-                cleaned_context = {k: v for k, v in enhanced_context.items() if v is not None}
+                cleaned_context = strip_auth_secrets({k: v for k, v in enhanced_context.items() if v is not None})
                 
                 enhanced_query = f"""User request: {message}
 Context: {json.dumps(cleaned_context, default=str)}
@@ -1649,7 +1649,7 @@ IMPORTANT TOOL USAGE RULES:
                         logger.info(f"[handle_chat_message] Tool Arguments: {getattr(tool.args_schema, 'schema', {})}")
             
             logger.info(f"[handle_chat_message] ===== CREW EXECUTION START =====")
-            response = await agent.execute(enhanced_query, enhanced_context)
+            response = await agent.execute(enhanced_query, strip_auth_secrets(enhanced_context))
             logger.info(f"[handle_chat_message] ===== CREW EXECUTION COMPLETE =====")
             
             # Validate response for browser tool tasks
@@ -2127,7 +2127,7 @@ CRITICAL: You have access to browser automation tools. When tasks require visual
                 for task_template in blueprint.tasks:
                     agent_key = task_template.agent
                     agent_profile = blueprint.agents[agent_key]
-                    message = f"{task_template.description}\nPayload: {json.dumps(payload or {}, default=str)}"
+                    message = f"{task_template.description}\nPayload: {json.dumps(strip_auth_secrets(payload or {}), default=str)}"
                     task_result = await fallback[agent_key].execute(message, context=shared_context)
                     result[task_template.id] = {
                         "agent": agent_profile.name,
@@ -2230,7 +2230,7 @@ CRITICAL: You have access to browser automation tools. When tasks require visual
             # Build task description with context
             task_description = task_template.description
             if context:
-                context_str = json.dumps(context, default=str)
+                context_str = json.dumps(strip_auth_secrets(context), default=str)
                 task_description = f"{task_description}\n\nContext: {context_str}"
             
             task = Task(
@@ -2301,11 +2301,11 @@ CRITICAL: You have access to browser automation tools. When tasks require visual
             task_template = self._CORRECTION_TASK
             
             # Build comprehensive context from workflow results and reflections
-            correction_context = {
+            correction_context = strip_auth_secrets({
                 "workflow_result": workflow_result,
                 "reflection_results": reflection_results,
                 "payload": payload or {},
-            }
+            })
             
             # Build task description with all context
             task_description = task_template.description
@@ -2313,13 +2313,13 @@ CRITICAL: You have access to browser automation tools. When tasks require visual
             task_description = f"""{task_description}
 
 WORKFLOW RESULTS:
-{json.dumps(workflow_result, default=str, indent=2)}
+{json.dumps(strip_auth_secrets(workflow_result), default=str, indent=2)}
 
 REFLECTION RESULTS:
-{json.dumps(reflection_results, default=str, indent=2)}
+{json.dumps(strip_auth_secrets(reflection_results), default=str, indent=2)}
 
 ORIGINAL FORM DATA:
-{json.dumps(payload or {}, default=str, indent=2)}
+{json.dumps(strip_auth_secrets(payload or {}), default=str, indent=2)}
 """
             
             task = Task(

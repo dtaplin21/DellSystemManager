@@ -164,12 +164,7 @@ router.patch('/subscription', auth, attachStripeCustomer, async (req, res, next)
       },
     });
     
-    // Update user's subscription in database
-    await db
-      .update(users)
-      .set({ subscription: planId })
-      .where(eq(users.id, req.user.id));
-    
+    // Tier changes are applied only by verified Stripe webhooks.
     res.status(200).json({
       subscription: {
         id: updatedSubscription.id,

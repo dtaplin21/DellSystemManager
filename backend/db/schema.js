@@ -53,12 +53,12 @@ const projects = pgTable('projects', {
 
 // Canonical layout table is panel_layouts. Unused panels is not a source export.
 // Source contract: one layout row per project_id, child FK to projects.id,
-// ON DELETE CASCADE. Live table existence, unique project_id, and FK/cascade
-// remain UNKNOWN until non-production inspection. Do not DROP panels.
+// ON DELETE CASCADE. Duplicate rows are merged by migration 015 before the
+// unique constraint is added. Do not DROP panels.
 // Panel layouts table (matches actual database structure)
 const panelLayouts = pgTable('panel_layouts', {
   id: uuid('id').primaryKey(),
-  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  projectId: uuid('project_id').notNull().unique().references(() => projects.id, { onDelete: 'cascade' }),
   panels: jsonb('panels').notNull().default('[]'), // JSON data for better performance and validation
   patches: jsonb('patches').notNull().default('[]'), // Patches (circles) - separate from panels
   destructiveTests: jsonb('destructive_tests').notNull().default('[]'), // Destructive tests (rectangles)

@@ -1,9 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
+const { requireProjectAccess } = require('../middlewares/projectAccess');
+const { subscriptionCheck } = require('../middlewares/subscription');
 const { db } = require('../db/index');
 const { projects, panelLayouts, qcData, documents } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
+const { withLockedLayout } = require('../services/layoutLock');
 
 function parseJsonArray(value) {
   if (Array.isArray(value)) {
@@ -136,7 +139,7 @@ router.post('/:projectId/analyze-qc-data', auth, async (req, res, next) => {
 });
 
 // Auto-optimize panel layout for a project
-router.post('/:projectId/optimize-panels', auth, async (req, res, next) => {
+router.post('/:projectId/optimize-panels', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res, next) => {
   try {
     const { projectId } = req.params;
     const { optimizationSettings } = req.body;
@@ -159,36 +162,45 @@ router.post('/:projectId/optimize-panels', auth, async (req, res, next) => {
       return res.status(404).json({ message: 'Project not found' });
     }
     
-    // Get current panel layout
-    const [panelLayout] = await db
-      .select()
-      .from(panelLayouts)
-      .where(eq(panelLayouts.projectId, projectId));
-      
-    if (!panelLayout) {
+    const lockedResult = await withLockedLayout(projectId, async (tx, panelLayout) => {
+      if (!panelLayout) {
+        return { missing: true };
+      }
+
+      let currentPanels;
+      try {
+        currentPanels = clonePanels(parseJsonArray(panelLayout.panels));
+      } catch (error) {
+        return { parseError: true };
+      }
+
+      const optimizedPanels = optimizePanelLayout(
+        currentPanels,
+        optimizationSettings || {},
+        panelLayout.width,
+        panelLayout.height
+      );
+
+      const [updatedLayout] = await tx
+        .update(panelLayouts)
+        .set({
+          panels: optimizedPanels,
+          lastUpdated: new Date(),
+        })
+        .where(eq(panelLayouts.projectId, projectId))
+        .returning();
+
+      return { updatedLayout, optimizedPanels };
+    });
+
+    if (lockedResult.missing) {
       return res.status(404).json({ message: 'No panel layout found for this project' });
     }
-    
-    // Parse panels from either a JSONB array or a JSON string
-    let currentPanels;
-    try {
-      currentPanels = clonePanels(parseJsonArray(panelLayout.panels));
-    } catch (error) {
+    if (lockedResult.parseError) {
       return res.status(500).json({ message: 'Error parsing panel data' });
     }
-    
-    // Apply optimization algorithm
-    const optimizedPanels = optimizePanelLayout(currentPanels, optimizationSettings || {}, panelLayout.width, panelLayout.height);
-    
-    // Update the panel layout JSONB with an array, not a stringified payload
-    const [updatedLayout] = await db
-      .update(panelLayouts)
-      .set({
-        panels: optimizedPanels,
-        lastUpdated: new Date(),
-      })
-      .where(eq(panelLayouts.projectId, projectId))
-      .returning();
+
+    const { updatedLayout, optimizedPanels } = lockedResult;
       
     res.status(200).json({ 
       layout: updatedLayout,

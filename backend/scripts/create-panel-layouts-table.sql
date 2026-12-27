@@ -1,7 +1,7 @@
 -- Create panel_layouts table if it doesn't exist
 CREATE TABLE IF NOT EXISTS panel_layouts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  project_id UUID NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
   panels JSONB NOT NULL DEFAULT '[]',
   width DECIMAL NOT NULL DEFAULT 4000,
   height DECIMAL NOT NULL DEFAULT 4000,

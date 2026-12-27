@@ -38,6 +38,7 @@ from document_processor import DocumentProcessor
 from openai_service import OpenAIService
 from utils import setup_logging, save_temp_file
 from integration_layer import get_ai_integration, run_async
+from auth_context import extract_tool_auth_token, strip_auth_secrets, bind_tool_auth
 from telemetry import get_telemetry
 from content_safety import content_safety_checker
 
@@ -624,7 +625,11 @@ def chat_message():
         message = data.get('message', '')
         user_id = authenticated_user_id('default_user')
         user_tier = authenticated_user_tier('paid_user')
-        context = data.get('context', {})
+        context = data.get('context', {}) or {}
+        tool_auth = extract_tool_auth_token(data, context)
+        context = strip_auth_secrets(context)
+        if tool_auth and getattr(ai_integration, 'ai_service', None) is not None:
+            bind_tool_auth(getattr(ai_integration.ai_service, 'tools', None), tool_auth)
         
         # Fix: Extract projectId from top-level data and add to context
         project_id = data.get('projectId') or context.get('projectId') or context.get('project_id')
@@ -667,9 +672,10 @@ def chat_message():
             message=message,
             context=context,
             user_id=user_id,
-            user_tier=user_tier
+            user_tier=user_tier,
+            tool_auth=tool_auth
         ))
-        
+
         logger.info(f"[Chat Endpoint] Result: success={chat_result.get('success')}, has_response={bool(chat_result.get('response'))}, error={chat_result.get('error')}")
         
         if chat_result.get('success'):
@@ -741,7 +747,9 @@ def hybrid_chat():
             return jsonify({'error': 'Message required'}), 400
         
         message = data['message']
-        context = data.get('context', {})
+        context = data.get('context', {}) or {}
+        tool_auth = extract_tool_auth_token(data, context)
+        context = strip_auth_secrets(context)
         user_id = authenticated_user_id('default')
         user_tier = authenticated_user_tier('paid_user')
 
@@ -759,7 +767,8 @@ def hybrid_chat():
             message=message,
             context=context,
             user_id=user_id,
-            user_tier=user_tier
+            user_tier=user_tier,
+            tool_auth=tool_auth
         ))
         
         return jsonify(chat_result), 200

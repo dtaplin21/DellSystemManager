@@ -39,12 +39,28 @@ function getConnectionPort(connString) {
   }
 }
 
+function isLocalDatabaseHost(connString) {
+  try {
+    const host = new URL(connString).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  } catch (error) {
+    return /localhost|127\.0\.0\.1/.test(String(connString || ''));
+  }
+}
+
+function resolvePoolSsl(connString) {
+  if (process.env.PGSSLMODE === 'disable' || isLocalDatabaseHost(connString)) {
+    return false;
+  }
+  return { rejectUnauthorized: false };
+}
+
 // Helper function to test connection with a specific port
 async function testConnectionWithPort(connString, port, timeoutMs = 5000) {
   const testConnString = modifyConnectionPort(connString, port);
   const testPool = new Pool({
     connectionString: testConnString,
-    ssl: { rejectUnauthorized: false },
+    ssl: resolvePoolSsl(testConnString),
     max: 1,
     min: 0,
     connectionTimeoutMillis: timeoutMs
@@ -201,9 +217,7 @@ if (connectionMode === 'direct') {
 // Use the initial connection string (will be optimized on first connection in auto mode)
 const pool = new Pool({
   connectionString: finalConnectionString,
-  ssl: {
-    rejectUnauthorized: false
-  },
+  ssl: resolvePoolSsl(finalConnectionString),
   max: 10, // Increased to handle concurrent requests
   min: 0, // Start with 0 to avoid startup failures if DB is temporarily unavailable
   idleTimeoutMillis: 30000, // 30 seconds - shorter timeout to detect dead connections faster
@@ -411,7 +425,7 @@ async function queryWithRetry(queryText, params = [], maxRetries = 3) {
         // Create a temporary pool with optimized connection string for this query
         const optimizedPool = new Pool({
           connectionString: optimizedConnectionString,
-          ssl: { rejectUnauthorized: false },
+          ssl: resolvePoolSsl(optimizedConnectionString),
           max: 1,
           connectionTimeoutMillis: 10000
         });

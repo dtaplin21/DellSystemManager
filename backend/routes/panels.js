@@ -7,6 +7,7 @@ const axios = require('axios');
 const router = express.Router();
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess, mapOwnerScopedError } = require('../middlewares/projectAccess');
+const { subscriptionCheck } = require('../middlewares/subscription');
 const { db } = require('../db');
 const { projects, panelLayouts } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
@@ -186,18 +187,22 @@ router.get('/layout/:projectId', auth, requireProjectAccess, async (req, res, ne
     // If layout doesn't exist, create a default one only after ownership succeeds
     if (!panelLayout) {
       console.log('🔍 [PANELS] Creating new panel layout for project:', projectId);
+      await panelLayoutService.getOrCreateLayout(projectId, req.user.id);
       [panelLayout] = await db
-        .insert(panelLayouts)
-        .values({
-          id: uuidv4(),
-          projectId,
-          panels: [], // Empty array as JSONB
-          width: DEFAULT_LAYOUT_WIDTH,
-          height: DEFAULT_LAYOUT_HEIGHT,
-          scale: DEFAULT_SCALE,
-          lastUpdated: new Date(),
+        .select({
+          id: panelLayouts.id,
+          projectId: panelLayouts.projectId,
+          panels: panelLayouts.panels,
+          patches: panelLayouts.patches,
+          destructiveTests: panelLayouts.destructiveTests,
+          width: panelLayouts.width,
+          height: panelLayouts.height,
+          scale: panelLayouts.scale,
+          lastUpdated: panelLayouts.lastUpdated,
+          cardinalDirection: panelLayouts.cardinalDirection,
         })
-        .returning();
+        .from(panelLayouts)
+        .where(eq(panelLayouts.projectId, projectId));
       
       console.log('✅ [PANELS] New panel layout created:', {
         id: panelLayout.id,
@@ -305,22 +310,7 @@ router.patch('/layout/:projectId', auth, requireProjectAccess, async (req, res, 
     const project = req.project;
     console.log('🔍 [PANELS] Project found:', project ? 'YES' : 'NO');
     
-    // Get existing panel layout - explicitly select columns including cardinalDirection (after migration)
-    let [existingLayout] = await db
-      .select({
-        id: panelLayouts.id,
-        projectId: panelLayouts.projectId,
-        panels: panelLayouts.panels,
-        patches: panelLayouts.patches,
-        destructiveTests: panelLayouts.destructiveTests,
-        width: panelLayouts.width,
-        height: panelLayouts.height,
-        scale: panelLayouts.scale,
-        lastUpdated: panelLayouts.lastUpdated,
-        cardinalDirection: panelLayouts.cardinalDirection,
-      })
-      .from(panelLayouts)
-      .where(eq(panelLayouts.projectId, projectId));
+    const existingLayout = await panelLayoutService.getOrCreateLayout(projectId, req.user.id);
     
     console.log('🔍 [PANELS] Existing layout found:', existingLayout ? 'YES' : 'NO');
     if (existingLayout) {
@@ -334,25 +324,6 @@ router.patch('/layout/:projectId', auth, requireProjectAccess, async (req, res, 
         scale: existingLayout.scale,
         lastUpdated: existingLayout.lastUpdated
       });
-    }
-    
-    // If no existing layout, create one
-    if (!existingLayout) {
-      console.log('🔍 [PANELS] Creating new panel layout for project:', projectId);
-      [existingLayout] = await db
-        .insert(panelLayouts)
-        .values({
-          id: uuidv4(),
-          projectId,
-          panels: [], // Empty array as JSONB
-          width: DEFAULT_LAYOUT_WIDTH,
-          height: DEFAULT_LAYOUT_HEIGHT,
-          scale: DEFAULT_SCALE,
-          lastUpdated: new Date(),
-        })
-        .returning();
-      
-      console.log('✅ [PANELS] New panel layout created:', existingLayout);
     }
     
     // Parse existing panels
@@ -435,18 +406,17 @@ router.patch('/layout/:projectId', auth, requireProjectAccess, async (req, res, 
         return res.status(400).json({ message: 'No valid panels provided' });
       }
       
-      // Update the layout with new panels
-      const [updatedLayout] = await db
-        .update(panelLayouts)
-        .set({
-          panels: validPanels, // Store as JSONB directly
+      // Update the layout with new panels under a row lock
+      const updatedLayout = await panelLayoutService.replacePanels(
+        projectId,
+        validPanels,
+        {
           width: updateData.width || existingLayout.width,
           height: updateData.height || existingLayout.height,
           scale: updateData.scale || existingLayout.scale,
-          lastUpdated: new Date(),
-        })
-        .where(eq(panelLayouts.projectId, projectId))
-        .returning();
+        },
+        req.user.id
+      );
       
       console.log('✅ [PANELS] Layout updated in database:', {
         id: updatedLayout.id,
@@ -685,7 +655,7 @@ const imageUpload = multer({
 
 // POST /api/panels/image-analysis/:projectId
 // Analyze an image and extract panel information
-router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), requireProjectAccess, async (req, res, next) => {
+router.post('/image-analysis/:projectId', auth, imageUpload.single('image'), requireProjectAccess, subscriptionCheck('premium'), async (req, res, next) => {
   console.log('🔍 [IMAGE ANALYSIS] === POST /image-analysis/:projectId START ===');
   
   try {
@@ -833,7 +803,7 @@ router.post('/sync-from-forms/:projectId', auth, requireProjectAccess, async (re
 
 // POST /api/panels/populate-from-analysis/:projectId
 // Populate panel layout from AI analysis results and form data
-router.post('/populate-from-analysis/:projectId', auth, requireProjectAccess, async (req, res, next) => {
+router.post('/populate-from-analysis/:projectId', auth, requireProjectAccess, subscriptionCheck('premium'), async (req, res, next) => {
   console.log('🔍 [POPULATE PANELS] === POST /populate-from-analysis/:projectId START ===');
   
   try {
@@ -861,42 +831,6 @@ router.post('/populate-from-analysis/:projectId', auth, requireProjectAccess, as
     
     if (!project) {
       return res.status(404).json({ message: 'Project not found' });
-    }
-    
-    // Get existing panel layout or create new one
-    let [existingLayout] = await db
-      .select()
-      .from(panelLayouts)
-      .where(eq(panelLayouts.projectId, projectId));
-    
-    if (!existingLayout) {
-      [existingLayout] = await db
-        .insert(panelLayouts)
-        .values({
-          id: uuidv4(),
-          projectId,
-          panels: [],
-          width: DEFAULT_LAYOUT_WIDTH,
-          height: DEFAULT_LAYOUT_HEIGHT,
-          scale: DEFAULT_SCALE,
-          lastUpdated: new Date(),
-        })
-        .returning();
-    }
-    
-    // Parse existing panels
-    let currentPanels = [];
-    try {
-      if (existingLayout.panels) {
-        if (Array.isArray(existingLayout.panels)) {
-          currentPanels = existingLayout.panels;
-        } else if (typeof existingLayout.panels === 'string') {
-          currentPanels = JSON.parse(existingLayout.panels || '[]');
-        }
-      }
-    } catch (error) {
-      console.error('Error parsing existing panels:', error);
-      currentPanels = [];
     }
     
     // Create new panels from analysis results
@@ -928,18 +862,8 @@ router.post('/populate-from-analysis/:projectId', auth, requireProjectAccess, as
       };
     });
     
-    // Combine existing and new panels
-    const updatedPanels = [...currentPanels, ...newPanels];
-    
-    // Update panel layout
-    const [updatedLayout] = await db
-      .update(panelLayouts)
-      .set({
-        panels: updatedPanels,
-        lastUpdated: new Date(),
-      })
-      .where(eq(panelLayouts.id, existingLayout.id))
-      .returning();
+    const saved = await panelLayoutService.appendPanels(projectId, newPanels, req.user.id);
+    const updatedPanels = saved.panels;
     
     console.log('✅ [POPULATE PANELS] Panel layout updated:', {
       totalPanels: updatedPanels.length,
@@ -1133,38 +1057,17 @@ router.put('/layout/:projectId/cardinal-direction', auth, requireProjectAccess, 
       });
     }
     
-    const { pool } = require('../db');
-    const client = await pool.connect();
-    
-    try {
-      // Update panel layout cardinal direction
-      const updateResult = await client.query(
-        `UPDATE panel_layouts 
-         SET cardinal_direction = $1
-         WHERE project_id = $2
-         RETURNING cardinal_direction`,
-        [cardinalDirection, projectId]
-      );
-      
-      if (updateResult.rows.length === 0) {
-        // Create panel layout if it doesn't exist, after ownership has succeeded
-        await panelLayoutService.getOrCreateLayout(projectId, req.user.id);
-        await client.query(
-          `UPDATE panel_layouts 
-           SET cardinal_direction = $1
-           WHERE project_id = $2`,
-          [cardinalDirection, projectId]
-        );
-      }
-      
-      res.json({
-        success: true,
-        cardinalDirection,
-        message: 'Cardinal direction updated successfully'
-      });
-    } finally {
-      client.release();
-    }
+    const savedDirection = await panelLayoutService.updateCardinalDirection(
+      projectId,
+      cardinalDirection,
+      req.user.id
+    );
+
+    res.json({
+      success: true,
+      cardinalDirection: savedDirection,
+      message: 'Cardinal direction updated successfully'
+    });
   } catch (error) {
     console.error('Error updating cardinal direction:', error);
     handlePanelServiceError(error, res, next);

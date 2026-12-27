@@ -183,7 +183,7 @@ const auth = async (req, res, next) => {
             supabaseUser.email?.split('@')[0] ||
             'User',
             supabaseUser.user_metadata?.company || null,
-            supabaseUser.user_metadata?.subscription || 'basic',
+            'basic',
             supabaseUser.user_metadata?.avatar_url ||
             supabaseUser.user_metadata?.profile_image_url ||
             null
@@ -215,7 +215,7 @@ const auth = async (req, res, next) => {
       email: supabaseUser.email,
       displayName: userProfile.display_name || supabaseUser.user_metadata?.display_name || supabaseUser.email?.split('@')[0],
       company: userProfile.company || supabaseUser.user_metadata?.company || null,
-      subscription: userProfile.subscription || supabaseUser.user_metadata?.subscription || 'basic',
+      subscription: userProfile.subscription || 'basic',
       isAdmin: userProfile.is_admin || false,
       profileImageUrl: userProfile.profile_image_url || supabaseUser.user_metadata?.avatar_url || null
     };

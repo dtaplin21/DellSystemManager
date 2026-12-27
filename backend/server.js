@@ -7,6 +7,7 @@ const { WebSocketServer } = require('ws');
 const config = require('./config/env');
 const logger = require('./lib/logger');
 const { generalLimiter, authLimiter, aiLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
+const { attachRateLimitIdentity } = require('./middlewares/rateLimitIdentity');
 const { setupWebSocketServer } = require('./services/websocket');
 const { connectToDatabase, applyMigrations, pool } = require('./db');
 const { isOpenAIConfigured, initAIServices } = require('./services/ai-connector');
@@ -18,6 +19,25 @@ const SERVICE_VERSION = '1.0.0';
 // Initialize Express app
 const app = express();
 app.disable('x-powered-by');
+
+function resolveTrustProxy() {
+  const configured = process.env.TRUST_PROXY;
+  if (configured === 'false' || configured === '0') {
+    return false;
+  }
+  if (configured && /^\d+$/.test(configured)) {
+    return Number(configured);
+  }
+  if (configured) {
+    return configured;
+  }
+  if (config.isProduction || process.env.RENDER) {
+    return 1;
+  }
+  return false;
+}
+
+app.set('trust proxy', resolveTrustProxy());
 
 // Middleware
 app.use(helmet({
@@ -85,7 +105,8 @@ app.use((req, res, next) => {
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
-// Apply rate limiting (before routes)
+// Identify signed-in users before limiting so shared proxy IPs do not collapse buckets.
+app.use('/api', attachRateLimitIdentity);
 app.use('/api', generalLimiter);
 
 // Backend server should not handle root requests - only API routes
@@ -195,6 +216,10 @@ async function startServer() {
   
   if (!config.secrets.jwt) {
     logger.warn('JWT_SECRET is not provided. Tokens will not be signed securely.');
+  }
+
+  if (!(config.supabase && config.supabase.jwtSecret) && !config.secrets.jwt) {
+    logger.warn('No JWT secret is configured. Signed-in rate limits will fall back to client IP.');
   }
   
   try {
