@@ -101,11 +101,11 @@ const authLimiter = rateLimit({
 
 /**
  * AI endpoint rate limiter
- * Limits: 20 requests per hour per IP
+ * Limits: 40 requests per hour per IP
  */
 const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: parseInt(process.env.RATE_LIMIT_AI_MAX || '20', 10), // Limit each IP to 20 requests per hour
+  max: parseInt(process.env.RATE_LIMIT_AI_MAX || '40', 10), // Limit each IP to 40 requests per hour
   message: {
     error: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many AI requests, please try again later.',
@@ -130,12 +130,12 @@ const aiLimiter = rateLimit({
 
 /**
  * File upload rate limiter
- * Limits: 10 uploads per hour per IP
+ * Limits: 20 uploads per hour per IP
  * GET reads on /api/documents and /api/mobile are skipped so listing is not treated as upload abuse.
  */
 const uploadLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: parseInt(process.env.RATE_LIMIT_UPLOAD_MAX || '10', 10), // Limit each IP to 10 uploads per hour
+  max: parseInt(process.env.RATE_LIMIT_UPLOAD_MAX || '20', 10), // Limit each IP to 20 uploads per hour
   message: {
     error: 'RATE_LIMIT_EXCEEDED',
     message: 'Too many file uploads, please try again later.',

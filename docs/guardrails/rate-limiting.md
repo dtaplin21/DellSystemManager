@@ -18,13 +18,13 @@ Rate limiting protects the API from abuse and ensures fair resource usage. Diffe
 - **Purpose**: Prevent brute force attacks
 
 ### AI Endpoint Limiter
-- **Limit**: 20 requests per hour per IP
+- **Limit**: 40 requests per hour per IP
 - **Applies to**: `/api/ai/*` endpoints
 - **Environment Variable**: `RATE_LIMIT_AI_MAX`
 - **Purpose**: Control expensive AI operations
 
 ### File Upload Limiter
-- **Limit**: 10 uploads per hour per IP
+- **Limit**: 20 uploads per hour per IP
 - **Applies to**: `/api/mobile/*`, `/api/documents/*` endpoints
 - **Environment Variable**: `RATE_LIMIT_UPLOAD_MAX`
 - **Purpose**: Prevent storage abuse

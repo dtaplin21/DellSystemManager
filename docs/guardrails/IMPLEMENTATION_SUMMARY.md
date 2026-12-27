@@ -16,8 +16,8 @@ All recommended guardrails have been successfully implemented. This document sum
 **Features**:
 - General API: 100 req/15min
 - Auth endpoints: 5 req/15min
-- AI endpoints: 20 req/hour
-- Upload endpoints: 10 req/hour
+- AI endpoints: 40 req/hour
+- Upload endpoints: 20 req/hour
 
 **Next Steps**:
 1. Run `npm install` in `backend/` directory
@@ -151,8 +151,8 @@ Add to `.env` files:
 # Rate Limiting
 RATE_LIMIT_MAX=100
 RATE_LIMIT_AUTH_MAX=5
-RATE_LIMIT_AI_MAX=20
-RATE_LIMIT_UPLOAD_MAX=10
+RATE_LIMIT_AI_MAX=40
+RATE_LIMIT_UPLOAD_MAX=20
 
 # Cost Monitoring
 COST_THRESHOLD_DAILY=50.00

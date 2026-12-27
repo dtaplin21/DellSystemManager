@@ -19,8 +19,8 @@ Guardrails are safety measures and constraints that protect the system from:
 **Features**:
 - General API: 100 requests per 15 minutes per IP
 - Authentication: 5 requests per 15 minutes per IP
-- AI endpoints: 20 requests per hour per IP
-- File uploads: 10 uploads per hour per IP
+- AI endpoints: 40 requests per hour per IP
+- File uploads: 20 uploads per hour per IP
 
 **Configuration**:
 - Environment variables: `RATE_LIMIT_MAX`, `RATE_LIMIT_AUTH_MAX`, `RATE_LIMIT_AI_MAX`, `RATE_LIMIT_UPLOAD_MAX`
@@ -110,8 +110,8 @@ Add these to your `.env` files:
 # Rate Limiting
 RATE_LIMIT_MAX=100
 RATE_LIMIT_AUTH_MAX=5
-RATE_LIMIT_AI_MAX=20
-RATE_LIMIT_UPLOAD_MAX=10
+RATE_LIMIT_AI_MAX=40
+RATE_LIMIT_UPLOAD_MAX=20
 
 # Cost Monitoring
 COST_THRESHOLD_DAILY=50.00
