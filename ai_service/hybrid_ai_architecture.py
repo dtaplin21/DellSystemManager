@@ -39,19 +39,19 @@ from auth_context import extract_tool_auth_token, strip_auth_secrets, bind_tool_
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# CRITICAL: Configure LiteLLM to use GPT-4o (CrewAI uses LiteLLM internally)
+# CRITICAL: Configure LiteLLM to use GPT-6.3 Astra (CrewAI uses LiteLLM internally)
 # Set environment variable that LiteLLM respects
-os.environ.setdefault("LITELLM_MODEL", "gpt-4o")
-os.environ.setdefault("OPENAI_MODEL", "gpt-4o")
+os.environ.setdefault("LITELLM_MODEL", "gpt-6.3-astra")
+os.environ.setdefault("OPENAI_MODEL", "gpt-6.3-astra")
 
 try:
     import litellm
-    # Force LiteLLM to use GPT-4o and disable cost optimization
+    # Force LiteLLM to use GPT-6.3 Astra and disable cost optimization
     litellm.drop_params = True  # Don't drop model parameter
     litellm.suppress_debug_info = False  # Show debug info
     # Disable LiteLLM's automatic model selection
     litellm.set_verbose = True  # Enable verbose logging
-    logger.info("[hybrid_ai_architecture] LiteLLM configured - environment variables set: LITELLM_MODEL=gpt-4o, OPENAI_MODEL=gpt-4o")
+    logger.info("[hybrid_ai_architecture] LiteLLM configured - environment variables set: LITELLM_MODEL=gpt-6.3-astra, OPENAI_MODEL=gpt-6.3-astra")
 except ImportError:
     logger.warning("[hybrid_ai_architecture] LiteLLM not directly imported (CrewAI uses it internally)")
 except Exception as e:
@@ -275,8 +275,8 @@ class CostOptimizer:
     def __init__(self, redis_client: redis.Redis):
         self.redis = redis_client
         self.models = {
-            "gpt-4o": ModelConfig(
-                name="gpt-4o",
+            "gpt-6.3-astra": ModelConfig(
+                name="gpt-6.3-astra",
                 provider=ModelProvider.OPENAI,
                 cost_per_1k_tokens=0.015,
                 max_tokens=128000,
@@ -295,7 +295,7 @@ class CostOptimizer:
         """Analyze task complexity based on query and context"""
         query_lower = query.lower()
         
-        # Detect browser tool requirements - these MUST use GPT-4o
+        # Detect browser tool requirements - these MUST use GPT-6.3 Astra
         browser_tool_keywords = [
             "visual", "layout", "panel layout", "screenshot", "navigate", 
             "browser", "frontend", "page", "canvas", "ui", "interface",
@@ -309,7 +309,7 @@ class CostOptimizer:
             if any(keyword in context_str for keyword in browser_tool_keywords + ["panel_layout_url", "visual_analysis"]):
                 requires_browser_tools = True
         
-        # If browser tools are required, mark as COMPLEX to force GPT-4o
+        # If browser tools are required, mark as COMPLEX to force GPT-6.3 Astra
         if requires_browser_tools:
             logger.info(f"[CostOptimizer] Browser tools required - forcing COMPLEX complexity")
             return TaskComplexity.COMPLEX
@@ -335,11 +335,11 @@ class CostOptimizer:
         Args:
             complexity: Task complexity level
             user_tier: User subscription tier
-            requires_browser_tools: Whether browser tools are required (forces GPT-4o)
+            requires_browser_tools: Whether browser tools are required (forces GPT-6.3 Astra)
         """
-        # Always use GPT-4o for all tasks
-        logger.info(f"[CostOptimizer] Selecting GPT-4o (browser_tools={requires_browser_tools}, complexity={complexity.value}, user_tier={user_tier})")
-        return "gpt-4o"
+        # Always use GPT-6.3 Astra for all tasks
+        logger.info(f"[CostOptimizer] Selecting GPT-6.3 Astra (browser_tools={requires_browser_tools}, complexity={complexity.value}, user_tier={user_tier})")
+        return "gpt-6.3-astra"
     
     async def track_usage(self, user_id: str, model: str, tokens: int, cost: float):
         """Track usage for cost optimization"""
@@ -1084,7 +1084,7 @@ class DellSystemAIService:
                 if any(keyword in context_str for keyword in browser_tool_keywords + ["panel_layout_url", "visual_analysis"]):
                     requires_browser_tools = True
             
-            # Select optimal model (force GPT-4o for browser tools)
+            # Select optimal model (force GPT-6.3 Astra for browser tools)
             optimal_model = self.cost_optimizer.select_optimal_model(complexity, user_tier, requires_browser_tools)
             
             # Create appropriate agent for the task
@@ -1115,15 +1115,15 @@ class DellSystemAIService:
         tools = list((tools if tools is not None else self.tools).values())
 
         try:
-            # CRITICAL: Force GPT-4o for browser tool tasks
-            if requires_browser_tools and model_name != "gpt-4o":
-                logger.warning(f"[_create_agent_for_task] Forcing GPT-4o for browser tools (was: {model_name})")
-                model_name = "gpt-4o"
+            # CRITICAL: Force GPT-6.3 Astra for browser tool tasks
+            if requires_browser_tools and model_name != "gpt-6.3-astra":
+                logger.warning(f"[_create_agent_for_task] Forcing GPT-6.3 Astra for browser tools (was: {model_name})")
+                model_name = "gpt-6.3-astra"
             
-            # CRITICAL: Always force GPT-4o - never use GPT-3.5
-            if model_name != "gpt-4o":
-                logger.warning(f"[_create_agent_for_task] ⚠️ Model override: {model_name} -> gpt-4o")
-                model_name = "gpt-4o"
+            # CRITICAL: Always force GPT-6.3 Astra - never use GPT-3.5
+            if model_name != "gpt-6.3-astra":
+                logger.warning(f"[_create_agent_for_task] ⚠️ Model override: {model_name} -> gpt-6.3-astra")
+                model_name = "gpt-6.3-astra"
             
             logger.info(f"[_create_agent_for_task] Creating LLM with model: {model_name} (requires_browser_tools={requires_browser_tools})")
             
@@ -1135,7 +1135,7 @@ class DellSystemAIService:
             # Explicitly set model parameter to prevent any override
             llm = ChatOpenAI(
                 model=model_name,
-                temperature=0,
+                temperature=1,
                 openai_api_key=os.getenv("OPENAI_API_KEY")  # Explicit API key to prevent fallback
             )
             
@@ -1342,7 +1342,7 @@ You MUST execute browser_navigate, browser_screenshot, and browser_extract tools
             
             logger.info(f"[handle_chat_message] Browser tools required: {requires_browser_tools}, Complexity: {complexity.value}")
             
-            # Select optimal model (CRITICAL: Force GPT-4o for browser tools)
+            # Select optimal model (CRITICAL: Force GPT-6.3 Astra for browser tools)
             optimal_model = self.cost_optimizer.select_optimal_model(complexity, user_tier, requires_browser_tools)
             logger.info(f"[handle_chat_message] Selected model: {optimal_model}")
             
@@ -2076,15 +2076,15 @@ class WorkflowOrchestrator:
             )
             
             try:
-                # CRITICAL: Always force GPT-4o - never use GPT-3.5
-                if model_name != "gpt-4o":
-                    logger.warning(f"[WorkflowOrchestrator] ⚠️ Model override: {model_name} -> gpt-4o")
-                    model_name = "gpt-4o"
+                # CRITICAL: Always force GPT-6.3 Astra - never use GPT-3.5
+                if model_name != "gpt-6.3-astra":
+                    logger.warning(f"[WorkflowOrchestrator] ⚠️ Model override: {model_name} -> gpt-6.3-astra")
+                    model_name = "gpt-6.3-astra"
                 
                 # Explicitly set model parameter to prevent any override
                 llm = ChatOpenAI(
                     model=model_name,
-                    temperature=0,
+                    temperature=1,
                     openai_api_key=os.getenv("OPENAI_API_KEY")  # Explicit API key to prevent fallback
                 )
                 
@@ -2408,11 +2408,11 @@ ORIGINAL FORM DATA:
                 requires_browser_tools = any(
                     tool_name.startswith("browser_") for tool_name in profile.tools
                 )
-                model_name = "gpt-4o"  # Always use GPT-4o
+                model_name = "gpt-6.3-astra"  # Always use GPT-6.3 Astra
                 
                 llm = ChatOpenAI(
                     model=model_name,
-                    temperature=0,
+                    temperature=1,
                     openai_api_key=os.getenv("OPENAI_API_KEY")
                 )
                 
@@ -2441,11 +2441,11 @@ CRITICAL: You have access to browser automation tools. When tasks require visual
             requires_browser_tools = any(
                 tool_name.startswith("browser_") for tool_name in correction_profile.tools
             )
-            model_name = "gpt-4o"
+            model_name = "gpt-6.3-astra"
             
             llm = ChatOpenAI(
                 model=model_name,
-                temperature=0,
+                temperature=1,
                 openai_api_key=os.getenv("OPENAI_API_KEY")
             )
             

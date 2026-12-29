@@ -15,21 +15,21 @@ class ImportAnalysisService {
       const analysis = {
         // Data quality insights
         dataQuality: await this.analyzeDataQuality(importData),
-        
+
         // Duplicate analysis
         duplicateAnalysis: await this.analyzeDuplicates(importData.duplicates),
-        
+
         // Panel coverage analysis
         panelCoverage: await this.analyzePanelCoverage(importData.panels),
-        
+
         // File processing insights
         fileProcessing: await this.analyzeFileProcessing(importData.fileMetadata),
-        
+
         // AI confidence analysis
         confidenceAnalysis: await this.analyzeConfidence(importData.records),
-        
+
         // Recommendations
-        recommendations: await this.generateRecommendations(importData)
+        recommendations: await this.generateRecommendations(importData),
       };
 
       return await this.generateAISummary(analysis, importData);
@@ -47,12 +47,12 @@ class ImportAnalysisService {
       console.log('🤖 [ImportAnalysis] Generating AI summary...');
 
       const prompt = this.buildSummaryPrompt(analysis, importData);
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 2000,
-        temperature: 0.7
+        model: 'gpt-6.3-astra',
+        messages: [{ role: 'user', content: prompt }],
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const aiSummary = response.choices[0].message.content;
@@ -61,15 +61,15 @@ class ImportAnalysisService {
         ...analysis,
         summary: aiSummary,
         generatedAt: new Date().toISOString(),
-        model: "gpt-4o"
+        model: 'gpt-6.3-astra',
       };
     } catch (error) {
       console.error('❌ [ImportAnalysis] Error generating AI summary:', error);
       return {
         ...analysis,
-        summary: "AI analysis unavailable due to error",
+        summary: 'AI analysis unavailable due to error',
         generatedAt: new Date().toISOString(),
-        model: "error"
+        model: 'error',
       };
     }
   }
@@ -124,7 +124,7 @@ class ImportAnalysisService {
       issues,
       averageConfidence: avgConfidence,
       missingFields,
-      consistencyIssues
+      consistencyIssues,
     };
   }
 
@@ -136,7 +136,7 @@ class ImportAnalysisService {
       return {
         patterns: {},
         insights: [],
-        recommendations: []
+        recommendations: [],
       };
     }
 
@@ -151,8 +151,8 @@ class ImportAnalysisService {
       reasons.push(reason);
     });
 
-    const insights = Object.keys(patterns).map(reason => 
-      `${patterns[reason]} duplicates due to: ${reason}`
+    const insights = Object.keys(patterns).map(
+      reason => `${patterns[reason]} duplicates due to: ${reason}`
     );
 
     const recommendations = [];
@@ -168,7 +168,7 @@ class ImportAnalysisService {
       insights,
       recommendations,
       duplicatePanels: panelNumbers,
-      totalDuplicates: duplicates.length
+      totalDuplicates: duplicates.length,
     };
   }
 
@@ -180,7 +180,7 @@ class ImportAnalysisService {
       return {
         total: 0,
         coverage: 0,
-        insights: []
+        insights: [],
       };
     }
 
@@ -199,7 +199,7 @@ class ImportAnalysisService {
       total: uniquePanels,
       coverage,
       insights,
-      totalProcessed: panels.length
+      totalProcessed: panels.length,
     };
   }
 
@@ -210,7 +210,7 @@ class ImportAnalysisService {
     if (!fileMetadata) {
       return {
         insights: ['No file metadata available'],
-        recommendations: []
+        recommendations: [],
       };
     }
 
@@ -229,7 +229,10 @@ class ImportAnalysisService {
     // File type analysis
     if (fileMetadata.fileType) {
       insights.push(`File type: ${fileMetadata.fileType}`);
-      if (fileMetadata.fileType !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+      if (
+        fileMetadata.fileType !==
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      ) {
         recommendations.push('Ensure Excel format for optimal processing');
       }
     }
@@ -247,7 +250,7 @@ class ImportAnalysisService {
       recommendations,
       fileSize: fileMetadata.fileSize,
       fileType: fileMetadata.fileType,
-      processingTime: fileMetadata.processingTime
+      processingTime: fileMetadata.processingTime,
     };
   }
 
@@ -260,7 +263,7 @@ class ImportAnalysisService {
         average: 0,
         distribution: {},
         insights: [],
-        recommendations: []
+        recommendations: [],
       };
     }
 
@@ -271,7 +274,7 @@ class ImportAnalysisService {
     const distribution = {
       high: confidences.filter(c => c >= 0.8).length,
       medium: confidences.filter(c => c >= 0.5 && c < 0.8).length,
-      low: confidences.filter(c => c < 0.5).length
+      low: confidences.filter(c => c < 0.5).length,
     };
 
     const insights = [];
@@ -299,7 +302,7 @@ class ImportAnalysisService {
       distribution,
       insights,
       recommendations,
-      totalRecords: records.length
+      totalRecords: records.length,
     };
   }
 
@@ -318,7 +321,7 @@ class ImportAnalysisService {
         type: 'duplicate',
         priority: 'high',
         message: `Review ${duplicates.length} duplicate records for potential data merge`,
-        action: 'Review duplicates in the UI and decide on merge strategy'
+        action: 'Review duplicates in the UI and decide on merge strategy',
       });
     }
 
@@ -328,7 +331,7 @@ class ImportAnalysisService {
         type: 'conflict',
         priority: 'high',
         message: `Resolve ${conflicts.length} conflicts before proceeding`,
-        action: 'Review conflicts and choose resolution strategy'
+        action: 'Review conflicts and choose resolution strategy',
       });
     }
 
@@ -339,7 +342,7 @@ class ImportAnalysisService {
         type: 'quality',
         priority: 'medium',
         message: `Improve data quality (AI confidence: ${(avgConfidence * 100).toFixed(1)}%)`,
-        action: 'Review low-confidence records and improve data format'
+        action: 'Review low-confidence records and improve data format',
       });
     }
 
@@ -349,7 +352,7 @@ class ImportAnalysisService {
         type: 'performance',
         priority: 'low',
         message: `Large dataset imported (${records.length} records)`,
-        action: 'Consider pagination for better UI performance'
+        action: 'Consider pagination for better UI performance',
       });
     }
 
@@ -375,7 +378,7 @@ class ImportAnalysisService {
 
   checkDataConsistency(records) {
     const issues = [];
-    
+
     // Check for consistent date formats
     const dates = records.map(r => r.mapped_data?.date).filter(Boolean);
     if (dates.length > 0) {
@@ -388,7 +391,7 @@ class ImportAnalysisService {
     // Check for consistent panel number formats
     const panelNumbers = records.map(r => r.mapped_data?.panelNumber).filter(Boolean);
     if (panelNumbers.length > 0) {
-      const formats = panelNumbers.map(p => p.match(/^P\d+$/) ? 'standard' : 'non-standard');
+      const formats = panelNumbers.map(p => (p.match(/^P\d+$/) ? 'standard' : 'non-standard'));
       if (new Set(formats).size > 1) {
         issues.push('Inconsistent panel number formats');
       }
@@ -398,8 +401,10 @@ class ImportAnalysisService {
   }
 
   calculateAverageConfidence(records) {
-    if (!records || records.length === 0) return 0;
-    
+    if (!records || records.length === 0) {
+      return 0;
+    }
+
     const confidences = records.map(r => r.ai_confidence || 0);
     return confidences.reduce((sum, conf) => sum + conf, 0) / confidences.length;
   }
@@ -444,7 +449,7 @@ class ImportAnalysisService {
 
   getDefaultAnalysis() {
     return {
-      summary: "Import analysis unavailable due to error",
+      summary: 'Import analysis unavailable due to error',
       dataQuality: { score: 0, issues: [], averageConfidence: 0 },
       duplicateAnalysis: { patterns: {}, insights: [], recommendations: [] },
       panelCoverage: { total: 0, coverage: 0, insights: [] },
@@ -452,7 +457,7 @@ class ImportAnalysisService {
       confidenceAnalysis: { average: 0, distribution: {}, insights: [] },
       recommendations: [],
       generatedAt: new Date().toISOString(),
-      model: "error"
+      model: 'error',
     };
   }
 }

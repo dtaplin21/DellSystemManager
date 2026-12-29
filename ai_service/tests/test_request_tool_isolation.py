@@ -26,7 +26,7 @@ class _FakeCostOptimizer:
         return TaskComplexity.SIMPLE
 
     def select_optimal_model(self, *_args, **_kwargs):
-        return "gpt-4o"
+        return "gpt-6.3-astra"
 
     async def track_usage(self, *_args, **_kwargs):
         return None

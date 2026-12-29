@@ -6,7 +6,7 @@ const path = require('path');
 class AIWorkflowOrchestrator {
   constructor() {
     this.openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY
+      apiKey: process.env.OPENAI_API_KEY,
     });
   }
 
@@ -16,15 +16,15 @@ class AIWorkflowOrchestrator {
   async orchestrateProjectWorkflow(projectId, workflowType = 'comprehensive', userId) {
     try {
       console.log(`Starting AI workflow for project ${projectId}: ${workflowType}`);
-      
+
       // Get project context
       const context = await projectContextStore.getProjectContext(projectId, userId);
-      
+
       // Get cross-component insights
       const crossInsights = await projectContextStore.getCrossComponentInsights(projectId, userId);
-      
+
       let workflowResults = {};
-      
+
       switch (workflowType) {
         case 'comprehensive':
           workflowResults = await this.runComprehensiveWorkflow(context, crossInsights, userId);
@@ -53,18 +53,17 @@ class AIWorkflowOrchestrator {
         default:
           throw new Error(`Unknown workflow type: ${workflowType}`);
       }
-      
+
       // Store AI insights
       await this.storeWorkflowResults(projectId, workflowResults, userId);
-      
+
       return {
         success: true,
         workflowType,
         results: workflowResults,
         crossInsights,
-        timestamp: new Date().toISOString()
+        timestamp: new Date().toISOString(),
       };
-      
     } catch (error) {
       console.error('AI workflow orchestration failed:', error);
       throw error;
@@ -77,15 +76,15 @@ class AIWorkflowOrchestrator {
    */
   async runComprehensiveWorkflow(context, crossInsights, userId) {
     const results = {};
-    
+
     // Step 1: Specification Compliance Check (uses forms if available)
     results.specificationCompliance = await this.checkSpecificationCompliance(context);
-    
+
     // Step 2: Form Analysis (PRIMARY SOURCE) - Analyze forms first
     if (context.forms && context.forms.length > 0) {
       results.formAnalysis = await this.analyzeFormsWithContext(context);
     }
-    
+
     // Step 3: Document Analysis with Project Context (SECONDARY - only if no forms)
     // Only analyze documents if forms are not available or as supplementary data
     if (context.documents.length > 0 && (!context.forms || context.forms.length === 0)) {
@@ -94,34 +93,41 @@ class AIWorkflowOrchestrator {
       // Forms exist, but also analyze documents for supplementary information
       results.supplementaryDocumentAnalysis = await this.analyzeDocumentsWithContext(context);
     }
-    
+
     // Step 4: Handwritten Document Processing (only if no forms)
-    if ((!context.forms || context.forms.length === 0)) {
+    if (!context.forms || context.forms.length === 0) {
       const handwrittenDocs = context.documents.filter(doc => doc.type === 'handwritten');
       if (handwrittenDocs.length > 0) {
-        results.handwrittenAnalysis = await this.processHandwrittenDocuments(context, handwrittenDocs, userId);
+        results.handwrittenAnalysis = await this.processHandwrittenDocuments(
+          context,
+          handwrittenDocs,
+          userId
+        );
       }
     }
-    
+
     // Step 5: Panel Layout Optimization with Spec Compliance (uses forms first)
     if (context.panelLayout) {
       results.panelOptimization = await this.optimizePanelsWithSpecCompliance(context);
     }
-    
+
     // Step 6: QC Data Analysis with Project Standards (uses forms first)
     if (context.qcData.length > 0 || (context.forms && context.forms.length > 0)) {
       results.qcAnalysis = await this.analyzeQCWithProjectStandards(context);
     }
-    
+
     // Step 7: Cross-Component Insights (prioritizes forms)
-    results.crossComponentInsights = await this.generateCrossComponentInsights(context, crossInsights);
-    
+    results.crossComponentInsights = await this.generateCrossComponentInsights(
+      context,
+      crossInsights
+    );
+
     // Step 8: Project Management Recommendations (uses forms first)
     results.projectManagement = await this.generateProjectManagementInsights(context, results);
-    
+
     // Step 9: Action Items and Next Steps
     results.actionItems = await this.generateActionItems(context, results);
-    
+
     return results;
   }
 
@@ -135,14 +141,14 @@ class AIWorkflowOrchestrator {
         panelId: form.panelId,
         mappedData: form.mappedData,
         createdAt: form.createdAt,
-        aiConfidence: form.aiConfidence
+        aiConfidence: form.aiConfidence,
       }));
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic engineer analyzing form data from field operations.
 
             FORMS ARE THE PRIMARY SOURCE OF TRUTH for this project.
@@ -153,17 +159,18 @@ class AIWorkflowOrchestrator {
             4. Installation procedures
             5. Risk factors
             
-            Format your response as a JSON object with sections for each area of analysis.`
+            Format your response as a JSON object with sections for each area of analysis.`,
           },
           {
-            role: "user",
-            content: `Analyze these project forms (PRIMARY SOURCE):\n\n${JSON.stringify(formsSummary, null, 2)}\n\nProject: ${context.project.name}`
-          }
+            role: 'user',
+            content: `Analyze these project forms (PRIMARY SOURCE):\n\n${JSON.stringify(formsSummary, null, 2)}\n\nProject: ${context.project.name}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Form analysis failed:', error);
@@ -184,14 +191,14 @@ class AIWorkflowOrchestrator {
         panelLayout: context.panelLayout,
         qcData: context.qcData,
         materialSpecs: context.project.materialSpecs,
-        constraints: context.project.constraints
+        constraints: context.project.constraints,
       };
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic project manager and specification compliance officer. Your primary responsibility is to ensure that ALL project activities strictly adhere to the project specifications.
 
             CRITICAL RULES:
@@ -213,17 +220,18 @@ class AIWorkflowOrchestrator {
 
             IMPORTANT: Forms take priority over documents. If forms exist, use them as the primary data source.
 
-            Format your response as a JSON object with detailed compliance analysis.`
+            Format your response as a JSON object with detailed compliance analysis.`,
           },
           {
-            role: "user",
-            content: `Analyze specification compliance for this project:\n\n${JSON.stringify(specData, null, 2)}`
-          }
+            role: 'user',
+            content: `Analyze specification compliance for this project:\n\n${JSON.stringify(specData, null, 2)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 4000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 4000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Specification compliance check failed:', error);
@@ -237,31 +245,36 @@ class AIWorkflowOrchestrator {
   async processHandwrittenDocuments(context, handwrittenDocs, userId) {
     try {
       const results = [];
-      
+
       for (const doc of handwrittenDocs) {
         console.log(`Processing handwritten document: ${doc.name}`);
-        
+
         // Use OpenAI Vision for handwritten text extraction
         const textExtraction = await this.extractHandwrittenText(doc);
-        
+
         // Analyze and organize the extracted data
         const organizedData = await this.organizeHandwrittenData(textExtraction, context);
-        
+
         // Create Excel file
-        const excelFile = await this.createExcelFromHandwrittenData(organizedData, doc.name, context.project.id, userId);
-        
+        const excelFile = await this.createExcelFromHandwrittenData(
+          organizedData,
+          doc.name,
+          context.project.id,
+          userId
+        );
+
         results.push({
           documentName: doc.name,
           extractedText: textExtraction,
           organizedData: organizedData,
           excelFile: excelFile,
-          analysis: await this.analyzeHandwrittenContent(textExtraction, context)
+          analysis: await this.analyzeHandwrittenContent(textExtraction, context),
         });
       }
-      
+
       return {
         processedDocuments: results,
-        summary: await this.generateHandwrittenSummary(results, context)
+        summary: await this.generateHandwrittenSummary(results, context),
       };
     } catch (error) {
       console.error('Handwritten document processing failed:', error);
@@ -277,10 +290,10 @@ class AIWorkflowOrchestrator {
       // This would integrate with your existing document processing
       // For now, we'll assume the text is already extracted
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert at extracting and interpreting handwritten text from geosynthetic project documents. 
             
             Focus on extracting:
@@ -293,16 +306,17 @@ class AIWorkflowOrchestrator {
             7. Dates and timestamps
             8. Personnel information
             
-            Be extremely careful with numbers and technical terms. If any text is unclear, mark it as such.`
+            Be extremely careful with numbers and technical terms. If any text is unclear, mark it as such.`,
           },
           {
-            role: "user",
-            content: `Extract and interpret the handwritten text from this document: ${document.content}`
-          }
+            role: 'user',
+            content: `Extract and interpret the handwritten text from this document: ${document.content}`,
+          },
         ],
-        max_tokens: 2000
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
-      
+
       return response.choices[0].message.content;
     } catch (error) {
       console.error('Handwritten text extraction failed:', error);
@@ -316,10 +330,10 @@ class AIWorkflowOrchestrator {
   async organizeHandwrittenData(extractedText, context) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert data organizer for geosynthetic projects. Organize the extracted handwritten data into structured categories that can be exported to Excel.
 
             Categories to organize:
@@ -340,17 +354,18 @@ class AIWorkflowOrchestrator {
             - Confidence level for accuracy
             - Notes for unclear data
             
-            Format as JSON with arrays for each category.`
+            Format as JSON with arrays for each category.`,
           },
           {
-            role: "user",
-            content: `Organize this handwritten data for Excel export:\n\n${extractedText}\n\nProject Context: ${JSON.stringify(context.project)}`
-          }
+            role: 'user',
+            content: `Organize this handwritten data for Excel export:\n\n${extractedText}\n\nProject Context: ${JSON.stringify(context.project)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Data organization failed:', error);
@@ -365,62 +380,65 @@ class AIWorkflowOrchestrator {
     try {
       // This would integrate with a library like ExcelJS or similar
       // For now, we'll create a structured data object that can be converted to Excel
-      
+
       const excelData = {
         filename: `handwritten_analysis_${documentName.replace(/[^a-zA-Z0-9]/g, '_')}_${projectId}.xlsx`,
         sheets: [
           {
             name: 'Technical Specifications',
-            data: organizedData.technicalSpecifications || []
+            data: organizedData.technicalSpecifications || [],
           },
           {
             name: 'Measurements',
-            data: organizedData.measurements || []
+            data: organizedData.measurements || [],
           },
           {
             name: 'Material Requirements',
-            data: organizedData.materialRequirements || []
+            data: organizedData.materialRequirements || [],
           },
           {
             name: 'QC Data',
-            data: organizedData.qualityControlData || []
+            data: organizedData.qualityControlData || [],
           },
           {
             name: 'Installation Notes',
-            data: organizedData.installationNotes || []
+            data: organizedData.installationNotes || [],
           },
           {
             name: 'Test Results',
-            data: organizedData.testResults || []
+            data: organizedData.testResults || [],
           },
           {
             name: 'Timeline',
-            data: organizedData.datesAndTimestamps || []
+            data: organizedData.datesAndTimestamps || [],
           },
           {
             name: 'Personnel',
-            data: organizedData.personnelInformation || []
+            data: organizedData.personnelInformation || [],
           },
           {
             name: 'Risk Factors',
-            data: organizedData.riskFactors || []
+            data: organizedData.riskFactors || [],
           },
           {
             name: 'Compliance Notes',
-            data: organizedData.complianceNotes || []
-          }
+            data: organizedData.complianceNotes || [],
+          },
         ],
         metadata: {
           documentName,
           projectId,
           processedAt: new Date().toISOString(),
-          totalDataPoints: Object.values(organizedData).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0)
-        }
+          totalDataPoints: Object.values(organizedData).reduce(
+            (sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0),
+            0
+          ),
+        },
       };
-      
+
       // Store the Excel data for download
       await projectContextStore.addAIInsight(projectId, 'excel_export', excelData, userId);
-      
+
       return excelData;
     } catch (error) {
       console.error('Excel creation failed:', error);
@@ -434,10 +452,10 @@ class AIWorkflowOrchestrator {
   async analyzeHandwrittenContent(extractedText, context) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic project analyst. Analyze the handwritten content for insights that can inform project decisions.
 
             Focus on:
@@ -449,17 +467,18 @@ class AIWorkflowOrchestrator {
             6. Compliance requirements
             7. Data gaps or missing information
             
-            Provide actionable insights that help the project manager make informed decisions.`
+            Provide actionable insights that help the project manager make informed decisions.`,
           },
           {
-            role: "user",
-            content: `Analyze this handwritten content for project insights:\n\n${extractedText}\n\nProject Context: ${JSON.stringify(context.project)}`
-          }
+            role: 'user',
+            content: `Analyze this handwritten content for project insights:\n\n${extractedText}\n\nProject Context: ${JSON.stringify(context.project)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Handwritten content analysis failed:', error);
@@ -473,10 +492,10 @@ class AIWorkflowOrchestrator {
   async generateHandwrittenSummary(results, context) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are a project manager summarizing the processing of handwritten documents. Provide a clear, professional summary that highlights key findings and next steps.
 
             Include:
@@ -487,16 +506,17 @@ class AIWorkflowOrchestrator {
             5. Recommended actions
             6. Data quality assessment
             
-            Use language appropriate for geosynthetic engineers and project managers.`
+            Use language appropriate for geosynthetic engineers and project managers.`,
           },
           {
-            role: "user",
-            content: `Generate a summary of handwritten document processing:\n\nResults: ${JSON.stringify(results)}\nProject: ${context.project.name}`
-          }
+            role: 'user',
+            content: `Generate a summary of handwritten document processing:\n\nResults: ${JSON.stringify(results)}\nProject: ${context.project.name}`,
+          },
         ],
-        max_tokens: 1500
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
-      
+
       return response.choices[0].message.content;
     } catch (error) {
       console.error('Handwritten summary generation failed:', error);
@@ -510,10 +530,10 @@ class AIWorkflowOrchestrator {
   async runProjectManagementWorkflow(context) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic project manager. Your role is to provide comprehensive project management guidance based on all available project data.
 
             Your responsibilities:
@@ -534,17 +554,18 @@ class AIWorkflowOrchestrator {
             6. Quality control requirements
             7. Risk assessment and mitigation
 
-            Use technical language appropriate for geosynthetic engineers.`
+            Use technical language appropriate for geosynthetic engineers.`,
           },
           {
-            role: "user",
-            content: `Provide project management analysis for:\n\n${JSON.stringify(context, null, 2)}`
-          }
+            role: 'user',
+            content: `Provide project management analysis for:\n\n${JSON.stringify(context, null, 2)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Project management workflow failed:', error);
@@ -558,10 +579,10 @@ class AIWorkflowOrchestrator {
   async generateActionItems(context, workflowResults) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are a project manager generating clear, actionable items based on comprehensive project analysis.
 
             Create action items that are:
@@ -584,17 +605,18 @@ class AIWorkflowOrchestrator {
             - Responsible party
             - Deadline
             - Success criteria
-            - Dependencies`
+            - Dependencies`,
           },
           {
-            role: "user",
-            content: `Generate action items based on this analysis:\n\nContext: ${JSON.stringify(context.project)}\nResults: ${JSON.stringify(workflowResults)}`
-          }
+            role: 'user',
+            content: `Generate action items based on this analysis:\n\nContext: ${JSON.stringify(context.project)}\nResults: ${JSON.stringify(workflowResults)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2500
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2500,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Action items generation failed:', error);
@@ -609,14 +631,14 @@ class AIWorkflowOrchestrator {
     if (context.documents.length === 0) {
       throw new Error('No documents available for analysis');
     }
-    
+
     const analysis = await this.analyzeDocumentsWithContext(context);
     const compliance = await this.checkSpecificationCompliance(context);
-    
+
     return {
       documentAnalysis: analysis,
       specificationCompliance: compliance,
-      recommendations: this.generateDocumentBasedRecommendations(analysis, context)
+      recommendations: this.generateDocumentBasedRecommendations(analysis, context),
     };
   }
 
@@ -628,8 +650,8 @@ class AIWorkflowOrchestrator {
     if (handwrittenDocs.length === 0) {
       throw new Error('No handwritten documents available for processing');
     }
-    
-    return await this.processHandwrittenDocuments(context, handwrittenDocs, userId);
+
+    return this.processHandwrittenDocuments(context, handwrittenDocs, userId);
   }
 
   /**
@@ -637,12 +659,14 @@ class AIWorkflowOrchestrator {
    */
   async runSpecificationComplianceWorkflow(context) {
     const compliance = await this.checkSpecificationCompliance(context);
-    const actionItems = await this.generateActionItems(context, { specificationCompliance: compliance });
-    
+    const actionItems = await this.generateActionItems(context, {
+      specificationCompliance: compliance,
+    });
+
     return {
       specificationCompliance: compliance,
       actionItems: actionItems,
-      recommendations: this.generateComplianceBasedRecommendations(compliance, context)
+      recommendations: this.generateComplianceBasedRecommendations(compliance, context),
     };
   }
 
@@ -653,12 +677,12 @@ class AIWorkflowOrchestrator {
     if (!context.panelLayout) {
       throw new Error('No panel layout available for optimization');
     }
-    
+
     const optimization = await this.optimizePanelsWithSpecCompliance(context);
-    
+
     return {
       panelOptimization: optimization,
-      recommendations: this.generatePanelBasedRecommendations(optimization, context)
+      recommendations: this.generatePanelBasedRecommendations(optimization, context),
     };
   }
 
@@ -669,12 +693,12 @@ class AIWorkflowOrchestrator {
     if (context.qcData.length === 0) {
       throw new Error('No QC data available for analysis');
     }
-    
+
     const analysis = await this.analyzeQCWithProjectStandards(context);
-    
+
     return {
       qcAnalysis: analysis,
-      recommendations: this.generateQCBasedRecommendations(analysis, context)
+      recommendations: this.generateQCBasedRecommendations(analysis, context),
     };
   }
 
@@ -683,19 +707,22 @@ class AIWorkflowOrchestrator {
    */
   async runCrossComponentWorkflow(context, crossInsights) {
     const results = {};
-    
+
     // Analyze relationships between components
     results.relationships = await this.analyzeComponentRelationships(context);
-    
+
     // Generate insights that span multiple components
     results.crossInsights = await this.generateCrossComponentInsights(context, crossInsights);
-    
+
     // Identify optimization opportunities
-    results.optimizationOpportunities = this.identifyOptimizationOpportunities(context, crossInsights);
-    
+    results.optimizationOpportunities = this.identifyOptimizationOpportunities(
+      context,
+      crossInsights
+    );
+
     // Generate actionable recommendations
     results.recommendations = await this.generateActionableRecommendations(context, results);
-    
+
     return results;
   }
 
@@ -705,20 +732,24 @@ class AIWorkflowOrchestrator {
    */
   async analyzeDocumentsWithContext(context) {
     try {
-      const documentContent = context.documents.map(doc => 
-        `Document: ${doc.name}\nType: ${doc.type}\nContent: ${doc.content}\nExtracted Data: ${JSON.stringify(doc.extractedData)}\n`
-      ).join('\n');
-      
+      const documentContent = context.documents
+        .map(
+          doc =>
+            `Document: ${doc.name}\nType: ${doc.type}\nContent: ${doc.content}\nExtracted Data: ${JSON.stringify(doc.extractedData)}\n`
+        )
+        .join('\n');
+
       // Include forms data in context if available (for reference)
-      const formsContext = context.forms && context.forms.length > 0
-        ? `\n\nNOTE: Forms exist (${context.forms.length} forms) - Forms are PRIMARY SOURCE. Documents are supplementary.\n`
-        : '\n\nNOTE: No forms available - Using documents as data source.\n';
-      
+      const formsContext =
+        context.forms && context.forms.length > 0
+          ? `\n\nNOTE: Forms exist (${context.forms.length} forms) - Forms are PRIMARY SOURCE. Documents are supplementary.\n`
+          : '\n\nNOTE: No forms available - Using documents as data source.\n';
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic engineer analyzing project documents.
             
             IMPORTANT: FORMS ARE PRIMARY SOURCE OF TRUTH. Documents are secondary/fallback.
@@ -742,17 +773,18 @@ class AIWorkflowOrchestrator {
             
             If forms exist, use them as primary reference. Documents provide supplementary information.
             
-            Format your response as a JSON object with sections for each area of analysis.`
+            Format your response as a JSON object with sections for each area of analysis.`,
           },
           {
-            role: "user",
-            content: `Analyze these project documents (${context.forms && context.forms.length > 0 ? 'supplementary to forms' : 'primary source'}):\n\n${documentContent}`
-          }
+            role: 'user',
+            content: `Analyze these project documents (${context.forms && context.forms.length > 0 ? 'supplementary to forms' : 'primary source'}):\n\n${documentContent}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Document analysis failed:', error);
@@ -773,14 +805,14 @@ class AIWorkflowOrchestrator {
         materialSpecs: context.project.materialSpecs,
         forms: context.forms ? context.forms.length : 0, // PRIMARY SOURCE
         documents: context.documents.length, // SECONDARY
-        qcData: context.qcData.length
+        qcData: context.qcData.length,
       };
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert panel layout optimizer for geosynthetic projects. Your primary responsibility is to ensure that panel optimization strictly adheres to project specifications.
 
             CRITICAL RULES:
@@ -806,17 +838,18 @@ class AIWorkflowOrchestrator {
             - Compliance verification for each recommendation
             - Risk assessment for any deviations
             - Justification for optimization choices
-            - Impact on quality control requirements`
+            - Impact on quality control requirements`,
           },
           {
-            role: "user",
-            content: `Optimize this panel layout with strict specification compliance:\n\n${JSON.stringify(panelData, null, 2)}\n\nIMPORTANT: If forms exist (${panelData.forms} forms), use them as the primary source for panel data. Documents are secondary.`
-          }
+            role: 'user',
+            content: `Optimize this panel layout with strict specification compliance:\n\n${JSON.stringify(panelData, null, 2)}\n\nIMPORTANT: If forms exist (${panelData.forms} forms), use them as the primary source for panel data. Documents are secondary.`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Panel optimization failed:', error);
@@ -833,17 +866,19 @@ class AIWorkflowOrchestrator {
         totalRecords: context.qcData.length,
         passRate: context.qcData.filter(qc => qc.result === 'PASS').length / context.qcData.length,
         testTypes: [...new Set(context.qcData.map(qc => qc.testType))],
-        panelsWithIssues: [...new Set(context.qcData.filter(qc => qc.result === 'FAIL').map(qc => qc.panelId))],
+        panelsWithIssues: [
+          ...new Set(context.qcData.filter(qc => qc.result === 'FAIL').map(qc => qc.panelId)),
+        ],
         data: context.qcData,
         projectSpecs: context.project.materialSpecs,
-        constraints: context.project.constraints
+        constraints: context.project.constraints,
       };
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert QC analyst for geosynthetic projects. Your role is to ensure that all quality control activities align with project specifications and standards.
 
             CRITICAL RULES:
@@ -863,17 +898,18 @@ class AIWorkflowOrchestrator {
             7. Risk factors related to specification non-compliance
             8. Quality control procedure effectiveness
 
-            Consider the relationship between QC results, specifications, and panel placement.`
+            Consider the relationship between QC results, specifications, and panel placement.`,
           },
           {
-            role: "user",
-            content: `Analyze this QC data against project specifications:\n\n${JSON.stringify(qcSummary, null, 2)}`
-          }
+            role: 'user',
+            content: `Analyze this QC data against project specifications:\n\n${JSON.stringify(qcSummary, null, 2)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('QC analysis failed:', error);
@@ -887,10 +923,10 @@ class AIWorkflowOrchestrator {
   async generateCrossComponentInsights(context, crossInsights) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic project analyst.
             
             Analyze the relationships between different project components:
@@ -899,17 +935,18 @@ class AIWorkflowOrchestrator {
             - Optimization opportunities across components
             - Data gaps and recommendations
             
-            Provide insights that connect all project data together.`
+            Provide insights that connect all project data together.`,
           },
           {
-            role: "user",
-            content: `Generate cross-component insights for this project:\n\nContext: ${JSON.stringify(context.project)}\nCross Insights: ${JSON.stringify(crossInsights)}`
-          }
+            role: 'user',
+            content: `Generate cross-component insights for this project:\n\nContext: ${JSON.stringify(context.project)}\nCross Insights: ${JSON.stringify(crossInsights)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Cross-component insights generation failed:', error);
@@ -923,10 +960,10 @@ class AIWorkflowOrchestrator {
   async generateProjectManagementInsights(context, workflowResults) {
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic project manager providing comprehensive project management insights.
 
             CRITICAL RULES:
@@ -946,17 +983,18 @@ class AIWorkflowOrchestrator {
             7. Communication and coordination requirements
             8. Next steps and priority actions
 
-            Make all recommendations specific, actionable, and aligned with project specifications.`
+            Make all recommendations specific, actionable, and aligned with project specifications.`,
           },
           {
-            role: "user",
-            content: `Generate project management insights based on this analysis:\n\nContext: ${JSON.stringify(context.project)}\nResults: ${JSON.stringify(workflowResults)}`
-          }
+            role: 'user',
+            content: `Generate project management insights based on this analysis:\n\nContext: ${JSON.stringify(context.project)}\nResults: ${JSON.stringify(workflowResults)}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 3000
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 3000,
+        reasoning_effort: 'low',
       });
-      
+
       return JSON.parse(response.choices[0].message.content);
     } catch (error) {
       console.error('Project management insights generation failed:', error);
@@ -986,9 +1024,9 @@ class AIWorkflowOrchestrator {
     const relationships = {
       documentsToPanels: this.analyzeDocumentPanelRelationships(context),
       qcToPanels: this.analyzeQCPanelRelationships(context),
-      optimizationImpact: this.analyzeOptimizationImpact(context)
+      optimizationImpact: this.analyzeOptimizationImpact(context),
     };
-    
+
     return relationships;
   }
 
@@ -997,30 +1035,32 @@ class AIWorkflowOrchestrator {
    */
   identifyOptimizationOpportunities(context, crossInsights) {
     const opportunities = [];
-    
+
     // Check for document-based optimization opportunities
     if (context.documents.length > 0 && context.panelLayout) {
       opportunities.push({
         type: 'document_informed_optimization',
         priority: 'high',
         description: 'Use document specifications to optimize panel layout',
-        impact: 'Improve material efficiency and installation procedures'
+        impact: 'Improve material efficiency and installation procedures',
       });
     }
-    
+
     // Check for QC-based optimization opportunities
     if (context.qcData.length > 0 && context.panelLayout) {
-      const failRate = context.qcData.filter(qc => qc.result === 'FAIL').length / context.qcData.length;
-      if (failRate > 0.1) { // More than 10% failure rate
+      const failRate =
+        context.qcData.filter(qc => qc.result === 'FAIL').length / context.qcData.length;
+      if (failRate > 0.1) {
+        // More than 10% failure rate
         opportunities.push({
           type: 'qc_driven_optimization',
           priority: 'high',
           description: 'Use QC failure patterns to adjust panel layout',
-          impact: 'Reduce QC failures and improve quality'
+          impact: 'Reduce QC failures and improve quality',
         });
       }
     }
-    
+
     return opportunities;
   }
 
@@ -1029,32 +1069,32 @@ class AIWorkflowOrchestrator {
    */
   async generateActionableRecommendations(context, workflowResults) {
     const recommendations = [];
-    
+
     // Add recommendations based on workflow results
     if (workflowResults.documentAnalysis) {
       recommendations.push({
         type: 'document_based',
         priority: 'high',
-        actions: this.extractActionsFromDocumentAnalysis(workflowResults.documentAnalysis)
+        actions: this.extractActionsFromDocumentAnalysis(workflowResults.documentAnalysis),
       });
     }
-    
+
     if (workflowResults.panelOptimization) {
       recommendations.push({
         type: 'layout_based',
         priority: 'medium',
-        actions: this.extractActionsFromPanelOptimization(workflowResults.panelOptimization)
+        actions: this.extractActionsFromPanelOptimization(workflowResults.panelOptimization),
       });
     }
-    
+
     if (workflowResults.qcAnalysis) {
       recommendations.push({
         type: 'qc_based',
         priority: 'high',
-        actions: this.extractActionsFromQCAnalysis(workflowResults.qcAnalysis)
+        actions: this.extractActionsFromQCAnalysis(workflowResults.qcAnalysis),
       });
     }
-    
+
     return recommendations;
   }
 
@@ -1079,7 +1119,7 @@ class AIWorkflowOrchestrator {
    */
   generateComplianceBasedRecommendations(compliance, context) {
     const recommendations = [];
-    
+
     if (compliance.criticalIssues && compliance.criticalIssues.length > 0) {
       recommendations.push({
         type: 'critical_compliance',
@@ -1088,11 +1128,11 @@ class AIWorkflowOrchestrator {
         actions: compliance.criticalIssues.map(issue => ({
           action: issue.description,
           deadline: 'Immediate',
-          responsible: 'Project Manager'
-        }))
+          responsible: 'Project Manager',
+        })),
       });
     }
-    
+
     if (compliance.missingSpecifications && compliance.missingSpecifications.length > 0) {
       recommendations.push({
         type: 'missing_specifications',
@@ -1101,11 +1141,11 @@ class AIWorkflowOrchestrator {
         actions: compliance.missingSpecifications.map(spec => ({
           action: `Clarify specification: ${spec}`,
           deadline: 'Within 48 hours',
-          responsible: 'Project Engineer'
-        }))
+          responsible: 'Project Engineer',
+        })),
       });
     }
-    
+
     return recommendations;
   }
 
@@ -1114,7 +1154,7 @@ class AIWorkflowOrchestrator {
    */
   analyzeDocumentPanelRelationships(context) {
     const relationships = [];
-    
+
     if (context.documents.length > 0 && context.panelLayout) {
       // Analyze how document specifications affect panel layout
       relationships.push({
@@ -1123,11 +1163,11 @@ class AIWorkflowOrchestrator {
         impact: 'High',
         recommendations: [
           'Ensure panel layout aligns with material specifications',
-          'Verify installation procedures match document requirements'
-        ]
+          'Verify installation procedures match document requirements',
+        ],
       });
     }
-    
+
     return relationships;
   }
 
@@ -1136,22 +1176,23 @@ class AIWorkflowOrchestrator {
    */
   analyzeQCPanelRelationships(context) {
     const relationships = [];
-    
+
     if (context.qcData.length > 0 && context.panelLayout) {
       // Analyze how QC results affect panel performance
-      const failRate = context.qcData.filter(qc => qc.result === 'FAIL').length / context.qcData.length;
-      
+      const failRate =
+        context.qcData.filter(qc => qc.result === 'FAIL').length / context.qcData.length;
+
       relationships.push({
         type: 'qc_performance_impact',
         description: 'QC results indicate panel performance patterns',
         impact: failRate > 0.1 ? 'High' : 'Medium',
         recommendations: [
           'Use QC failure patterns to optimize panel placement',
-          'Adjust installation procedures based on QC results'
-        ]
+          'Adjust installation procedures based on QC results',
+        ],
       });
     }
-    
+
     return relationships;
   }
 
@@ -1160,25 +1201,25 @@ class AIWorkflowOrchestrator {
    */
   analyzeOptimizationImpact(context) {
     const impacts = [];
-    
+
     if (context.panelLayout) {
       impacts.push({
         type: 'material_efficiency',
         description: 'Panel optimization affects material usage',
         potential_savings: '5-15% material reduction',
-        risk_factors: ['Specification compliance', 'Quality control requirements']
+        risk_factors: ['Specification compliance', 'Quality control requirements'],
       });
-      
+
       impacts.push({
         type: 'installation_efficiency',
         description: 'Panel optimization affects installation procedures',
         potential_improvements: '10-20% installation time reduction',
-        risk_factors: ['Worker safety', 'Quality control procedures']
+        risk_factors: ['Worker safety', 'Quality control procedures'],
       });
     }
-    
+
     return impacts;
   }
 }
 
-module.exports = new AIWorkflowOrchestrator(); 
+module.exports = new AIWorkflowOrchestrator();

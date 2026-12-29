@@ -3,7 +3,7 @@ const OpenAI = require('openai');
 class FormFieldExtractor {
   constructor() {
     this.openai = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY
+      apiKey: process.env.OPENAI_API_KEY,
     });
   }
 
@@ -16,14 +16,14 @@ class FormFieldExtractor {
       console.log('🔍 Extracting form fields from image using OpenAI Vision...');
       console.log('📊 Image buffer size:', imageBuffer.length, 'bytes');
       console.log('📊 Image type:', imageType);
-      
+
       const base64Image = imageBuffer.toString('base64');
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert at extracting defect report information from images for geosynthetic engineering quality control. 
 
 Your task is to extract ALL visible text and information from defect photos, including:
@@ -52,34 +52,35 @@ Extraction rules:
 
 Return ONLY the fields you can confidently detect. Leave fields empty if not found.
 
-IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or you're uncertain, omit that field rather than guessing.`
+IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or you're uncertain, omit that field rather than guessing.`,
           },
           {
-            role: "user",
+            role: 'user',
             content: [
               {
-                type: "text",
-                text: "Extract all form field information from this defect photo. Return a JSON object with only the fields you can confidently detect from the image. Include location, defect type, notes, panel number, material, thickness, seams type, and form type if visible."
+                type: 'text',
+                text: 'Extract all form field information from this defect photo. Return a JSON object with only the fields you can confidently detect from the image. Include location, defect type, notes, panel number, material, thickness, seams type, and form type if visible.',
               },
               {
-                type: "image_url",
+                type: 'image_url',
                 image_url: {
-                  url: `data:${imageType};base64,${base64Image}`
-                }
-              }
-            ]
-          }
+                  url: `data:${imageType};base64,${base64Image}`,
+                },
+              },
+            ],
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1500
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       console.log('✅ OpenAI Vision response received');
       console.log('📊 Response usage:', response.usage);
-      
+
       const responseContent = response.choices[0].message.content;
       console.log('📄 Raw response content:', responseContent);
-      
+
       let extractedData;
       try {
         extractedData = JSON.parse(responseContent);
@@ -93,7 +94,7 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
 
       // Normalize and validate extracted data
       const normalizedFields = this.normalizeExtractedFields(extractedData);
-      
+
       // Convert to snake_case for API response (matches Swift decoder expectations)
       const apiFields = {
         location: normalizedFields.location,
@@ -103,18 +104,20 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
         material: normalizedFields.material,
         thickness: normalizedFields.thickness,
         seams_type: normalizedFields.seamsType,
-        form_type: normalizedFields.formType
+        form_type: normalizedFields.formType,
       };
-      
+
       // Calculate confidence score based on number of fields extracted
-      const fieldCount = Object.values(normalizedFields).filter(v => v !== null && v !== undefined && v !== '').length;
-      const confidence = Math.min(0.95, 0.5 + (fieldCount * 0.075)); // 0.5 base + 0.075 per field, max 0.95
-      
+      const fieldCount = Object.values(normalizedFields).filter(
+        v => v !== null && v !== undefined && v !== ''
+      ).length;
+      const confidence = Math.min(0.95, 0.5 + fieldCount * 0.075); // 0.5 base + 0.075 per field, max 0.95
+
       return {
         success: true,
         extractedFields: apiFields,
         confidence: confidence,
-        extractedAt: new Date().toISOString()
+        extractedAt: new Date().toISOString(),
       };
     } catch (error) {
       console.error('❌ Error extracting form fields:', error);
@@ -122,18 +125,18 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
         name: error.name,
         message: error.message,
         code: error.code,
-        status: error.status
+        status: error.status,
       });
-      
+
       if (error.name === 'OpenAIError') {
         console.error('❌ OpenAI API error details:', {
           status: error.status,
           code: error.code,
-          type: error.type
+          type: error.type,
         });
         throw new Error(`OpenAI Vision API error: ${error.message}`);
       }
-      
+
       throw new Error(`Failed to extract form fields from image: ${error.message}`);
     }
   }
@@ -150,72 +153,59 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
       material: null,
       thickness: null,
       seamsType: null,
-      formType: null
+      formType: null,
     };
 
     // Location - check multiple possible keys
-    normalized.location = rawData.location || 
-                         rawData.loc || 
-                         rawData.locationDescription || 
-                         rawData.coordinates ||
-                         rawData.position ||
-                         null;
+    normalized.location =
+      rawData.location ||
+      rawData.loc ||
+      rawData.locationDescription ||
+      rawData.coordinates ||
+      rawData.position ||
+      null;
 
     // Defect Type - check multiple possible keys
-    normalized.defectType = rawData.defectType || 
-                           rawData.defect_type || 
-                           rawData.type || 
-                           rawData.defect ||
-                           null;
+    normalized.defectType =
+      rawData.defectType || rawData.defect_type || rawData.type || rawData.defect || null;
 
     // Notes - check multiple possible keys
-    normalized.notes = rawData.notes || 
-                      rawData.description || 
-                      rawData.comments || 
-                      rawData.remarks ||
-                      null;
+    normalized.notes =
+      rawData.notes || rawData.description || rawData.comments || rawData.remarks || null;
 
     // Panel Number - check multiple possible keys and formats
-    const panelValue = rawData.panelNumber || 
-                      rawData.panel_number || 
-                      rawData.panelId || 
-                      rawData.panel_id ||
-                      rawData.panel ||
-                      null;
-    
+    const panelValue =
+      rawData.panelNumber ||
+      rawData.panel_number ||
+      rawData.panelId ||
+      rawData.panel_id ||
+      rawData.panel ||
+      null;
+
     // Clean panel number (remove common prefixes/suffixes if present)
     if (panelValue) {
-      normalized.panelNumber = String(panelValue).replace(/^(Panel|P-|Panel\s*#?\s*)/i, '').trim();
+      normalized.panelNumber = String(panelValue)
+        .replace(/^(Panel|P-|Panel\s*#?\s*)/i, '')
+        .trim();
       if (normalized.panelNumber === '') {
         normalized.panelNumber = null;
       }
     }
 
     // Material - check multiple possible keys
-    normalized.material = rawData.material || 
-                         rawData.materialType || 
-                         rawData.material_type ||
-                         null;
+    normalized.material = rawData.material || rawData.materialType || rawData.material_type || null;
 
     // Thickness - check multiple possible keys
-    normalized.thickness = rawData.thickness || 
-                          rawData.thicknessValue || 
-                          rawData.thickness_value ||
-                          null;
+    normalized.thickness =
+      rawData.thickness || rawData.thicknessValue || rawData.thickness_value || null;
 
     // Seams Type - check multiple possible keys
-    normalized.seamsType = rawData.seamsType || 
-                          rawData.seams_type || 
-                          rawData.seamType || 
-                          rawData.seam_type ||
-                          null;
+    normalized.seamsType =
+      rawData.seamsType || rawData.seams_type || rawData.seamType || rawData.seam_type || null;
 
     // Form Type - validate against allowed values
-    const formTypeValue = rawData.formType || 
-                         rawData.form_type || 
-                         rawData.type ||
-                         null;
-    
+    const formTypeValue = rawData.formType || rawData.form_type || rawData.type || null;
+
     if (formTypeValue) {
       const normalizedFormType = String(formTypeValue).toLowerCase().trim();
       if (['defect_report', 'repair_form', 'asbuilt_form'].includes(normalizedFormType)) {
@@ -224,7 +214,10 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
         // Try to infer from context
         if (normalizedFormType.includes('repair') || normalizedFormType.includes('patch')) {
           normalized.formType = 'repair_form';
-        } else if (normalizedFormType.includes('as-built') || normalizedFormType.includes('asbuilt')) {
+        } else if (
+          normalizedFormType.includes('as-built') ||
+          normalizedFormType.includes('asbuilt')
+        ) {
           normalized.formType = 'asbuilt_form';
         } else {
           normalized.formType = 'defect_report'; // Default
@@ -244,4 +237,3 @@ IMPORTANT: Return valid JSON matching the exact schema. If text is unclear or yo
 }
 
 module.exports = FormFieldExtractor;
-

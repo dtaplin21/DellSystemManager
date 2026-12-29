@@ -652,9 +652,9 @@ class PlacementAnalyzer:
         # Use AI to interpret location description
         if location_hints.get("location_description"):
             try:
-                # Use GPT-4o to interpret location description
+                # Use GPT-6.3 Astra to interpret location description
                 response = self.openai_client.chat.completions.create(
-                    model="gpt-4o",
+                    model="gpt-6.3-astra",
                     messages=[
                         {
                             "role": "system",
@@ -698,7 +698,7 @@ class PlacementAnalyzer:
                             Return JSON: {{"x": number, "y": number, "confidence": 0.0-1.0, "reasoning": "string"}}"""
                         }
                     ],
-                    temperature=0,
+                    reasoning_effort="low",
                     response_format={"type": "json_object"}
                 )
                 

@@ -1,6 +1,6 @@
 const OpenAI = require('openai');
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+  apiKey: process.env.OPENAI_API_KEY,
 });
 
 class PanelDocumentAnalyzer {
@@ -10,7 +10,7 @@ class PanelDocumentAnalyzer {
   async analyzePanelDocuments(documents) {
     try {
       console.log(`[PANEL ANALYZER] Analyzing ${documents.length} documents for panel information`);
-      
+
       const analysisResults = {
         panelSpecifications: [],
         rollInformation: [],
@@ -18,7 +18,7 @@ class PanelDocumentAnalyzer {
         materialRequirements: {},
         installationNotes: [],
         confidence: 0,
-        documentTypes: []
+        documentTypes: [],
       };
 
       // Categorize documents by type
@@ -28,7 +28,7 @@ class PanelDocumentAnalyzer {
       // Analyze each document type
       for (const [docType, docs] of Object.entries(categorizedDocs)) {
         console.log(`[PANEL ANALYZER] Processing ${docType} documents:`, docs.length);
-        
+
         switch (docType) {
           case 'panel_specs':
             analysisResults.panelSpecifications = await this.analyzePanelSpecifications(docs);
@@ -55,7 +55,6 @@ class PanelDocumentAnalyzer {
 
       console.log(`[PANEL ANALYZER] Analysis complete. Confidence: ${analysisResults.confidence}`);
       return analysisResults;
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing panel documents:', error);
       return this.getDefaultAnalysis();
@@ -72,7 +71,7 @@ class PanelDocumentAnalyzer {
       site_plans: [],
       material_specs: [],
       installation_notes: [],
-      other: []
+      other: [],
     };
 
     documents.forEach(doc => {
@@ -82,25 +81,52 @@ class PanelDocumentAnalyzer {
       // Check filename patterns
       if (filename.includes('panel') || filename.includes('spec') || filename.includes('layout')) {
         categories.panel_specs.push(doc);
-      } else if (filename.includes('roll') || filename.includes('material') || filename.includes('inventory')) {
+      } else if (
+        filename.includes('roll') ||
+        filename.includes('material') ||
+        filename.includes('inventory')
+      ) {
         categories.roll_data.push(doc);
-      } else if (filename.includes('site') || filename.includes('plan') || filename.includes('drawing')) {
+      } else if (
+        filename.includes('site') ||
+        filename.includes('plan') ||
+        filename.includes('drawing')
+      ) {
         categories.site_plans.push(doc);
       } else if (filename.includes('material') || filename.includes('specification')) {
         categories.material_specs.push(doc);
-      } else if (filename.includes('install') || filename.includes('procedure') || filename.includes('method')) {
+      } else if (
+        filename.includes('install') ||
+        filename.includes('procedure') ||
+        filename.includes('method')
+      ) {
         categories.installation_notes.push(doc);
       } else {
         // Check content patterns
-        if (text.includes('panel') && (text.includes('dimension') || text.includes('size') || text.includes('measurement'))) {
+        if (
+          text.includes('panel') &&
+          (text.includes('dimension') || text.includes('size') || text.includes('measurement'))
+        ) {
           categories.panel_specs.push(doc);
-        } else if (text.includes('roll') && (text.includes('number') || text.includes('id') || text.includes('inventory'))) {
+        } else if (
+          text.includes('roll') &&
+          (text.includes('number') || text.includes('id') || text.includes('inventory'))
+        ) {
           categories.roll_data.push(doc);
-        } else if (text.includes('site') && (text.includes('boundary') || text.includes('area') || text.includes('dimension'))) {
+        } else if (
+          text.includes('site') &&
+          (text.includes('boundary') || text.includes('area') || text.includes('dimension'))
+        ) {
           categories.site_plans.push(doc);
-        } else if (text.includes('material') && (text.includes('type') || text.includes('thickness') || text.includes('grade'))) {
+        } else if (
+          text.includes('material') &&
+          (text.includes('type') || text.includes('thickness') || text.includes('grade'))
+        ) {
           categories.material_specs.push(doc);
-        } else if (text.includes('install') && (text.includes('procedure') || text.includes('method') || text.includes('overlap'))) {
+        } else if (
+          text.includes('install') &&
+          (text.includes('procedure') || text.includes('method') || text.includes('overlap'))
+        ) {
           categories.installation_notes.push(doc);
         } else {
           categories.other.push(doc);
@@ -115,10 +141,12 @@ class PanelDocumentAnalyzer {
    * Analyze panel specification documents
    */
   async analyzePanelSpecifications(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these panel specification documents and extract detailed panel information.
 
@@ -157,26 +185,26 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract panel specifications from documents with high accuracy."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract panel specifications from documents with high accuracy.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
       console.log(`[PANEL ANALYZER] Extracted ${result.panels?.length || 0} panel specifications`);
       return result.panels || [];
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing panel specifications:', error);
       return [];
@@ -187,10 +215,12 @@ Return ONLY the JSON response.
    * Analyze roll data documents
    */
   async analyzeRollData(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these roll data documents and extract roll information.
 
@@ -226,26 +256,26 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract roll data from documents with high accuracy."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract roll data from documents with high accuracy.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1500,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
       console.log(`[PANEL ANALYZER] Extracted ${result.rolls?.length || 0} roll records`);
       return result.rolls || [];
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing roll data:', error);
       return [];
@@ -256,10 +286,12 @@ Return ONLY the JSON response.
    * Analyze site plan documents
    */
   async analyzeSitePlans(documents) {
-    if (documents.length === 0) return {};
+    if (documents.length === 0) {
+      return {};
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these site plan documents and extract site constraints.
 
@@ -304,26 +336,28 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract site information from documents with high accuracy."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract site information from documents with high accuracy.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1500,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      console.log(`[PANEL ANALYZER] Extracted site constraints with ${result.obstacles?.length || 0} obstacles`);
+      console.log(
+        `[PANEL ANALYZER] Extracted site constraints with ${result.obstacles?.length || 0} obstacles`
+      );
       return result;
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing site plans:', error);
       return {};
@@ -334,10 +368,12 @@ Return ONLY the JSON response.
    * Analyze material specification documents
    */
   async analyzeMaterialSpecifications(documents) {
-    if (documents.length === 0) return {};
+    if (documents.length === 0) {
+      return {};
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these material specification documents and extract material requirements.
 
@@ -372,26 +408,26 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract material specifications from documents with high accuracy."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract material specifications from documents with high accuracy.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
       console.log(`[PANEL ANALYZER] Extracted material specifications`);
       return result;
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing material specifications:', error);
       return {};
@@ -402,10 +438,12 @@ Return ONLY the JSON response.
    * Analyze installation notes documents
    */
   async analyzeInstallationNotes(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these installation notes documents and extract installation requirements.
 
@@ -435,26 +473,28 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract installation requirements from documents with high accuracy."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract installation requirements from documents with high accuracy.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      console.log(`[PANEL ANALYZER] Extracted ${result.installationNotes?.length || 0} installation notes`);
+      console.log(
+        `[PANEL ANALYZER] Extracted ${result.installationNotes?.length || 0} installation notes`
+      );
       return result.installationNotes || [];
-
     } catch (error) {
       console.error('[PANEL ANALYZER] Error analyzing installation notes:', error);
       return [];
@@ -530,22 +570,32 @@ Return ONLY the JSON response.
         obstacles: [],
         accessPaths: [],
         terrainType: 'flat',
-        installationConstraints: []
+        installationConstraints: [],
       },
       materialRequirements: {
         primaryMaterial: { type: 'HDPE', thickness: 60, grade: 'Standard', color: 'Black' },
         seamRequirements: { type: 'fusion', overlap: 6, temperature: 450 },
         qualityStandards: ['ASTM D4437'],
-        testingRequirements: ['Seam peel test', 'Tensile strength test']
+        testingRequirements: ['Seam peel test', 'Tensile strength test'],
       },
       installationNotes: [
-        { type: 'overlap', requirement: 'Minimum 6-inch overlap on all seams', priority: 1, location: 'All seams' },
-        { type: 'anchoring', requirement: 'Anchor panels at 10-foot intervals', priority: 2, location: 'Perimeter' }
+        {
+          type: 'overlap',
+          requirement: 'Minimum 6-inch overlap on all seams',
+          priority: 1,
+          location: 'All seams',
+        },
+        {
+          type: 'anchoring',
+          requirement: 'Anchor panels at 10-foot intervals',
+          priority: 2,
+          location: 'Perimeter',
+        },
       ],
       confidence: 0,
-      documentTypes: []
+      documentTypes: [],
     };
   }
 }
 
-module.exports = new PanelDocumentAnalyzer(); 
+module.exports = new PanelDocumentAnalyzer();

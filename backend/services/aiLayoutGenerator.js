@@ -1,6 +1,6 @@
 const OpenAI = require('openai');
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+  apiKey: process.env.OPENAI_API_KEY,
 });
 
 class AILayoutGenerator {
@@ -11,16 +11,16 @@ class AILayoutGenerator {
     try {
       // Extract text content from documents
       const documentText = this.extractDocumentText(documents);
-      
+
       // Create enhanced prompt for action generation
       const prompt = this.createActionPrompt(documentText, siteConstraints);
-      
+
       // Call OpenAI to generate actions
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert geosynthetic engineer and panel layout specialist. 
             Your task is to analyze project documents and generate specific panel layout actions.
             
@@ -34,36 +34,35 @@ class AILayoutGenerator {
             - Site boundaries and obstacles
             - Material efficiency and waste reduction
             - Installation logistics and access paths
-            - Industry standards for geosynthetic installations`
+            - Industry standards for geosynthetic installations`,
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000,
-        temperature: 0.3
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      
+
       // Validate and process the generated actions
       const validatedActions = this.validateActions(result.actions || []);
-      
+
       return {
         success: true,
         actions: validatedActions,
         summary: this.generateActionSummary(validatedActions),
-        tokensUsed: response.usage?.total_tokens || 0
+        tokensUsed: response.usage?.total_tokens || 0,
       };
-
     } catch (error) {
       console.error('Error generating AI layout actions:', error);
       return {
         success: false,
         error: error.message,
-        actions: []
+        actions: [],
       };
     }
   }
@@ -97,7 +96,7 @@ class AILayoutGenerator {
       panelLength = 100,
       overlap = 6,
       terrainType = 'flat',
-      obstacles = []
+      obstacles = [],
     } = siteConstraints;
 
     return `
@@ -196,17 +195,17 @@ Return ONLY the JSON response with the actions array.
         if (!action.payload.position || !action.payload.dimensions) {
           throw new Error('CREATE_PANEL missing position or dimensions');
         }
-        
+
         // Ensure position is within reasonable bounds
         if (action.payload.position.x < 0 || action.payload.position.y < 0) {
           throw new Error('Panel position cannot be negative');
         }
-        
+
         // Ensure dimensions are reasonable
         if (action.payload.dimensions.width <= 0 || action.payload.dimensions.height <= 0) {
           throw new Error('Panel dimensions must be positive');
         }
-        
+
         break;
 
       case 'MOVE_PANEL':
@@ -225,7 +224,7 @@ Return ONLY the JSON response with the actions array.
     // Add or ensure action ID
     return {
       ...action,
-      id: action.id || `action_${actionId}`
+      id: action.id || `action_${actionId}`,
     };
   }
 
@@ -237,7 +236,7 @@ Return ONLY the JSON response with the actions array.
       totalActions: actions.length,
       actionTypes: {},
       estimatedPanels: 0,
-      estimatedArea: 0
+      estimatedArea: 0,
     };
 
     actions.forEach(action => {
@@ -266,14 +265,14 @@ Return ONLY the JSON response with the actions array.
       siteLength = 800,
       panelWidth = 40,
       panelLength = 100,
-      overlap = 6
+      overlap = 6,
     } = siteConstraints;
 
     const actions = [];
     let panelCount = 0;
-    let currentX = 50;
-    let currentY = 50;
-    let maxHeightInRow = 0;
+    const currentX = 50;
+    const currentY = 50;
+    const maxHeightInRow = 0;
     const spacing = overlap / 12; // Convert inches to feet
 
     // Calculate how many panels fit in the site
@@ -300,9 +299,9 @@ Return ONLY the JSON response with the actions array.
             thickness: 60,
             seamsType: 'fusion',
             location: `Grid position ${row + 1}-${col + 1}`,
-            notes: `Fallback panel ${i + 1} - AI generation failed`
-          }
-        }
+            notes: `Fallback panel ${i + 1} - AI generation failed`,
+          },
+        },
       });
 
       panelCount++;
@@ -316,8 +315,8 @@ Return ONLY the JSON response with the actions array.
         actionTypes: { CREATE_PANEL: actions.length },
         estimatedPanels: panelCount,
         estimatedArea: panelCount * panelWidth * panelLength,
-        isFallback: true
-      }
+        isFallback: true,
+      },
     };
   }
 
@@ -327,7 +326,7 @@ Return ONLY the JSON response with the actions array.
   async analyzeDocuments(documents) {
     try {
       const documentText = this.extractDocumentText(documents);
-      
+
       const prompt = `
 Analyze these project documents and extract key site information for panel layout planning.
 
@@ -350,24 +349,24 @@ If specific information is not found, use reasonable defaults based on industry 
 `;
 
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer. Extract site information from documents and return structured data."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer. Extract site information from documents and return structured data.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-        temperature: 0.2
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       return JSON.parse(response.choices[0].message.content);
-
     } catch (error) {
       console.error('Error analyzing documents:', error);
       return {
@@ -378,10 +377,10 @@ If specific information is not found, use reasonable defaults based on industry 
         electricalRequirements: [],
         materialSpecifications: { type: 'HDPE', thickness: 60 },
         installationConstraints: [],
-        confidence: 0.5
+        confidence: 0.5,
       };
     }
   }
 }
 
-module.exports = new AILayoutGenerator(); 
+module.exports = new AILayoutGenerator();

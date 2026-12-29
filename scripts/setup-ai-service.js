@@ -60,7 +60,7 @@ function checkRoot() {
 // Find Python command
 function findPythonCommand() {
   const commands = isWindows ? ['python', 'py', 'python3'] : ['python3', 'python'];
-  
+
   for (const cmd of commands) {
     try {
       execSync(`${cmd} --version`, { stdio: 'ignore' });
@@ -69,7 +69,7 @@ function findPythonCommand() {
       // Command not found, try next
     }
   }
-  
+
   return null;
 }
 
@@ -97,7 +97,7 @@ function createEnvFile(filePath, content) {
   if (fs.existsSync(filePath)) {
     return false;
   }
-  
+
   try {
     fs.writeFileSync(filePath, content, 'utf-8');
     return true;
@@ -131,7 +131,7 @@ async function setupAIService() {
     log('Please install Python 3 from https://www.python.org/downloads/');
     process.exit(1);
   }
-  
+
   const pythonVersion = getPythonVersion(pythonCmd);
   if (pythonVersion) {
     logSuccess(`Python ${pythonVersion} found`);
@@ -160,7 +160,7 @@ async function setupAIService() {
     try {
       execSync(`${pythonCmd} -m pip install -r requirements.txt`, {
         cwd: aiServiceDir,
-        stdio: 'inherit'
+        stdio: 'inherit',
       });
       logSuccess('Python dependencies installed');
     } catch (error) {
@@ -179,7 +179,7 @@ async function setupAIService() {
     try {
       execSync('npm install', {
         cwd: backendDir,
-        stdio: 'inherit'
+        stdio: 'inherit',
       });
       logSuccess('Backend dependencies installed');
     } catch (error) {
@@ -198,7 +198,7 @@ async function setupAIService() {
     try {
       execSync('npm install', {
         cwd: frontendDir,
-        stdio: 'inherit'
+        stdio: 'inherit',
       });
       logSuccess('Frontend dependencies installed');
     } catch (error) {
@@ -271,7 +271,7 @@ NEXT_PUBLIC_APP_VERSION=1.0.0
   logStatus('Testing Python dependencies...');
   try {
     execSync(`${pythonCmd} -c "import openai, flask; print('Python dependencies OK')"`, {
-      stdio: 'ignore'
+      stdio: 'ignore',
     });
     logSuccess('Python dependencies verified');
   } catch (error) {
@@ -283,7 +283,7 @@ NEXT_PUBLIC_APP_VERSION=1.0.0
   logStatus('Testing Node.js...');
   try {
     execSync('node -e "console.log(\'Node.js OK\')"', {
-      stdio: 'ignore'
+      stdio: 'ignore',
     });
     logSuccess('Node.js verified');
   } catch (error) {
@@ -294,7 +294,7 @@ NEXT_PUBLIC_APP_VERSION=1.0.0
   console.log('');
   logSuccess('Setup completed successfully!', 'green');
   console.log('');
-  
+
   logStatus('Next steps:');
   console.log('1. Set your OpenAI API key in ai_service/.env');
   console.log('2. Set your Supabase credentials in frontend/.env.local');
@@ -304,23 +304,23 @@ NEXT_PUBLIC_APP_VERSION=1.0.0
   console.log('   - Frontend: npm run dev:frontend');
   console.log('   - All services: npm run dev:all');
   console.log('');
-  
+
   logStatus('AI Features Available:');
-  console.log('✓ Document Analysis (OpenAI GPT-4o)');
+  console.log('✓ Document Analysis (OpenAI GPT-6.3 Astra)');
   console.log('✓ Handwriting OCR (OpenAI Vision)');
   console.log('✓ Panel Layout Optimization (OpenAI)');
   console.log('✓ QC Data Analysis (OpenAI)');
   console.log('✓ Data Extraction (OpenAI)');
   console.log('✓ Project Recommendations (OpenAI)');
   console.log('');
-  
-  logWarning('Note: This setup uses OpenAI GPT-4o for all AI features.');
-  logWarning('Costs will be based on OpenAI\'s pricing (~$0.005 per 1K tokens).');
+
+  logWarning('Note: This setup uses OpenAI GPT-6.3 Astra for all AI features.');
+  logWarning("Costs will be based on OpenAI's pricing (~$0.005 per 1K tokens).");
 }
 
 // Run if called directly
 if (require.main === module) {
-  setupAIService().catch((error) => {
+  setupAIService().catch(error => {
     logError(`Unexpected error: ${error.message}`);
     console.error(error);
     process.exit(1);
@@ -328,4 +328,3 @@ if (require.main === module) {
 }
 
 module.exports = { setupAIService };
-

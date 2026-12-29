@@ -28,14 +28,13 @@ class OpenAIService:
         """
         try:
             # If text is too long, truncate it to fit within model limits
-            max_tokens = 16000  # Safe limit for gpt-4o
+            max_tokens = 16000  # Safe prompt-size limit for gpt-6.3-astra
             if len(text) > max_tokens * 3:  # Rough character to token conversion
                 logger.warning(f"Document text too long ({len(text)} chars), truncating...")
                 text = text[:max_tokens * 3]
             
-            # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {"role": "system", "content": 
                         """You are an expert in geosynthetic materials, quality control, and construction documentation.
@@ -48,8 +47,8 @@ class OpenAIService:
                         f"Analyze the following document content. {question}\n\nDOCUMENT CONTENT:\n{text}"
                     }
                 ],
-                temperature=0,
-                max_tokens=4000
+                reasoning_effort="low",
+                max_completion_tokens=4000
             )
             
             return response.choices[0].message.content.strip()
@@ -70,9 +69,8 @@ class OpenAIService:
             Dictionary of extracted structured data
         """
         try:
-            # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {"role": "system", "content": 
                         """You are a precision data extraction system specialized in geosynthetic QC documents.
@@ -84,9 +82,9 @@ class OpenAIService:
                         f"{extraction_prompt}\n\nDOCUMENT CONTENT:\n{text}"
                     }
                 ],
-                temperature=0,
+                reasoning_effort="low",
                 response_format={"type": "json_object"},
-                max_tokens=2000
+                max_completion_tokens=2048
             )
             
             result_text = response.choices[0].message.content.strip()
@@ -120,9 +118,8 @@ class OpenAIService:
             panels_json = json.dumps(panels, indent=2)
             site_config_json = json.dumps(site_config or {}, indent=2)
             
-            # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {"role": "system", "content": 
                         """You are an expert geosynthetic engineer specializing in panel layout optimization.
@@ -155,9 +152,9 @@ class OpenAIService:
                         - any special considerations or warnings"""
                     }
                 ],
-                temperature=0.2,
+                reasoning_effort="low",
                 response_format={"type": "json_object"},
-                max_tokens=3000
+                max_completion_tokens=3000
             )
             
             result_text = response.choices[0].message.content.strip()
@@ -184,7 +181,7 @@ class OpenAIService:
         def _call() -> str:
             try:
                 response = openai.chat.completions.create(
-                    model="gpt-4o-mini",
+                    model="gpt-6.3-astra",
                     messages=[
                         {
                             "role": "user",
@@ -194,8 +191,8 @@ class OpenAIService:
                             ],
                         }
                     ],
-                    max_tokens=600,
-                    temperature=0,
+                    max_completion_tokens=2048,
+                    reasoning_effort="low",
                 )
                 return response.choices[0].message.content.strip()
             except Exception as exc:  # pragma: no cover - network dependent
@@ -215,9 +212,8 @@ class OpenAIService:
             Analysis text response
         """
         try:
-            # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {"role": "system", "content": 
                         """You are an expert quality control analyst for geosynthetic materials.
@@ -235,8 +231,8 @@ class OpenAIService:
                         f"Analyze this QC data for patterns and anomalies:\n\n{qc_data}"
                     }
                 ],
-                temperature=0.1,
-                max_tokens=3000
+                reasoning_effort="low",
+                max_completion_tokens=3000
             )
             
             return response.choices[0].message.content.strip()
@@ -259,9 +255,8 @@ class OpenAIService:
             # Convert to JSON for API call
             project_data_json = json.dumps(project_data)
             
-            # the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {"role": "system", "content": 
                         """You are an expert consultant in geosynthetic installation and quality control.
@@ -282,9 +277,9 @@ class OpenAIService:
                         f"Generate recommendations for this geosynthetic project:\n\n{project_data_json}"
                     }
                 ],
-                temperature=0.2,  # Slight randomness for creativity in recommendations
+                reasoning_effort="low",
                 response_format={"type": "json_object"},
-                max_tokens=2500
+                max_completion_tokens=2500
             )
             
             result_text = response.choices[0].message.content.strip()
@@ -303,7 +298,7 @@ class OpenAIService:
     
     async def extract_asbuilt_form_fields(self, image_base64: str, form_type: str, project_id: str = None) -> Dict[str, Any]:
         """
-        Extract as-built form fields from image using GPT-4o vision model.
+        Extract as-built form fields from image using GPT-6.3 Astra vision model.
         
         Args:
             image_base64: Base64 encoded image
@@ -561,7 +556,7 @@ If a field is not visible or unclear, set it to null. Return valid JSON only."""
         def _call() -> Dict[str, Any]:
             try:
                 response = openai.chat.completions.create(
-                    model="gpt-4o",
+                    model="gpt-6.3-astra",
                     messages=[
                         {
                             "role": "system",
@@ -582,8 +577,8 @@ IMPORTANT ID FORMAT RULES:
                             ],
                         }
                     ],
-                    max_tokens=2000,
-                    temperature=0,
+                    max_completion_tokens=2048,
+                    reasoning_effort="low",
                     response_format={"type": "json_object"},
                 )
                 
@@ -698,9 +693,9 @@ IMPORTANT ID FORMAT RULES:
                     "formId": form.get('id')
                 })
             
-            # Use GPT-4o to analyze forms and generate panel creation strategy
+            # Use GPT-6.3 Astra to analyze forms and generate panel creation strategy
             response = openai.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[
                     {
                         "role": "system",
@@ -749,8 +744,8 @@ Generate intelligent creation instructions that:
 Return valid JSON only."""
                     }
                 ],
-                max_tokens=4000,
-                temperature=0.3,
+                max_completion_tokens=4000,
+                reasoning_effort="low",
                 response_format={"type": "json_object"}
             )
             
@@ -779,7 +774,7 @@ Return valid JSON only."""
     
     async def detect_defects_in_image(self, image_base64: str, project_id: str = None) -> Dict[str, Any]:
         """
-        Detect defects in geosynthetic material images using GPT-4o vision model.
+        Detect defects in geosynthetic material images using GPT-6.3 Astra vision model.
         
         Args:
             image_base64: Base64 encoded image
@@ -847,7 +842,7 @@ IMPORTANT:
         def _call() -> Dict[str, Any]:
             try:
                 response = openai.chat.completions.create(
-                    model="gpt-4o",
+                    model="gpt-6.3-astra",
                     messages=[
                         {
                             "role": "system",
@@ -861,9 +856,9 @@ IMPORTANT:
                             ],
                         }
                     ],
-                    max_tokens=3000,  # Higher limit for detailed defect analysis
-                    temperature=0,  # Zero temperature for consistent detection
-                    response_format={"type": "json_object"},  # Force JSON output
+                    max_completion_tokens=3000,
+                    reasoning_effort="low",
+                    response_format={"type": "json_object"},
                 )
                 
                 result_text = response.choices[0].message.content.strip()

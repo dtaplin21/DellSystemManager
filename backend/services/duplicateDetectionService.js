@@ -11,15 +11,19 @@ class DuplicateDetectionService {
     if (connectionString) {
       this.pool = new Pool({
         connectionString,
-        ssl: { rejectUnauthorized: false }
+        ssl: { rejectUnauthorized: false },
       });
     } else {
-      console.warn('⚠️ [DuplicateDetection] DATABASE_URL not configured - context-aware analysis disabled');
+      console.warn(
+        '⚠️ [DuplicateDetection] DATABASE_URL not configured - context-aware analysis disabled'
+      );
       this.pool = null;
     }
 
     if (!process.env.OPENAI_API_KEY) {
-      console.warn('⚠️ [DuplicateDetection] OPENAI_API_KEY not configured - skipping advanced AI analysis');
+      console.warn(
+        '⚠️ [DuplicateDetection] OPENAI_API_KEY not configured - skipping advanced AI analysis'
+      );
       this.openaiConfigured = false;
       this.openai = null;
     } else {
@@ -38,16 +42,18 @@ class DuplicateDetectionService {
         projectId,
         panelNumbers: panelNumbers.length,
         domain,
-        dateRange
+        dateRange,
       });
 
       if (!this.pool) {
-        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, returning empty duplicate set');
+        console.warn(
+          '⚠️ [DuplicateDetection] Database pool unavailable, returning empty duplicate set'
+        );
         return {
           duplicates: [],
           conflicts: [],
           existingRecords: [],
-          summary: this.generateDuplicateSummary([], [])
+          summary: this.generateDuplicateSummary([], []),
         };
       }
 
@@ -59,13 +65,13 @@ class DuplicateDetectionService {
         [projectId, domain]
       );
 
-      let existingRecords = (result.rows || []).map((row) => this.normalizeRecord(row));
-      existingRecords = existingRecords.filter((record) =>
+      let existingRecords = (result.rows || []).map(row => this.normalizeRecord(row));
+      existingRecords = existingRecords.filter(record =>
         panelNumbers.includes(record.mapped_data?.panelNumber)
       );
 
       if (dateRange && dateRange.start && dateRange.end) {
-        existingRecords = existingRecords.filter((record) => {
+        existingRecords = existingRecords.filter(record => {
           const recordDate = record.mapped_data?.date;
           return recordDate && recordDate >= dateRange.start && recordDate <= dateRange.end;
         });
@@ -81,7 +87,7 @@ class DuplicateDetectionService {
         duplicates,
         conflicts,
         existingRecords,
-        summary: this.generateDuplicateSummary(duplicates, conflicts)
+        summary: this.generateDuplicateSummary(duplicates, conflicts),
       };
     } catch (error) {
       console.error('❌ [DuplicateDetection] Error in checkForDuplicates:', error);
@@ -97,7 +103,9 @@ class DuplicateDetectionService {
       console.log('🤖 [DuplicateDetection] Running AI similarity detection...');
 
       if (!this.pool) {
-        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, skipping similarity detection');
+        console.warn(
+          '⚠️ [DuplicateDetection] Database pool unavailable, skipping similarity detection'
+        );
         return { similarRecords: [], aiInsights: [], confidence: 0 };
       }
 
@@ -108,7 +116,7 @@ class DuplicateDetectionService {
            AND domain = $2`,
         [projectId, domain]
       );
-      const existingRecords = (similarityResult.rows || []).map((row) => this.normalizeRecord(row));
+      const existingRecords = (similarityResult.rows || []).map(row => this.normalizeRecord(row));
 
       if (existingRecords.length === 0) {
         return { similarRecords: [], aiInsights: [] };
@@ -116,19 +124,19 @@ class DuplicateDetectionService {
 
       const [projectContext, correctionPatterns] = await Promise.all([
         this.getProjectHistoryContext(projectId, domain),
-        this.getUserCorrectionPatterns(projectId, domain)
+        this.getUserCorrectionPatterns(projectId, domain),
       ]);
 
       // Use AI to detect similarities
       const aiAnalysis = await this.analyzeWithAI(newRecords, existingRecords, {
         projectContext,
-        correctionPatterns
+        correctionPatterns,
       });
 
       return {
         similarRecords: aiAnalysis.similarRecords,
         aiInsights: aiAnalysis.insights,
-        confidence: aiAnalysis.confidence
+        confidence: aiAnalysis.confidence,
       };
     } catch (error) {
       console.error('❌ [DuplicateDetection] Error in detectSimilarRecords:', error);
@@ -141,7 +149,10 @@ class DuplicateDetectionService {
    */
   async resolveConflicts(conflicts, userChoice) {
     try {
-      console.log('🔄 [DuplicateDetection] Resolving conflicts...', { conflicts: conflicts.length, userChoice });
+      console.log('🔄 [DuplicateDetection] Resolving conflicts...', {
+        conflicts: conflicts.length,
+        userChoice,
+      });
 
       const resolutionResults = [];
 
@@ -151,22 +162,21 @@ class DuplicateDetectionService {
             resolutionResults.push({
               ...conflict,
               action: 'skipped',
-              reason: 'User chose to skip duplicate'
+              reason: 'User chose to skip duplicate',
             });
             break;
           case 'replace':
             // Delete existing record and keep new one
             if (this.pool) {
-              await this.pool.query(
-                `DELETE FROM asbuilt_records WHERE id = $1`,
-                [conflict.existingRecordId]
-              );
+              await this.pool.query(`DELETE FROM asbuilt_records WHERE id = $1`, [
+                conflict.existingRecordId,
+              ]);
             }
-            
+
             resolutionResults.push({
               ...conflict,
               action: 'replaced',
-              reason: 'Existing record replaced with new data'
+              reason: 'Existing record replaced with new data',
             });
             break;
           case 'merge':
@@ -174,14 +184,14 @@ class DuplicateDetectionService {
             resolutionResults.push({
               ...conflict,
               action: 'merged',
-              reason: 'Data merged with existing record'
+              reason: 'Data merged with existing record',
             });
             break;
           default:
             resolutionResults.push({
               ...conflict,
               action: 'cancelled',
-              reason: 'Import cancelled by user'
+              reason: 'Import cancelled by user',
             });
         }
       }
@@ -202,7 +212,7 @@ class DuplicateDetectionService {
       return this.createFallbackAnalysis(importResult, duplicates, conflicts, {
         row: 0,
         issue: 'OpenAI not configured',
-        severity: 'info'
+        severity: 'info',
       });
     }
 
@@ -213,7 +223,7 @@ class DuplicateDetectionService {
         duplicates: duplicates?.length || 0,
         conflicts: conflicts?.length || 0,
         fileMetadata: fileMetadata ? 'present' : 'null',
-        openai: this.openai ? 'initialized' : 'null'
+        openai: this.openai ? 'initialized' : 'null',
       });
 
       const analysisData = {
@@ -222,19 +232,19 @@ class DuplicateDetectionService {
         conflicts: conflicts || [],
         fileMetadata: fileMetadata || {},
         processingTime: importResult.processingTime || 0,
-        aiConfidence: importResult.aiConfidence || 0
+        aiConfidence: importResult.aiConfidence || 0,
       };
 
       console.log('🤖 [DuplicateDetection] Analysis data:', analysisData);
 
       const prompt = this.buildAnalysisPrompt(analysisData);
       console.log('🤖 [DuplicateDetection] Prompt length:', prompt.length);
-      
+
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 1500,
-        temperature: 0.7
+        model: 'gpt-6.3-astra',
+        messages: [{ role: 'user', content: prompt }],
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const aiSummary = response.choices[0].message.content;
@@ -247,13 +257,13 @@ class DuplicateDetectionService {
         panelCoverage: this.analyzePanelCoverage(importResult.records),
         recommendations: this.generateRecommendations(analysisData),
         insights: this.extractInsights(analysisData),
-        processingTime: analysisData.processingTime
+        processingTime: analysisData.processingTime,
       };
 
       console.log('🤖 [DuplicateDetection] Returning analysis result:', {
-        summary: result.summary?.substring(0, 50) + '...',
+        summary: `${result.summary?.substring(0, 50)}...`,
         dataQuality: result.dataQuality,
-        recommendations: result.recommendations?.length
+        recommendations: result.recommendations?.length,
       });
 
       return result;
@@ -261,12 +271,12 @@ class DuplicateDetectionService {
       console.error('❌ [DuplicateDetection] Error generating AI analysis:', error);
       console.error('❌ [DuplicateDetection] Error details:', {
         message: error.message,
-        stack: error.stack?.substring(0, 200) + '...'
+        stack: `${error.stack?.substring(0, 200)}...`,
       });
       return this.createFallbackAnalysis(importResult, duplicates, conflicts, {
         row: 0,
         issue: `AI analysis failed: ${error.message}`,
-        severity: 'warning'
+        severity: 'warning',
       });
     }
   }
@@ -274,10 +284,15 @@ class DuplicateDetectionService {
   /**
    * Create detailed import summary with AI insights
    */
-  createFallbackAnalysis(importResult = {}, duplicates = [], conflicts = [], fallbackDetail = null) {
+  createFallbackAnalysis(
+    importResult = {},
+    duplicates = [],
+    conflicts = [],
+    fallbackDetail = null
+  ) {
     const records = importResult.records || [];
     const issues = [];
-    
+
     if (duplicates.length > 0) {
       issues.push(`${duplicates.length} duplicates detected`);
     }
@@ -287,27 +302,25 @@ class DuplicateDetectionService {
     if (fallbackDetail?.issue) {
       issues.push(fallbackDetail.issue);
     }
-    
+
     return {
       summary: fallbackDetail?.issue || 'AI analysis unavailable. Basic summary generated.',
       dataQuality: {
-        score: Math.max(0, 100 - (duplicates.length * 10) - (conflicts.length * 5)),
-        issues
+        score: Math.max(0, 100 - duplicates.length * 10 - conflicts.length * 5),
+        issues,
       },
       duplicateAnalysis: this.analyzeDuplicatePatterns(duplicates),
       panelCoverage: this.analyzePanelCoverage(records),
-      recommendations: duplicates.length > 0
-        ? ['Review duplicate records before proceeding']
-        : [],
+      recommendations: duplicates.length > 0 ? ['Review duplicate records before proceeding'] : [],
       insights: [],
       processingTime: importResult.processingTime || 0,
       duplicates,
       conflicts,
       aiConfidence: importResult.aiConfidence || 0,
-      totalRecords: records.length
+      totalRecords: records.length,
     };
   }
-  
+
   async createImportSummary(projectId, importSession, analysisResults) {
     try {
       console.log('📝 [DuplicateDetection] Creating import summary...');
@@ -319,17 +332,20 @@ class DuplicateDetectionService {
         analysis: analysisResults,
         breakdown: {
           totalProcessed: analysisResults.totalRecords || 0,
-          successfullyImported: (analysisResults.totalRecords || 0) - (analysisResults.duplicates?.length || 0),
+          successfullyImported:
+            (analysisResults.totalRecords || 0) - (analysisResults.duplicates?.length || 0),
           duplicatesSkipped: analysisResults.duplicates?.length || 0,
           conflictsResolved: analysisResults.conflicts?.length || 0,
           panelsAffected: analysisResults.panelCoverage?.total || 0,
           filesProcessed: 1,
-          aiConfidence: analysisResults.aiConfidence || 0
-        }
+          aiConfidence: analysisResults.aiConfidence || 0,
+        },
       };
 
       if (!this.pool) {
-        console.warn('⚠️ [DuplicateDetection] Database pool unavailable, skipping import summary persistence');
+        console.warn(
+          '⚠️ [DuplicateDetection] Database pool unavailable, skipping import summary persistence'
+        );
         return summary;
       }
 
@@ -347,7 +363,7 @@ class DuplicateDetectionService {
             analysisResults.duplicates?.length || 0,
             analysisResults.aiConfidence || 0,
             JSON.stringify(analysisResults.recommendations || []),
-            JSON.stringify(analysisResults.insights || [])
+            JSON.stringify(analysisResults.insights || []),
           ]
         );
       } catch (persistError) {
@@ -368,13 +384,15 @@ class DuplicateDetectionService {
 
     for (const panelNumber of panelNumbers) {
       if (existingPanelNumbers.includes(panelNumber)) {
-        const existingRecord = existingRecords.find(r => r.mapped_data?.panelNumber === panelNumber);
+        const existingRecord = existingRecords.find(
+          r => r.mapped_data?.panelNumber === panelNumber
+        );
         duplicates.push({
           panelNumber,
           existingRecordId: existingRecord.id,
           existingData: existingRecord.mapped_data,
           reason: 'Exact panel number match found',
-          severity: 'high'
+          severity: 'high',
         });
       }
     }
@@ -384,7 +402,7 @@ class DuplicateDetectionService {
 
   identifyConflicts(existingRecords, panelNumbers) {
     const conflicts = [];
-    
+
     // Check for date conflicts, location conflicts, etc.
     for (const panelNumber of panelNumbers) {
       const existingRecord = existingRecords.find(r => r.mapped_data?.panelNumber === panelNumber);
@@ -393,7 +411,7 @@ class DuplicateDetectionService {
           panelNumber,
           existingRecordId: existingRecord.id,
           conflictType: 'duplicate',
-          severity: 'medium'
+          severity: 'medium',
         });
       }
     }
@@ -426,7 +444,7 @@ class DuplicateDetectionService {
          LIMIT 50`,
         [projectId, domain]
       );
-      const data = (result.rows || []).map((row) => this.normalizeRecord(row));
+      const data = (result.rows || []).map(row => this.normalizeRecord(row));
 
       if (!data || data.length === 0) {
         return {};
@@ -443,7 +461,10 @@ class DuplicateDetectionService {
           operatorCounts.set(mapped.operator, (operatorCounts.get(mapped.operator) || 0) + 1);
         }
         if (mapped.seamerInitials) {
-          operatorCounts.set(mapped.seamerInitials, (operatorCounts.get(mapped.seamerInitials) || 0) + 1);
+          operatorCounts.set(
+            mapped.seamerInitials,
+            (operatorCounts.get(mapped.seamerInitials) || 0) + 1
+          );
         }
         if (mapped.temperature) {
           const value = parseFloat(mapped.temperature);
@@ -465,13 +486,17 @@ class DuplicateDetectionService {
         .map(([operator, count]) => ({ operator, count }));
 
       const avgTemperature = temperatureValues.length
-        ? parseFloat((temperatureValues.reduce((sum, value) => sum + value, 0) / temperatureValues.length).toFixed(2))
+        ? parseFloat(
+            (
+              temperatureValues.reduce((sum, value) => sum + value, 0) / temperatureValues.length
+            ).toFixed(2)
+          )
         : null;
 
       const range = createdAt.length
         ? {
             newest: new Date(Math.max(...createdAt.map(date => date.getTime()))).toISOString(),
-            oldest: new Date(Math.min(...createdAt.map(date => date.getTime()))).toISOString()
+            oldest: new Date(Math.min(...createdAt.map(date => date.getTime()))).toISOString(),
           }
         : null;
 
@@ -480,10 +505,13 @@ class DuplicateDetectionService {
         uniquePanels: panels.size,
         topOperators: sortedOperators,
         averageTemperature: avgTemperature,
-        activityWindow: range
+        activityWindow: range,
       };
     } catch (error) {
-      console.error('❌ [DuplicateDetection] Failed to build project history context', error.message);
+      console.error(
+        '❌ [DuplicateDetection] Failed to build project history context',
+        error.message
+      );
       return {};
     }
   }
@@ -552,7 +580,7 @@ class DuplicateDetectionService {
     return {
       totalCorrections: rows.length,
       acceptanceRate: parseFloat((accepted / rows.length).toFixed(2)),
-      frequentAdjustments
+      frequentAdjustments,
     };
   }
 
@@ -578,7 +606,7 @@ class DuplicateDetectionService {
       totalDuplicates: duplicates.length,
       totalConflicts: conflicts.length,
       duplicatePanels: duplicates.map(d => d.panelNumber),
-      conflictTypes: [...new Set(conflicts.map(c => c.conflictType))]
+      conflictTypes: [...new Set(conflicts.map(c => c.conflictType))],
     };
   }
 
@@ -608,9 +636,10 @@ class DuplicateDetectionService {
 
     try {
       const response = await this.openai.chat.completions.create({
-        model: "gpt-4o",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 1000
+        model: 'gpt-6.3-astra',
+        messages: [{ role: 'user', content: prompt }],
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       return JSON.parse(response.choices[0].message.content);
@@ -652,9 +681,12 @@ class DuplicateDetectionService {
   }
 
   assessDataQuality(analysisData) {
-    const score = Math.max(0, 100 - (analysisData.duplicates.length * 10) - (analysisData.conflicts.length * 5));
+    const score = Math.max(
+      0,
+      100 - analysisData.duplicates.length * 10 - analysisData.conflicts.length * 5
+    );
     const issues = [];
-    
+
     if (analysisData.duplicates.length > 0) {
       issues.push(`${analysisData.duplicates.length} duplicate records found`);
     }
@@ -678,9 +710,9 @@ class DuplicateDetectionService {
 
     return {
       patterns,
-      insights: Object.keys(patterns).map(reason => 
-        `${patterns[reason]} duplicates due to: ${reason}`
-      )
+      insights: Object.keys(patterns).map(
+        reason => `${patterns[reason]} duplicates due to: ${reason}`
+      ),
     };
   }
 
@@ -692,13 +724,13 @@ class DuplicateDetectionService {
     const uniquePanels = new Set(records.map(r => r.mapped_data?.panelNumber)).size;
     return {
       total: uniquePanels,
-      coverage: uniquePanels / records.length * 100
+      coverage: (uniquePanels / records.length) * 100,
     };
   }
 
   generateRecommendations(analysisData) {
     const recommendations = [];
-    
+
     if (analysisData.duplicates.length > 0) {
       recommendations.push('Review duplicate records for potential data merge opportunities');
     }
@@ -717,11 +749,11 @@ class DuplicateDetectionService {
 
   extractInsights(analysisData) {
     const insights = [];
-    
+
     insights.push(`Import completed in ${analysisData.processingTime}ms`);
     insights.push(`AI confidence: ${analysisData.aiConfidence}%`);
     insights.push(`Data quality score: ${this.assessDataQuality(analysisData).score}/100`);
-    
+
     if (analysisData.duplicates.length > 0) {
       insights.push(`Found ${analysisData.duplicates.length} duplicate records`);
     }

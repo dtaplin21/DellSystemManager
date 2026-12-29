@@ -53,9 +53,10 @@ async def optimize_panels():
         # Use OpenAI for optimization
         prompt = f"Optimize panel layout with strategy: {strategy}. Panels: {json.dumps(panels)}. Site config: {json.dumps(site_config)}"
         response = openai.ChatCompletion.create(
-            model="gpt-4o",
+            model="gpt-6.3-astra",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1000
+            max_completion_tokens=2048,
+            reasoning_effort="low"
         )
         result = response.choices[0].message.content
         
@@ -80,9 +81,10 @@ async def analyze_document():
         # Use OpenAI for analysis
         prompt = f"Question: {question}\n\nDocument: {document_text}"
         response = openai.ChatCompletion.create(
-            model="gpt-4o",
+            model="gpt-6.3-astra",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1000
+            max_completion_tokens=2048,
+            reasoning_effort="low"
         )
         result = response.choices[0].message.content
         
@@ -116,9 +118,10 @@ async def extract_document_data():
         # Use OpenAI for extraction
         prompt = f"{extraction_prompt}\n\nDocument: {document_text}\n\nPlease provide the extracted data in JSON format."
         response = openai.ChatCompletion.create(
-            model="gpt-4o",
+            model="gpt-6.3-astra",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=1500
+            max_completion_tokens=2048,
+            reasoning_effort="low"
         )
         result = response.choices[0].message.content
         
@@ -161,9 +164,10 @@ async def analyze_qc_data():
         # Use OpenAI for analysis
         prompt = f"{analysis_prompt}\n\nQC Data:\n{qc_data_text}\n\nPlease provide a detailed analysis with specific findings and recommendations."
         response = openai.ChatCompletion.create(
-            model="gpt-4o",
+            model="gpt-6.3-astra",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=2000
+            max_completion_tokens=2048,
+            reasoning_effort="low"
         )
         result = response.choices[0].message.content
         
@@ -201,9 +205,10 @@ async def generate_recommendations():
         # Use OpenAI for recommendations
         prompt = f"{recommendation_prompt}\n\nProject Data:\n{project_data_text}\n\nPlease provide specific, actionable recommendations with rationale."
         response = openai.ChatCompletion.create(
-            model="gpt-4o",
+            model="gpt-6.3-astra",
             messages=[{"role": "user", "content": prompt}],
-            max_tokens=2000
+            max_completion_tokens=2048,
+            reasoning_effort="low"
         )
         result = response.choices[0].message.content
         
@@ -219,23 +224,11 @@ async def get_available_models():
     try:
         models = {
             "openai": {
-                "gpt-4o": {
-                    "name": "GPT-4 Omni",
-                    "capabilities": ["text_analysis", "reasoning", "document_processing", "code_generation"],
-                    "max_tokens": 128000,
-                    "cost_per_1k_tokens": 0.005
-                },
-                "gpt-4-turbo": {
-                    "name": "GPT-4 Turbo",
-                    "capabilities": ["text_analysis", "reasoning", "document_processing"],
-                    "max_tokens": 128000,
-                    "cost_per_1k_tokens": 0.03
-                },
-                "gpt-4o": {
-                    "name": "GPT-4o",
+                "gpt-6.3-astra": {
+                    "name": "GPT-6.3 Astra",
                     "capabilities": ["text_analysis", "reasoning", "document_processing", "vision"],
                     "max_tokens": 128000,
-                    "cost_per_1k_tokens": 0.015
+                    "cost_per_1k_tokens": 0.008
                 }
             },
             "local": {
@@ -261,9 +254,10 @@ async def health_check():
         # Test OpenAI connection
         try:
             response = openai.ChatCompletion.create(
-                model="gpt-4o",
+                model="gpt-6.3-astra",
                 messages=[{"role": "user", "content": "Hello"}],
-                max_tokens=5
+                max_completion_tokens=256,
+                reasoning_effort="low"
             )
             openai_status = "connected"
         except Exception as e:

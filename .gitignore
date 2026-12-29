@@ -2,6 +2,7 @@
 /test-results/
 /playwright-report/
 /playwright/.cache/
+playwright/.auth/
 tests/screenshots/
 
 # Dependencies
@@ -22,6 +23,15 @@ out/
 
 # Environment variables
 .env
+.env.*
+!.env.example
+!.env.*.example
+
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
 .env.local
 .env.development.local
 .env.test.local
@@ -49,6 +59,7 @@ venv/
 env/
 ENV/
 .venv
+.venv/
 pip-log.txt
 pip-delete-this-directory.txt
 .pytest_cache/

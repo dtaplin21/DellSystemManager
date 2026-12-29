@@ -44,8 +44,8 @@ export FLASK_DEBUG=1
 
 # CRITICAL: Set LiteLLM environment variables BEFORE importing CrewAI/LiteLLM
 # LiteLLM reads these at import time, so they must be set early
-export LITELLM_MODEL=${LITELLM_MODEL:-gpt-4o}
-export OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o}
+export LITELLM_MODEL=${LITELLM_MODEL:-gpt-6.3-astra}
+export OPENAI_MODEL=${OPENAI_MODEL:-gpt-6.3-astra}
 
 # Set AI service URL for backend
 export AI_SERVICE_URL=http://localhost:5001

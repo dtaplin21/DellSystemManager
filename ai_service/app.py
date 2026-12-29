@@ -30,9 +30,9 @@ except Exception as e:
 # CRITICAL: Set LiteLLM environment variables BEFORE importing CrewAI/LiteLLM
 # LiteLLM reads these at import time, so they must be set early
 if not os.getenv("LITELLM_MODEL"):
-    os.environ["LITELLM_MODEL"] = "gpt-4o"
+    os.environ["LITELLM_MODEL"] = "gpt-6.3-astra"
 if not os.getenv("OPENAI_MODEL"):
-    os.environ["OPENAI_MODEL"] = "gpt-4o"
+    os.environ["OPENAI_MODEL"] = "gpt-6.3-astra"
 
 from document_processor import DocumentProcessor
 from openai_service import OpenAIService
@@ -388,7 +388,7 @@ def health_check():
     
     return jsonify({
         'status': 'ok',
-        'ai_service': 'OpenAI GPT-4o + Hybrid AI Architecture',
+        'ai_service': 'OpenAI GPT-6.3 Astra + Hybrid AI Architecture',
         'hybrid_ai_status': hybrid_status,
         'available_features': [
             'document_analysis',
@@ -830,7 +830,7 @@ def hybrid_status():
 @app.route('/api/ai/detect-defects', methods=['POST'])
 @require_bearer
 def detect_defects():
-    """Detect defects in uploaded image using GPT-4o vision model"""
+    """Detect defects in uploaded image using GPT-6.3 Astra vision model"""
     logger.info(f"[detect_defects] Endpoint called - Method: {request.method}, Path: {request.path}")
     try:
         data = request.json
@@ -957,7 +957,7 @@ If you cannot determine exact dimensions, estimate based on the visible region. 
 @app.route('/api/ai/extract-asbuilt-fields', methods=['POST'])
 @require_bearer
 def extract_asbuilt_fields():
-    """Extract as-built form fields from image using GPT-4o vision model"""
+    """Extract as-built form fields from image using GPT-6.3 Astra vision model"""
     logger.info(f"[extract_asbuilt_fields] Endpoint called - Method: {request.method}, Path: {request.path}")
     try:
         data = request.json or {}
@@ -1275,8 +1275,8 @@ Return as JSON with keys: site_boundary, site_width, site_height, units, scale_f
                         'role': 'user',
                         'content': extraction_prompt
                     }],
-                    model='gpt-4o',
-                    temperature=0.3
+                    model='gpt-6.3-astra',
+                    reasoning_effort='low'
                 ))
 
                 # Parse extraction result

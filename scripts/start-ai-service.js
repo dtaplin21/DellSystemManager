@@ -48,10 +48,10 @@ const isLinux = process.platform === 'linux';
 // Find Python command
 function findPythonCommand() {
   // Prefer Python 3.11 or 3.12 for compatibility (avoid 3.13 which breaks tiktoken)
-  const commands = isWindows 
-    ? ['python3.11', 'python3.12', 'python', 'py', 'python3'] 
+  const commands = isWindows
+    ? ['python3.11', 'python3.12', 'python', 'py', 'python3']
     : ['python3.11', 'python3.12', 'python3', 'python'];
-  
+
   for (const cmd of commands) {
     try {
       const versionOutput = execSync(`${cmd} --version`, { encoding: 'utf8', stdio: 'pipe' });
@@ -64,7 +64,7 @@ function findPythonCommand() {
       // Command not found, try next
     }
   }
-  
+
   return null;
 }
 
@@ -74,7 +74,10 @@ function checkRedis() {
     if (isWindows) {
       // Windows: Use tasklist or Get-Process
       try {
-        execSync('tasklist /FI "IMAGENAME eq redis-server.exe" 2>nul | find /I "redis-server.exe"', { stdio: 'ignore' });
+        execSync(
+          'tasklist /FI "IMAGENAME eq redis-server.exe" 2>nul | find /I "redis-server.exe"',
+          { stdio: 'ignore' }
+        );
         return true;
       } catch {
         return false;
@@ -93,7 +96,7 @@ function checkRedis() {
 async function startAIService() {
   // When running via concurrently, reduce verbose output
   const isConcurrent = process.env.CONCURRENTLY === 'true' || process.argv.includes('--concurrent');
-  
+
   if (!isConcurrent) {
     log('🚀 Starting AI Service...', 'cyan');
     console.log('');
@@ -134,7 +137,7 @@ async function startAIService() {
     try {
       execSync(`${pythonCmd} -m venv ${preferredVenvName}`, {
         cwd: aiServiceDir,
-        stdio: isConcurrent ? 'ignore' : 'inherit'
+        stdio: isConcurrent ? 'ignore' : 'inherit',
       });
       if (!isConcurrent) {
         logSuccess('Virtual environment created');
@@ -172,7 +175,7 @@ async function startAIService() {
     try {
       execSync(`${pythonCmd} -m venv ${preferredVenvName}`, {
         cwd: aiServiceDir,
-        stdio: isConcurrent ? 'ignore' : 'inherit'
+        stdio: isConcurrent ? 'ignore' : 'inherit',
       });
       logSuccess('Virtual environment recreated');
     } catch (error) {
@@ -184,14 +187,14 @@ async function startAIService() {
   // Install/upgrade dependencies (only if venv was just created or if SKIP_DEPS is not set)
   // Skip dependency installation when running via concurrently to speed up startup
   const skipDeps = process.env.SKIP_AI_DEPS === 'true';
-  
+
   if (!skipDeps && fs.existsSync(requirementsPath)) {
     // Check if dependencies need to be installed (venv exists but packages might be missing)
     // Also ensure the environment matches current requirements (rough version gate).
-    const testImport = isWindows 
+    const testImport = isWindows
       ? `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain" 2>nul`
       : `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain" 2>/dev/null`;
-    
+
     try {
       execSync(testImport, { cwd: aiServiceDir, stdio: 'ignore' });
       // Dependencies already installed, skip
@@ -201,11 +204,11 @@ async function startAIService() {
       try {
         execSync(`"${pipCmd}" install -q --upgrade pip`, {
           cwd: aiServiceDir,
-          stdio: 'inherit'
+          stdio: 'inherit',
         });
         execSync(`"${pipCmd}" install -q -r requirements.txt`, {
           cwd: aiServiceDir,
-          stdio: 'inherit'
+          stdio: 'inherit',
         });
         logSuccess('Dependencies installed');
       } catch (error) {
@@ -232,8 +235,8 @@ async function startAIService() {
     FLASK_APP: 'app.py',
     FLASK_ENV: 'development',
     FLASK_DEBUG: '1',
-    LITELLM_MODEL: process.env.LITELLM_MODEL || 'gpt-4o',
-    OPENAI_MODEL: process.env.OPENAI_MODEL || 'gpt-4o',
+    LITELLM_MODEL: process.env.LITELLM_MODEL || 'gpt-6.3-astra',
+    OPENAI_MODEL: process.env.OPENAI_MODEL || 'gpt-6.3-astra',
     AI_SERVICE_URL: `http://localhost:${process.env.PORT || '5001'}`,
   };
 
@@ -255,7 +258,7 @@ async function startAIService() {
 
   // Start the Flask app
   const appPath = path.join(aiServiceDir, 'app.py');
-  
+
   if (!fs.existsSync(appPath)) {
     logError(`app.py not found at ${appPath}`);
     process.exit(1);
@@ -265,15 +268,15 @@ async function startAIService() {
     cwd: aiServiceDir,
     env,
     shell: isWindows,
-    stdio: 'inherit'
+    stdio: 'inherit',
   });
 
-  child.on('error', (error) => {
+  child.on('error', error => {
     logError(`Failed to start AI service: ${error.message}`);
     process.exit(1);
   });
 
-  child.on('exit', (code) => {
+  child.on('exit', code => {
     if (code !== 0 && code !== null) {
       logError(`AI service exited with code ${code}`);
       process.exit(code);
@@ -298,7 +301,7 @@ async function startAIService() {
 
 // Run if called directly
 if (require.main === module) {
-  startAIService().catch((error) => {
+  startAIService().catch(error => {
     logError(`Unexpected error: ${error.message}`);
     console.error(error);
     process.exit(1);
@@ -306,4 +309,3 @@ if (require.main === module) {
 }
 
 module.exports = { startAIService };
-

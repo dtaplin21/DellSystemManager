@@ -1,6 +1,6 @@
 const OpenAI = require('openai');
 const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY
+  apiKey: process.env.OPENAI_API_KEY,
 });
 
 class EnhancedDocumentAnalyzer {
@@ -19,27 +19,27 @@ class EnhancedDocumentAnalyzer {
         maxWidth: 200, // feet
         minLength: 1, // feet
         maxLength: 800, // feet - updated to 800 feet
-        requiredFields: ['width', 'length']
+        requiredFields: ['width', 'length'],
       },
       panelSpecifications: {
         required: ['panelId', 'rollNumber', 'dimensions'],
-        optional: ['location', 'installationNotes', 'material']
+        optional: ['location', 'installationNotes', 'material'],
       },
       materials: {
         validTypes: ['HDPE', 'LLDPE', 'PVC', 'PP', 'PET', 'GCL'],
         validThicknessUnits: ['mils', 'mm', 'inches'],
         minThickness: 10, // mils
-        maxThickness: 200 // mils
+        maxThickness: 200, // mils
       },
       siteDimensions: {
         minArea: 100, // square feet
         maxArea: 1000000, // square feet
-        requiredFields: ['width', 'length']
+        requiredFields: ['width', 'length'],
       },
       rollData: {
         requiredFields: ['rollNumber', 'dimensions'],
-        validStatus: ['available', 'allocated', 'used', 'damaged']
-      }
+        validStatus: ['available', 'allocated', 'used', 'damaged'],
+      },
     };
   }
 
@@ -49,9 +49,9 @@ class EnhancedDocumentAnalyzer {
   initializeConfidenceWeights() {
     return {
       documentQuality: 0.25,
-      dataCompleteness: 0.30,
+      dataCompleteness: 0.3,
       dataConsistency: 0.25,
-      validationPass: 0.20
+      validationPass: 0.2,
     };
   }
 
@@ -60,8 +60,10 @@ class EnhancedDocumentAnalyzer {
    */
   async analyzeDocumentsEnhanced(documents, projectContext = {}) {
     try {
-      console.log(`[ENHANCED ANALYZER] Starting enhanced analysis of ${documents.length} documents`);
-      
+      console.log(
+        `[ENHANCED ANALYZER] Starting enhanced analysis of ${documents.length} documents`
+      );
+
       const analysisResults = {
         panelSpecifications: [],
         rollInformation: [],
@@ -73,7 +75,7 @@ class EnhancedDocumentAnalyzer {
         validationResults: {},
         crossDocumentInsights: {},
         dataQualityMetrics: {},
-        suggestions: []
+        suggestions: [],
       };
 
       // Step 1: Enhanced document categorization with content analysis
@@ -83,10 +85,11 @@ class EnhancedDocumentAnalyzer {
       // Step 2: Advanced analysis for each document type
       for (const [docType, docs] of Object.entries(categorizedDocs)) {
         console.log(`[ENHANCED ANALYZER] Processing ${docType} documents:`, docs.length);
-        
+
         switch (docType) {
           case 'panel_specs':
-            analysisResults.panelSpecifications = await this.analyzePanelSpecificationsEnhanced(docs);
+            analysisResults.panelSpecifications =
+              await this.analyzePanelSpecificationsEnhanced(docs);
             break;
           case 'roll_data':
             analysisResults.rollInformation = await this.analyzeRollDataEnhanced(docs);
@@ -95,7 +98,8 @@ class EnhancedDocumentAnalyzer {
             analysisResults.siteConstraints = await this.analyzeSitePlansEnhanced(docs);
             break;
           case 'material_specs':
-            analysisResults.materialRequirements = await this.analyzeMaterialSpecificationsEnhanced(docs);
+            analysisResults.materialRequirements =
+              await this.analyzeMaterialSpecificationsEnhanced(docs);
             break;
           case 'installation_notes':
             analysisResults.installationNotes = await this.analyzeInstallationNotesEnhanced(docs);
@@ -107,22 +111,23 @@ class EnhancedDocumentAnalyzer {
 
       // Step 3: Cross-document correlation and validation
       analysisResults.crossDocumentInsights = await this.correlateDocuments(analysisResults);
-      
+
       // Step 4: Enhanced validation with detailed results
       analysisResults.validationResults = await this.validateDataEnhanced(analysisResults);
-      
+
       // Step 5: Data quality assessment
       analysisResults.dataQualityMetrics = this.assessDataQuality(analysisResults);
-      
+
       // Step 6: Generate intelligent suggestions
       analysisResults.suggestions = await this.generateSuggestions(analysisResults, projectContext);
-      
+
       // Step 7: Calculate enhanced confidence score
       analysisResults.confidence = this.calculateEnhancedConfidence(analysisResults);
 
-      console.log(`[ENHANCED ANALYZER] Analysis complete. Confidence: ${analysisResults.confidence}%`);
+      console.log(
+        `[ENHANCED ANALYZER] Analysis complete. Confidence: ${analysisResults.confidence}%`
+      );
       return analysisResults;
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error in enhanced analysis:', error);
       return this.getDefaultEnhancedAnalysis();
@@ -139,7 +144,7 @@ class EnhancedDocumentAnalyzer {
       site_plans: [],
       material_specs: [],
       installation_notes: [],
-      other: []
+      other: [],
     };
 
     // First pass: Basic categorization based on filename and content patterns
@@ -167,7 +172,7 @@ class EnhancedDocumentAnalyzer {
     const uncertainDocs = categories.other.filter(doc => doc.text && doc.text.length > 50);
     if (uncertainDocs.length > 0) {
       const aiCategorized = await this.categorizeWithAI(uncertainDocs);
-      
+
       // Move AI-categorized documents to appropriate categories
       for (const [docId, category] of Object.entries(aiCategorized)) {
         const doc = uncertainDocs.find(d => d.id === docId);
@@ -186,15 +191,18 @@ class EnhancedDocumentAnalyzer {
    */
   async categorizeWithAI(documents) {
     try {
-      const documentTexts = documents.map(doc => 
-        `Document ID: ${doc.id}\nFilename: ${doc.filename || doc.name}\nContent: ${doc.text.substring(0, 500)}...`
-      ).join('\n\n');
+      const documentTexts = documents
+        .map(
+          doc =>
+            `Document ID: ${doc.id}\nFilename: ${doc.filename || doc.name}\nContent: ${doc.text.substring(0, 500)}...`
+        )
+        .join('\n\n');
 
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
+            role: 'system',
             content: `You are an expert document classifier for geosynthetic engineering projects. 
             Categorize each document into one of these categories:
             - panel_specs: Panel specifications, dimensions, layouts
@@ -203,16 +211,16 @@ class EnhancedDocumentAnalyzer {
             - material_specs: Material properties, specifications, standards
             - installation_notes: Installation procedures, methods, requirements
             
-            Return ONLY a JSON object with document IDs as keys and category names as values.`
+            Return ONLY a JSON object with document IDs as keys and category names as values.`,
           },
           {
-            role: "user",
-            content: `Categorize these documents:\n\n${documentTexts}`
-          }
+            role: 'user',
+            content: `Categorize these documents:\n\n${documentTexts}`,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       return JSON.parse(response.choices[0].message.content);
@@ -226,10 +234,12 @@ class EnhancedDocumentAnalyzer {
    * Enhanced panel specifications analysis with validation
    */
   async analyzePanelSpecificationsEnhanced(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these panel specification documents with enhanced precision and validation.
 
@@ -269,37 +279,47 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert geosynthetic engineer specializing in panel layout design. Extract panel specifications with high precision and validation."
+            role: 'system',
+            content:
+              'You are an expert geosynthetic engineer specializing in panel layout design. Extract panel specifications with high precision and validation.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 8000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 8000,
+        reasoning_effort: 'low',
       });
 
       // Add detailed logging to debug the JSON parsing issue
       const responseContent = response.choices[0].message.content;
       console.log(`[ENHANCED ANALYZER] Raw AI response length: ${responseContent.length}`);
-      console.log(`[ENHANCED ANALYZER] Raw AI response (first 500 chars): ${responseContent.substring(0, 500)}`);
-      console.log(`[ENHANCED ANALYZER] Raw AI response (last 500 chars): ${responseContent.substring(Math.max(0, responseContent.length - 500))}`);
-      
+      console.log(
+        `[ENHANCED ANALYZER] Raw AI response (first 500 chars): ${responseContent.substring(0, 500)}`
+      );
+      console.log(
+        `[ENHANCED ANALYZER] Raw AI response (last 500 chars): ${responseContent.substring(Math.max(0, responseContent.length - 500))}`
+      );
+
       try {
         const result = JSON.parse(responseContent);
-        console.log(`[ENHANCED ANALYZER] Extracted ${result.panels?.length || 0} panel specifications with validation`);
+        console.log(
+          `[ENHANCED ANALYZER] Extracted ${result.panels?.length || 0} panel specifications with validation`
+        );
         return result.panels || [];
       } catch (parseError) {
         console.error('[ENHANCED ANALYZER] JSON parsing error:', parseError.message);
-        console.error('[ENHANCED ANALYZER] Response content that failed to parse:', responseContent);
+        console.error(
+          '[ENHANCED ANALYZER] Response content that failed to parse:',
+          responseContent
+        );
         console.error('[ENHANCED ANALYZER] Response content length:', responseContent.length);
-        
+
         // Try to find where the JSON breaks
         const lines = responseContent.split('\n');
         for (let i = 0; i < lines.length; i++) {
@@ -310,10 +330,9 @@ Return ONLY the JSON response.
             break;
           }
         }
-        
+
         return [];
       }
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error analyzing panel specifications:', error);
       return [];
@@ -324,10 +343,12 @@ Return ONLY the JSON response.
    * Enhanced roll data analysis with inventory validation
    */
   async analyzeRollDataEnhanced(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these roll inventory documents for recognition and reference purposes.
 
@@ -376,36 +397,41 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert inventory manager for geosynthetic materials. Extract and validate roll data with high precision."
+            role: 'system',
+            content:
+              'You are an expert inventory manager for geosynthetic materials. Extract and validate roll data with high precision.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 8000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 8000,
+        reasoning_effort: 'low',
       });
 
       // Add detailed logging to debug the JSON parsing issue
       const responseContent = response.choices[0].message.content;
       console.log(`[ENHANCED ANALYZER] Raw AI response length: ${responseContent.length}`);
-      
+
       try {
         const result = JSON.parse(responseContent);
-        console.log(`[ENHANCED ANALYZER] Extracted ${result.rolls?.length || 0} roll specifications with inventory analysis`);
+        console.log(
+          `[ENHANCED ANALYZER] Extracted ${result.rolls?.length || 0} roll specifications with inventory analysis`
+        );
         return result.rolls || [];
       } catch (parseError) {
         console.error('[ENHANCED ANALYZER] JSON parsing error in roll data:', parseError.message);
-        console.error('[ENHANCED ANALYZER] Response content that failed to parse:', responseContent);
+        console.error(
+          '[ENHANCED ANALYZER] Response content that failed to parse:',
+          responseContent
+        );
         return [];
       }
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error analyzing roll data:', error);
       return [];
@@ -416,10 +442,12 @@ Return ONLY the JSON response.
    * Enhanced site plans analysis with constraint validation
    */
   async analyzeSitePlansEnhanced(documents) {
-    if (documents.length === 0) return {};
+    if (documents.length === 0) {
+      return {};
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these site plan documents with enhanced constraint identification and validation.
 
@@ -462,26 +490,28 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert site planner for geosynthetic projects. Extract and validate site constraints with high precision."
+            role: 'system',
+            content:
+              'You are an expert site planner for geosynthetic projects. Extract and validate site constraints with high precision.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      console.log(`[ENHANCED ANALYZER] Extracted site constraints with ${result.constraints?.length || 0} identified constraints`);
+      console.log(
+        `[ENHANCED ANALYZER] Extracted site constraints with ${result.constraints?.length || 0} identified constraints`
+      );
       return result;
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error analyzing site plans:', error);
       return {};
@@ -492,10 +522,12 @@ Return ONLY the JSON response.
    * Enhanced material specifications analysis
    */
   async analyzeMaterialSpecificationsEnhanced(documents) {
-    if (documents.length === 0) return {};
+    if (documents.length === 0) {
+      return {};
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these material specification documents for recognition and reference purposes.
 
@@ -553,26 +585,28 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert materials engineer specializing in geosynthetics. Extract and validate material specifications with high precision."
+            role: 'system',
+            content:
+              'You are an expert materials engineer specializing in geosynthetics. Extract and validate material specifications with high precision.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      console.log(`[ENHANCED ANALYZER] Extracted material specifications with ${result.qualityStandards?.length || 0} quality standards`);
+      console.log(
+        `[ENHANCED ANALYZER] Extracted material specifications with ${result.qualityStandards?.length || 0} quality standards`
+      );
       return result;
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error analyzing material specifications:', error);
       return {};
@@ -583,10 +617,12 @@ Return ONLY the JSON response.
    * Enhanced installation notes analysis
    */
   async analyzeInstallationNotesEnhanced(documents) {
-    if (documents.length === 0) return [];
+    if (documents.length === 0) {
+      return [];
+    }
 
     const documentText = this.extractDocumentText(documents);
-    
+
     const prompt = `
 Analyze these installation notes documents with enhanced procedure validation and safety considerations.
 
@@ -635,26 +671,28 @@ Return ONLY the JSON response.
 
     try {
       const response = await openai.chat.completions.create({
-        model: "gpt-4o",
+        model: 'gpt-6.3-astra',
         messages: [
           {
-            role: "system",
-            content: "You are an expert installation specialist for geosynthetic projects. Extract and validate installation procedures with high precision."
+            role: 'system',
+            content:
+              'You are an expert installation specialist for geosynthetic projects. Extract and validate installation procedures with high precision.',
           },
           {
-            role: "user",
-            content: prompt
-          }
+            role: 'user',
+            content: prompt,
+          },
         ],
-        response_format: { type: "json_object" },
-        max_tokens: 2000,
-        temperature: 0.1
+        response_format: { type: 'json_object' },
+        max_completion_tokens: 2048,
+        reasoning_effort: 'low',
       });
 
       const result = JSON.parse(response.choices[0].message.content);
-      console.log(`[ENHANCED ANALYZER] Extracted ${result.installationNotes?.length || 0} installation notes with safety analysis`);
+      console.log(
+        `[ENHANCED ANALYZER] Extracted ${result.installationNotes?.length || 0} installation notes with safety analysis`
+      );
       return result.installationNotes || [];
-
     } catch (error) {
       console.error('[ENHANCED ANALYZER] Error analyzing installation notes:', error);
       return [];
@@ -671,7 +709,7 @@ Return ONLY the JSON response.
         materialConsistency: this.checkMaterialConsistency(analysisResults),
         dimensionValidation: this.validateDimensions(analysisResults),
         constraintImpact: this.assessConstraintImpact(analysisResults),
-        dataGaps: this.identifyDataGaps(analysisResults)
+        dataGaps: this.identifyDataGaps(analysisResults),
       };
 
       console.log(`[ENHANCED ANALYZER] Cross-document correlation completed`);
@@ -696,8 +734,8 @@ Return ONLY the JSON response.
         isValid: true,
         issues: [],
         warnings: [],
-        recommendations: []
-      }
+        recommendations: [],
+      },
     };
 
     // Aggregate validation results
@@ -706,9 +744,15 @@ Return ONLY the JSON response.
     const allRecommendations = [];
 
     Object.values(validationResults).forEach(result => {
-      if (result && result.issues) allIssues.push(...result.issues);
-      if (result && result.warnings) allWarnings.push(...result.warnings);
-      if (result && result.recommendations) allRecommendations.push(...result.recommendations);
+      if (result && result.issues) {
+        allIssues.push(...result.issues);
+      }
+      if (result && result.warnings) {
+        allWarnings.push(...result.warnings);
+      }
+      if (result && result.recommendations) {
+        allRecommendations.push(...result.recommendations);
+      }
     });
 
     validationResults.overall.issues = allIssues;
@@ -727,7 +771,7 @@ Return ONLY the JSON response.
       completeness: this.calculateDataCompleteness(analysisResults),
       consistency: this.calculateDataConsistency(analysisResults),
       accuracy: this.calculateAccuracy(analysisResults),
-      reliability: this.calculateReliability(analysisResults)
+      reliability: this.calculateReliability(analysisResults),
     };
 
     return metrics;
@@ -745,7 +789,7 @@ Return ONLY the JSON response.
         type: 'critical',
         category: 'missing_data',
         message: 'No panel specifications found. Please provide panel layout documents.',
-        action: 'upload_panel_specs'
+        action: 'upload_panel_specs',
       });
     }
 
@@ -755,7 +799,7 @@ Return ONLY the JSON response.
         type: 'warning',
         category: 'data_consistency',
         message: 'Material specifications are inconsistent across documents.',
-        action: 'review_materials'
+        action: 'review_materials',
       });
     }
 
@@ -765,7 +809,7 @@ Return ONLY the JSON response.
         type: 'warning',
         category: 'constraints',
         message: 'Site constraints may conflict with panel layout requirements.',
-        action: 'review_constraints'
+        action: 'review_constraints',
       });
     }
 
@@ -777,46 +821,70 @@ Return ONLY the JSON response.
    */
   calculateEnhancedConfidence(analysisResults) {
     const weights = this.confidenceWeights;
-    
+
     const documentQuality = this.calculateDocumentQuality(analysisResults);
     const dataCompleteness = this.calculateDataCompleteness(analysisResults);
     const dataConsistency = this.calculateDataConsistency(analysisResults);
     const validationPass = analysisResults.validationResults?.overall?.isValid ? 1 : 0.5;
 
-    const confidence = (
-      documentQuality * weights.documentQuality +
-      dataCompleteness * weights.dataCompleteness +
-      dataConsistency * weights.dataConsistency +
-      validationPass * weights.validationPass
-    ) * 100;
+    const confidence =
+      (documentQuality * weights.documentQuality +
+        dataCompleteness * weights.dataCompleteness +
+        dataConsistency * weights.dataConsistency +
+        validationPass * weights.validationPass) *
+      100;
 
     return Math.round(confidence);
   }
 
   // Helper methods for pattern matching
   matchesPanelSpecsPattern(filename, text) {
-    return filename.includes('panel') || filename.includes('spec') || filename.includes('layout') ||
-           (text.includes('panel') && (text.includes('dimension') || text.includes('size') || text.includes('measurement')));
+    return (
+      filename.includes('panel') ||
+      filename.includes('spec') ||
+      filename.includes('layout') ||
+      (text.includes('panel') &&
+        (text.includes('dimension') || text.includes('size') || text.includes('measurement')))
+    );
   }
 
   matchesRollDataPattern(filename, text) {
-    return filename.includes('roll') || filename.includes('material') || filename.includes('inventory') ||
-           (text.includes('roll') && (text.includes('number') || text.includes('id') || text.includes('inventory')));
+    return (
+      filename.includes('roll') ||
+      filename.includes('material') ||
+      filename.includes('inventory') ||
+      (text.includes('roll') &&
+        (text.includes('number') || text.includes('id') || text.includes('inventory')))
+    );
   }
 
   matchesSitePlansPattern(filename, text) {
-    return filename.includes('site') || filename.includes('plan') || filename.includes('drawing') ||
-           (text.includes('site') && (text.includes('boundary') || text.includes('area') || text.includes('dimension')));
+    return (
+      filename.includes('site') ||
+      filename.includes('plan') ||
+      filename.includes('drawing') ||
+      (text.includes('site') &&
+        (text.includes('boundary') || text.includes('area') || text.includes('dimension')))
+    );
   }
 
   matchesMaterialSpecsPattern(filename, text) {
-    return filename.includes('material') || filename.includes('specification') ||
-           (text.includes('material') && (text.includes('specification') || text.includes('property') || text.includes('standard')));
+    return (
+      filename.includes('material') ||
+      filename.includes('specification') ||
+      (text.includes('material') &&
+        (text.includes('specification') || text.includes('property') || text.includes('standard')))
+    );
   }
 
   matchesInstallationNotesPattern(filename, text) {
-    return filename.includes('install') || filename.includes('procedure') || filename.includes('method') ||
-           (text.includes('install') && (text.includes('procedure') || text.includes('method') || text.includes('requirement')));
+    return (
+      filename.includes('install') ||
+      filename.includes('procedure') ||
+      filename.includes('method') ||
+      (text.includes('install') &&
+        (text.includes('procedure') || text.includes('method') || text.includes('requirement')))
+    );
   }
 
   // Helper methods for validation and correlation
@@ -889,9 +957,11 @@ Return ONLY the JSON response.
 
   // Utility methods
   extractDocumentText(documents) {
-    return documents.map(doc => 
-      `Document: ${doc.filename || doc.name}\nContent: ${doc.text || 'No text content'}\n`
-    ).join('\n');
+    return documents
+      .map(
+        doc => `Document: ${doc.filename || doc.name}\nContent: ${doc.text || 'No text content'}\n`
+      )
+      .join('\n');
   }
 
   getDefaultEnhancedAnalysis() {
@@ -903,12 +973,14 @@ Return ONLY the JSON response.
       installationNotes: [],
       confidence: 0,
       documentTypes: [],
-      validationResults: { overall: { isValid: false, issues: ['Analysis failed'], warnings: [], recommendations: [] } },
+      validationResults: {
+        overall: { isValid: false, issues: ['Analysis failed'], warnings: [], recommendations: [] },
+      },
       crossDocumentInsights: {},
       dataQualityMetrics: {},
-      suggestions: []
+      suggestions: [],
     };
   }
 }
 
-module.exports = EnhancedDocumentAnalyzer; 
+module.exports = EnhancedDocumentAnalyzer;
