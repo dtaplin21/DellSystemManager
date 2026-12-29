@@ -6,7 +6,12 @@ const helmet = require('helmet');
 const { WebSocketServer } = require('ws');
 const config = require('./config/env');
 const logger = require('./lib/logger');
-const { generalLimiter, authLimiter, aiLimiter, uploadLimiter } = require('./middlewares/rateLimiter');
+const {
+  generalLimiter,
+  authLimiter,
+  aiLimiter,
+  uploadLimiter,
+} = require('./middlewares/rateLimiter');
 const { attachRateLimitIdentity } = require('./middlewares/rateLimitIdentity');
 const { setupWebSocketServer } = require('./services/websocket');
 const { connectToDatabase, applyMigrations, pool } = require('./db');
@@ -40,9 +45,11 @@ function resolveTrustProxy() {
 app.set('trust proxy', resolveTrustProxy());
 
 // Middleware
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
-}));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
 const defaultAllowedOrigins = [
   'https://dellsystemmanager.vercel.app',
@@ -54,7 +61,7 @@ function resolveAllowedOrigins() {
   const configured = config.cors && config.cors.origin;
   const origins = new Set(defaultAllowedOrigins);
   if (typeof configured === 'string' && configured.trim() && configured.trim() !== '*') {
-    configured.split(',').forEach((value) => {
+    configured.split(',').forEach(value => {
       const origin = value.trim();
       if (origin && origin !== '*') {
         origins.add(origin);
@@ -64,26 +71,32 @@ function resolveAllowedOrigins() {
   return origins;
 }
 
-app.use(cors({
-  origin: function (origin, callback) {
-    // Allow requests with no origin (mobile apps, Postman, curl, etc.)
-    if (!origin) return callback(null, true);
+app.use(
+  cors({
+    origin: function (origin, callback) {
+      // Allow requests with no origin (mobile apps, Postman, curl, etc.)
+      if (!origin) {
+        return callback(null, true);
+      }
 
-    if (resolveAllowedOrigins().has(origin)) {
-      return callback(null, true);
-    }
+      if (resolveAllowedOrigins().has(origin)) {
+        return callback(null, true);
+      }
 
-    return callback(null, false);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
-}));
+      return callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  })
+);
 
 const httpLoggingStream = {
-  write: (message) => {
+  write: message => {
     const trimmed = message.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      return;
+    }
 
     if (config.isProduction) {
       logger.info('HTTP request', { message: trimmed });
@@ -91,10 +104,14 @@ const httpLoggingStream = {
     }
 
     logger.debug('HTTP request', { message: trimmed });
-  }
+  },
 };
 
-app.use(config.isProduction ? morgan('combined', { stream: httpLoggingStream }) : morgan('dev', { stream: httpLoggingStream }));
+app.use(
+  config.isProduction
+    ? morgan('combined', { stream: httpLoggingStream })
+    : morgan('dev', { stream: httpLoggingStream })
+);
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 app.use((req, res, next) => {
   if (req.originalUrl && req.originalUrl.startsWith('/api/payments/webhook')) {
@@ -119,7 +136,7 @@ app.get('/api/health', (req, res) => {
     service: SERVICE_NAME,
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    version: SERVICE_VERSION
+    version: SERVICE_VERSION,
   });
 });
 
@@ -150,8 +167,8 @@ logger.debug('Routes registered', {
     '/api/connected-workflow',
     '/api/asbuilt',
     '/api/document-processing',
-    '/api/compliance'
-  ]
+    '/api/compliance',
+  ],
 });
 
 // Error handler
@@ -164,12 +181,12 @@ app.use((err, req, res, next) => {
       code: err.code,
       status: err.status,
       message: err.message,
-      stack: config.isDevelopment ? err.stack : undefined
-    }
+      stack: config.isDevelopment ? err.stack : undefined,
+    },
   });
-  res.status(500).json({ 
+  res.status(500).json({
     message: 'Something went wrong!',
-    error: config.isDevelopment ? err.message : undefined
+    error: config.isDevelopment ? err.message : undefined,
   });
 });
 
@@ -177,27 +194,27 @@ app.use((err, req, res, next) => {
 app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
   });
 });
-
 
 // Global error handlers for unhandled promise rejections
 process.on('unhandledRejection', (reason, promise) => {
   logger.error('Unhandled promise rejection', {
-    reason: reason instanceof Error
-      ? { message: reason.message, stack: config.isDevelopment ? reason.stack : undefined }
-      : reason,
-    promise
+    reason:
+      reason instanceof Error
+        ? { message: reason.message, stack: config.isDevelopment ? reason.stack : undefined }
+        : reason,
+    promise,
   });
 });
 
-process.on('uncaughtException', (error) => {
+process.on('uncaughtException', error => {
   logger.error('Uncaught exception', {
     error: {
       message: error.message,
-      stack: error.stack
-    }
+      stack: error.stack,
+    },
   });
   // Gracefully shutdown the server
   process.exit(1);
@@ -209,11 +226,11 @@ async function startServer() {
   if (!config.secrets.firebaseApiKey) {
     logger.warn('Firebase credentials are missing. Google authentication will not be available.');
   }
-  
+
   if (!config.secrets.stripe) {
     logger.warn('STRIPE_SECRET_KEY is not set. Stripe functionality will not work.');
   }
-  
+
   if (!config.secrets.jwt) {
     logger.warn('JWT_SECRET is not provided. Tokens will not be signed securely.');
   }
@@ -221,7 +238,7 @@ async function startServer() {
   if (!(config.supabase && config.supabase.jwtSecret) && !config.secrets.jwt) {
     logger.warn('No JWT secret is configured. Signed-in rate limits will fall back to client IP.');
   }
-  
+
   try {
     // Connect and migrate before accepting traffic. Fail closed on database errors.
     try {
@@ -240,8 +257,8 @@ async function startServer() {
       logger.error('Database connection failed', {
         error: {
           message: dbError.message,
-          stack: config.isDevelopment ? dbError.stack : undefined
-        }
+          stack: config.isDevelopment ? dbError.stack : undefined,
+        },
       });
       process.exit(1);
     }
@@ -250,7 +267,7 @@ async function startServer() {
     const server = app.listen(config.port, '0.0.0.0', () => {
       logger.info(`Server running on http://0.0.0.0:${config.port}`);
     });
-    
+
     // Initialize WebSocket server - only once
     if (!global.wsServer) {
       const wss = new WebSocketServer({ server, path: '/ws' });
@@ -258,7 +275,7 @@ async function startServer() {
       global.wsServer = wss;
       logger.info('WebSocket server initialized');
     }
-    
+
     // Initialize AI services if OpenAI API key is available
     let aiServiceAvailable = false;
     let openaiServiceAvailable = false;
@@ -267,7 +284,7 @@ async function startServer() {
       await initAIServices();
       aiServiceAvailable = true;
       openaiServiceAvailable = isOpenAIConfigured();
-      
+
       if (!openaiServiceAvailable) {
         logger.warn('OpenAI API key not configured. AI features may be limited.');
       }
@@ -275,11 +292,11 @@ async function startServer() {
       logger.warn('AI service initialisation failed. AI analysis features may be unavailable.', {
         error: {
           message: error.message,
-          stack: config.isDevelopment ? error.stack : undefined
-        }
+          stack: config.isDevelopment ? error.stack : undefined,
+        },
       });
     }
-    
+
     logger.info('AI services status', { aiServiceAvailable, openaiServiceAvailable });
 
     // Initialize job queue (for background automation jobs)
@@ -290,19 +307,26 @@ async function startServer() {
       jobQueueAvailable = true;
       logger.info('Job queue initialized successfully');
     } catch (error) {
-      logger.warn('Job queue initialization failed. Background automation jobs will not be available.', {
-        error: {
-          message: error.message,
-          hint: 'Ensure Redis is running and REDIS_URL or REDIS_HOST is configured'
+      const jobQueue = require('./services/jobQueue');
+      const retrying = jobQueue.startRecovery();
+      logger.warn(
+        retrying
+          ? 'Job queue initialization failed. Retrying in the background until Redis is available.'
+          : 'Job queue initialization failed. Background automation jobs will not be available.',
+        {
+          error: {
+            message: error.message,
+            hint: 'Ensure Redis is running and REDIS_URL or REDIS_HOST is configured',
+          },
         }
-      });
+      );
     }
   } catch (error) {
     logger.error('Failed to start server', {
       error: {
         message: error.message,
-        stack: error.stack
-      }
+        stack: error.stack,
+      },
     });
     process.exit(1);
   }

@@ -15,6 +15,8 @@ try {
   process.exit(1);
 }
 
+const { resolveRedisConnectionUrl } = require('../config/redisConnection');
+
 // MCP-specific configuration
 const mcpConfig = {
   // MCP Server Settings
@@ -59,7 +61,7 @@ const mcpConfig = {
     windowMs: parseInt(process.env.MCP_RATE_WINDOW_MS) || 15 * 60 * 1000, // 15 minutes
     max: parseInt(process.env.MCP_RATE_MAX) || 100, // 100 requests per window
     redis: {
-      url: process.env.REDIS_URL || 'redis://localhost:6379',
+      url: resolveRedisConnectionUrl(),
       prefix: 'mcp-ratelimit:'
     },
     // Tool-specific limits

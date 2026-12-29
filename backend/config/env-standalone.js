@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { assertRedisUrlIfPresent } = require('./redisConnection');
 
 // Self-contained environment configuration for backend
 // This avoids path resolution issues in deployment environments
@@ -9,8 +10,10 @@ const EnvSchema = z
     PORT: z
       .string()
       .optional()
-      .transform((value) => {
-        if (!value) return undefined;
+      .transform(value => {
+        if (!value) {
+          return undefined;
+        }
         const parsed = Number.parseInt(value, 10);
         if (Number.isNaN(parsed)) {
           throw new Error('PORT must be a valid number');
@@ -29,22 +32,35 @@ const EnvSchema = z
     OPENAI_API_KEY: z.string().optional(),
     STRIPE_SECRET_KEY: z.string().optional(),
     VITE_FIREBASE_API_KEY: z.string().optional(),
-    LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).optional()
+    LOG_LEVEL: z.enum(['error', 'warn', 'info', 'debug']).optional(),
+    REDIS_URL: z.string().optional(),
   })
   .passthrough()
   .superRefine((env, ctx) => {
+    if (env.REDIS_URL) {
+      try {
+        assertRedisUrlIfPresent(env.REDIS_URL);
+      } catch (error) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['REDIS_URL'],
+          message: error.message,
+        });
+      }
+    }
     if (!env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['SUPABASE_ANON_KEY'],
-        message: 'Either SUPABASE_SERVICE_ROLE_KEY, SUPABASE_KEY, or SUPABASE_ANON_KEY must be provided'
+        message:
+          'Either SUPABASE_SERVICE_ROLE_KEY, SUPABASE_KEY, or SUPABASE_ANON_KEY must be provided',
       });
     }
     if (!env.SUPABASE_KEY && !env.SUPABASE_ANON_KEY) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['SUPABASE_ANON_KEY'],
-        message: 'SUPABASE_KEY or SUPABASE_ANON_KEY is required for user-scoped operation'
+        message: 'SUPABASE_KEY or SUPABASE_ANON_KEY is required for user-scoped operation',
       });
     }
   });
@@ -52,7 +68,7 @@ const EnvSchema = z
 const parsedEnv = EnvSchema.safeParse(process.env);
 
 if (!parsedEnv.success) {
-  const errorMessages = parsedEnv.error.errors.map((err) => `${err.path.join('.')}: ${err.message}`);
+  const errorMessages = parsedEnv.error.errors.map(err => `${err.path.join('.')}: ${err.message}`);
   throw new Error(`Invalid environment configuration:\n${errorMessages.join('\n')}`);
 }
 
@@ -67,25 +83,25 @@ const configuration = {
   isTest: nodeEnv === 'test',
   port: env.PORT ?? 8003,
   cors: {
-    origin: env.CORS_ORIGIN || env.FRONTEND_URL || 'http://localhost:3000'
+    origin: env.CORS_ORIGIN || env.FRONTEND_URL || 'http://localhost:3000',
   },
   databaseUrl: env.DATABASE_URL,
   supabase: {
     url: env.SUPABASE_URL,
     serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY || null,
     anonKey: env.SUPABASE_KEY || env.SUPABASE_ANON_KEY || null,
-    jwtSecret: env.SUPABASE_JWT_SECRET || null
+    jwtSecret: env.SUPABASE_JWT_SECRET || null,
   },
   secrets: {
     jwt: env.JWT_SECRET || null,
     stripe: env.STRIPE_SECRET_KEY || null,
     openai: env.OPENAI_API_KEY || null,
-    firebaseApiKey: env.VITE_FIREBASE_API_KEY || null
+    firebaseApiKey: env.VITE_FIREBASE_API_KEY || null,
   },
   logging: {
-    level: env.LOG_LEVEL || (isProduction ? 'info' : 'debug')
+    level: env.LOG_LEVEL || (isProduction ? 'info' : 'debug'),
   },
-  raw: env
+  raw: env,
 };
 
 module.exports = Object.freeze(configuration);

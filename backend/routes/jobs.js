@@ -5,26 +5,30 @@ const jobQueue = require('../services/jobQueue');
 const { auth } = require('../middlewares/auth');
 const { requireProjectAccess } = require('../middlewares/projectAccess');
 const { queryWithRetry } = require('../db');
-const {
-  findOwnedJob,
-  findOwnedJobByRecordId,
-} = require('../middlewares/recordAccess');
+const { findOwnedJob, findOwnedJobByRecordId } = require('../middlewares/recordAccess');
 
 function serializeJob(dbJob, queueJob) {
   return {
     job_id: dbJob.job_id || queueJob?.id,
     status: queueJob
-      ? (queueJob.state === 'completed' ? 'completed' :
-         queueJob.state === 'failed' ? 'failed' :
-         queueJob.state === 'active' ? 'processing' : 'queued')
+      ? queueJob.state === 'completed'
+        ? 'completed'
+        : queueJob.state === 'failed'
+          ? 'failed'
+          : queueJob.state === 'active'
+            ? 'processing'
+            : ['waiting', 'delayed', 'paused'].includes(queueJob.state)
+              ? 'queued'
+              : dbJob.status || 'queued'
       : dbJob.status,
     progress: queueJob?.progress || dbJob.progress || 0,
     result: queueJob?.returnvalue || dbJob.result,
     error_message: queueJob?.failedReason || dbJob.error_message,
     created_at: dbJob.created_at || (queueJob?.timestamp ? new Date(queueJob.timestamp) : null),
     started_at: dbJob.started_at || (queueJob?.processedOn ? new Date(queueJob.processedOn) : null),
-    completed_at: dbJob.completed_at || (queueJob?.finishedOn ? new Date(queueJob.finishedOn) : null),
-    asbuilt_record_id: dbJob.asbuilt_record_id
+    completed_at:
+      dbJob.completed_at || (queueJob?.finishedOn ? new Date(queueJob.finishedOn) : null),
+    asbuilt_record_id: dbJob.asbuilt_record_id,
   };
 }
 
@@ -41,14 +45,14 @@ router.get('/record/:recordId', auth, async (req, res) => {
       return res.status(404).json({
         success: false,
         error: 'Job not found',
-        message: 'Job not found'
+        message: 'Job not found',
       });
     }
 
     if (!owned.job) {
       return res.json({
         success: true,
-        job: null
+        job: null,
       });
     }
 
@@ -62,16 +66,16 @@ router.get('/record/:recordId', auth, async (req, res) => {
 
     res.json({
       success: true,
-      job: serializeJob(dbJob, queueJob)
+      job: serializeJob(dbJob, queueJob),
     });
   } catch (error) {
     logger.error('[JOBS] Error getting job by record ID', {
       recordId: req.params.recordId,
-      error: error.message
+      error: error.message,
     });
     res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
@@ -92,16 +96,16 @@ router.get('/project/:projectId', auth, requireProjectAccess, async (req, res) =
 
     res.json({
       success: true,
-      jobs: result.rows.map(row => serializeJob(row))
+      jobs: result.rows.map(row => serializeJob(row)),
     });
   } catch (error) {
     logger.error('[JOBS] Error getting jobs by project', {
       projectId: req.params.projectId,
-      error: error.message
+      error: error.message,
     });
     res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
@@ -119,25 +123,30 @@ router.get('/:jobId', auth, async (req, res) => {
       return res.status(404).json({
         success: false,
         error: 'Job not found',
-        message: 'Job not found'
+        message: 'Job not found',
       });
     }
 
     const dbJob = owned.job;
-    const queueJob = await jobQueue.getJob(jobId);
+    let queueJob = null;
+    try {
+      queueJob = await jobQueue.getJob(jobId);
+    } catch (err) {
+      logger.debug('[JOBS] Queue unavailable, using database data', { jobId });
+    }
 
     res.json({
       success: true,
-      job: serializeJob(dbJob, queueJob)
+      job: serializeJob(dbJob, queueJob),
     });
   } catch (error) {
     logger.error('[JOBS] Error getting job status', {
       jobId: req.params.jobId,
-      error: error.message
+      error: error.message,
     });
     res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
@@ -155,7 +164,7 @@ router.post('/:jobId/retry', auth, async (req, res) => {
       return res.status(404).json({
         success: false,
         error: 'Job not found',
-        message: 'Job not found'
+        message: 'Job not found',
       });
     }
 
@@ -164,7 +173,7 @@ router.post('/:jobId/retry', auth, async (req, res) => {
     if (dbJob.status !== 'failed') {
       return res.status(400).json({
         success: false,
-        error: 'Only failed jobs can be retried'
+        error: 'Only failed jobs can be retried',
       });
     }
 
@@ -180,16 +189,16 @@ router.post('/:jobId/retry', auth, async (req, res) => {
     res.json({
       success: true,
       message: 'Job retry queued',
-      new_job_id: jobResult.jobId
+      new_job_id: jobResult.jobId,
     });
   } catch (error) {
     logger.error('[JOBS] Error retrying job', {
       jobId: req.params.jobId,
-      error: error.message
+      error: error.message,
     });
     res.status(500).json({
       success: false,
-      error: error.message
+      error: error.message,
     });
   }
 });
