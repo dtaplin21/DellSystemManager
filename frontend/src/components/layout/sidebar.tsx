@@ -3,7 +3,18 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LayoutDashboard, FolderOpen, FileText, FileSpreadsheet, Settings, UserCircle, CreditCard, Smartphone, LucideIcon } from 'lucide-react';
+import {
+  LayoutDashboard,
+  FolderOpen,
+  FileText,
+  FileSpreadsheet,
+  Settings,
+  UserCircle,
+  CreditCard,
+  Smartphone,
+  Upload,
+  LucideIcon,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 // Define TypeScript interfaces
@@ -33,8 +44,10 @@ export default function Sidebar() {
   }, []);
 
   const isActive = (path: string): boolean => {
-    if (!mounted) return false; // Prevent hydration mismatch
-    return Boolean(pathname === path || pathname?.startsWith(path + '/'));
+    if (!mounted) {
+      return false;
+    } // Prevent hydration mismatch
+    return Boolean(pathname === path || pathname?.startsWith(`${path}/`));
   };
 
   const navigation: NavigationItem[] = [
@@ -42,31 +55,37 @@ export default function Sidebar() {
       name: 'Dashboard',
       href: '/dashboard',
       icon: LayoutDashboard,
-      current: Boolean(isActive('/dashboard') && pathname === '/dashboard')
+      current: Boolean(isActive('/dashboard') && pathname === '/dashboard'),
     },
     {
       name: 'Projects',
       href: '/dashboard/projects',
       icon: FolderOpen,
-      current: Boolean(isActive('/dashboard/projects'))
+      current: Boolean(isActive('/dashboard/projects')),
     },
     {
       name: 'Documents',
       href: '/dashboard/documents',
       icon: FileText,
-      current: Boolean(pathname === '/dashboard/documents')
+      current: Boolean(pathname === '/dashboard/documents'),
     },
     {
       name: 'As-Built Data',
       href: '/dashboard/documents/asbuilt',
       icon: FileSpreadsheet,
-      current: Boolean(isActive('/dashboard/documents/asbuilt'))
+      current: Boolean(isActive('/dashboard/documents/asbuilt')),
     },
     {
       name: 'Mobile Forms',
       href: '/dashboard/forms',
       icon: Smartphone,
-      current: Boolean(isActive('/dashboard/forms'))
+      current: Boolean(isActive('/dashboard/forms')),
+    },
+    {
+      name: 'Excel Import',
+      href: '/dashboard/excel-import',
+      icon: Upload,
+      current: Boolean(isActive('/dashboard/excel-import')),
     },
     {
       section: 'Account',
@@ -76,22 +95,22 @@ export default function Sidebar() {
           name: 'Account Settings',
           href: '/dashboard/account',
           icon: UserCircle,
-          current: Boolean(isActive('/dashboard/account'))
+          current: Boolean(isActive('/dashboard/account')),
         },
         {
           name: 'Subscription',
           href: '/dashboard/subscription',
           icon: CreditCard,
-          current: Boolean(isActive('/dashboard/subscription'))
+          current: Boolean(isActive('/dashboard/subscription')),
         },
         {
           name: 'Settings',
           href: '/dashboard/settings',
           icon: Settings,
-          current: Boolean(isActive('/dashboard/settings'))
-        }
-      ]
-    }
+          current: Boolean(isActive('/dashboard/settings')),
+        },
+      ],
+    },
   ];
 
   return (
@@ -102,20 +121,20 @@ export default function Sidebar() {
             <div key={index}>
               {/* Regular menu item */}
               {item.name && item.href && (
-                <Link 
+                <Link
                   href={item.href}
                   className={cn(
-                    "flex items-center px-3 py-2 text-sm font-medium rounded-md",
-                    item.current 
-                      ? "bg-orange-600 text-white" 
-                      : "text-navy-100 hover:bg-navy-700 hover:text-orange-400"
+                    'flex items-center px-3 py-2 text-sm font-medium rounded-md',
+                    item.current
+                      ? 'bg-orange-600 text-white'
+                      : 'text-navy-100 hover:bg-navy-700 hover:text-orange-400'
                   )}
                 >
                   {item.icon && <item.icon className="mr-3 h-5 w-5" />}
                   {item.name}
                 </Link>
               )}
-              
+
               {/* Section with sub-items */}
               {item.section && item.items && (
                 <div>
@@ -125,13 +144,13 @@ export default function Sidebar() {
                   <ul className="space-y-1">
                     {item.items.map((subItem, subIndex) => (
                       <li key={subIndex}>
-                        <Link 
+                        <Link
                           href={subItem.href}
                           className={cn(
-                            "flex items-center px-3 py-2 text-sm font-medium rounded-md",
-                            subItem.current 
-                              ? "bg-orange-600 text-white" 
-                              : "text-navy-100 hover:bg-navy-700 hover:text-orange-400"
+                            'flex items-center px-3 py-2 text-sm font-medium rounded-md',
+                            subItem.current
+                              ? 'bg-orange-600 text-white'
+                              : 'text-navy-100 hover:bg-navy-700 hover:text-orange-400'
                           )}
                         >
                           {subItem.icon && <subItem.icon className="mr-3 h-5 w-5" />}

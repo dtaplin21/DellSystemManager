@@ -9,6 +9,7 @@ import tempfile
 import json
 import traceback
 import re
+import base64
 
 # Load .env file from parent directory (project root) BEFORE reading environment variables
 try:
@@ -48,6 +49,8 @@ logger = logging.getLogger(__name__)
 
 # Initialize app
 app = Flask(__name__)
+# 10 MB decoded workbook becomes ~13.4 MB of base64 JSON, plus the forms payload.
+app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024
 
 SYNTHETIC_TEST_TOKENS = {
     "synthetic-owner-a-token": {
@@ -1309,6 +1312,55 @@ Return as JSON with keys: site_boundary, site_width, site_height, units, scale_f
             'success': False,
             'error': str(e)
         }), 500
+
+EXCEL_MAX_DECODED_BYTES = 10 * 1024 * 1024
+
+
+@app.route('/api/ai/excel/analyze', methods=['POST'])
+@require_bearer
+def analyze_excel_workbook():
+    """Suggest form fields for an uploaded workbook. Does not write QC records."""
+    from excel_rag import ExcelError, analyze, sanitize_forms
+
+    try:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict):
+            return jsonify({'error': 'JSON body is required'}), 400
+
+        project_id, denied = require_owned_project_id(data)
+        if denied:
+            return denied
+
+        user_id = authenticated_user_id()
+        if not user_id:
+            return jsonify({'error': 'Authentication required', 'success': False}), 401
+
+        file_base64 = data.get('file_base64')
+        if not isinstance(file_base64, str) or not file_base64.strip():
+            return jsonify({'error': 'file_base64 is required'}), 400
+
+        try:
+            content = base64.b64decode(file_base64, validate=False)
+        except Exception:
+            return jsonify({'error': 'The file could not be decoded.'}), 400
+
+        if not content:
+            return jsonify({'error': 'The file could not be decoded.'}), 400
+        if len(content) > EXCEL_MAX_DECODED_BYTES:
+            return jsonify({'error': 'The file is larger than 10 MB.'}), 422
+
+        forms = sanitize_forms(data.get('forms'))
+        tables = analyze(content, user_id, forms)
+        if not isinstance(tables, list):
+            logger.error('Excel analyze returned a non-list tables payload')
+            return jsonify({'error': 'The file could not be analyzed right now.'}), 500
+        return jsonify({'tables': tables}), 200
+    except ExcelError as error:
+        return jsonify({'error': str(error)}), 422
+    except Exception as error:
+        logger.error('Excel analyze failed: %s', type(error).__name__)
+        return jsonify({'error': 'The file could not be analyzed right now.'}), 500
+
 
 # Debug endpoint to list all registered routes
 @app.route('/debug/routes', methods=['GET'])

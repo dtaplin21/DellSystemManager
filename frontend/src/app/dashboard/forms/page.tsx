@@ -6,14 +6,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Smartphone, 
+import {
+  Smartphone,
   RefreshCw,
   AlertCircle,
   CheckCircle,
   XCircle,
   Clock,
-  Download
+  Download,
 } from 'lucide-react';
 import { useProjects } from '@/contexts/ProjectsProvider';
 import { makeAuthenticatedRequest } from '@/lib/api';
@@ -50,29 +50,32 @@ interface Form {
 export default function FormsPage() {
   const searchParams = useSearchParams();
   const urlProjectId = searchParams.get('projectId') || '';
-  
+  const source = searchParams.get('source') === 'import' ? 'import' : 'mobile';
+
   const {
     projects,
     selectedProject: contextSelectedProject,
     isLoading: projectsLoading,
     selectProject,
-    clearSelection
+    clearSelection,
   } = useProjects();
 
   const projectId = urlProjectId || contextSelectedProject?.id || '';
 
-  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'pending' | 'approved' | 'rejected'>(
+    searchParams.get('source') === 'import' ? 'pending' : 'all'
+  );
   const [forms, setForms] = useState<Form[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedForm, setSelectedForm] = useState<Form | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [stats, setStats] = useState<any>(null);
-  
+
   // Filters
   const [filters, setFilters] = useState({
     domain: 'all',
-    search: ''
+    search: '',
   });
 
   // Handle URL-based project selection
@@ -85,24 +88,35 @@ export default function FormsPage() {
     }
   }, [urlProjectId, projects, contextSelectedProject, selectProject]);
 
+  useEffect(() => {
+    if (source === 'import') {
+      setActiveTab('pending');
+    }
+  }, [source]);
+
   // Fetch forms when project changes
   useEffect(() => {
     if (projectId) {
       fetchForms();
       fetchStats();
     }
-  }, [projectId, activeTab, filters]);
+  }, [projectId, activeTab, filters, source]);
 
   // Poll for job status updates (only for processing jobs)
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
 
     // Check if there are any processing jobs
     const hasProcessingJobs = forms.some(
-      form => form.automation_job?.status === 'processing' || form.automation_job?.status === 'queued'
+      form =>
+        form.automation_job?.status === 'processing' || form.automation_job?.status === 'queued'
     );
 
-    if (!hasProcessingJobs) return;
+    if (!hasProcessingJobs) {
+      return;
+    }
 
     // Poll every 5 seconds for processing jobs
     const interval = setInterval(() => {
@@ -113,7 +127,9 @@ export default function FormsPage() {
   }, [projectId, forms]);
 
   const fetchForms = async () => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
 
     setIsLoading(true);
     setError(null);
@@ -121,7 +137,7 @@ export default function FormsPage() {
     try {
       const status = activeTab === 'all' ? 'all' : activeTab;
       const response = await makeAuthenticatedRequest(
-        `/api/forms/${projectId}?status=${status}&source=mobile&domain=${filters.domain}&search=${encodeURIComponent(filters.search)}`,
+        `/api/forms/${projectId}?status=${status}&source=${source}&domain=${filters.domain}&search=${encodeURIComponent(filters.search)}`,
         { method: 'GET' }
       );
 
@@ -136,7 +152,9 @@ export default function FormsPage() {
         // Try to get error message from response
         try {
           const errorData = await response.json();
-          throw new Error(errorData.error || errorData.message || `Failed to fetch forms: ${response.statusText}`);
+          throw new Error(
+            errorData.error || errorData.message || `Failed to fetch forms: ${response.statusText}`
+          );
         } catch (parseError) {
           throw new Error(`Failed to fetch forms: ${response.status} ${response.statusText}`);
         }
@@ -154,18 +172,23 @@ export default function FormsPage() {
       console.error('Error details:', err);
       // Show more detailed error message
       const errorMessage = err.message || 'Failed to load forms';
-      setError(errorMessage + (errorMessage.includes('migration') ? '' : '. Please check backend logs for details.'));
+      setError(
+        errorMessage +
+          (errorMessage.includes('migration') ? '' : '. Please check backend logs for details.')
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
   const fetchStats = async () => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
 
     try {
       const response = await makeAuthenticatedRequest(
-        `/api/forms/${projectId}/stats?source=mobile`,
+        `/api/forms/${projectId}/stats?source=${source}`,
         { method: 'GET' }
       );
 
@@ -181,13 +204,10 @@ export default function FormsPage() {
 
   const handleApprove = async (formId: string, notes?: string) => {
     try {
-      const response = await makeAuthenticatedRequest(
-        `/api/forms/${formId}/approve`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ notes })
-        }
-      );
+      const response = await makeAuthenticatedRequest(`/api/forms/${formId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ notes }),
+      });
 
       const data = await response.json();
 
@@ -205,13 +225,10 @@ export default function FormsPage() {
 
   const handleReject = async (formId: string, reason: string, notes?: string) => {
     try {
-      const response = await makeAuthenticatedRequest(
-        `/api/forms/${formId}/reject`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ reason, notes })
-        }
-      );
+      const response = await makeAuthenticatedRequest(`/api/forms/${formId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason, notes }),
+      });
 
       const data = await response.json();
 
@@ -228,16 +245,15 @@ export default function FormsPage() {
   };
 
   const handleBulkApprove = async (formIds: string[]) => {
-    if (!confirm(`Approve ${formIds.length} forms?`)) return;
+    if (!confirm(`Approve ${formIds.length} forms?`)) {
+      return;
+    }
 
     try {
-      const response = await makeAuthenticatedRequest(
-        '/api/forms/bulk-approve',
-        {
-          method: 'POST',
-          body: JSON.stringify({ recordIds: formIds })
-        }
-      );
+      const response = await makeAuthenticatedRequest('/api/forms/bulk-approve', {
+        method: 'POST',
+        body: JSON.stringify({ recordIds: formIds }),
+      });
 
       const data = await response.json();
 
@@ -251,16 +267,15 @@ export default function FormsPage() {
   };
 
   const handleBulkReject = async (formIds: string[], reason: string) => {
-    if (!confirm(`Reject ${formIds.length} forms?`)) return;
+    if (!confirm(`Reject ${formIds.length} forms?`)) {
+      return;
+    }
 
     try {
-      const response = await makeAuthenticatedRequest(
-        '/api/forms/bulk-reject',
-        {
-          method: 'POST',
-          body: JSON.stringify({ recordIds: formIds, reason })
-        }
-      );
+      const response = await makeAuthenticatedRequest('/api/forms/bulk-reject', {
+        method: 'POST',
+        body: JSON.stringify({ recordIds: formIds, reason }),
+      });
 
       const data = await response.json();
 
@@ -279,15 +294,14 @@ export default function FormsPage() {
   };
 
   const handleRetryJob = async (jobId: string) => {
-    if (!confirm('Retry this automation job?')) return;
+    if (!confirm('Retry this automation job?')) {
+      return;
+    }
 
     try {
-      const response = await makeAuthenticatedRequest(
-        `/api/jobs/${jobId}/retry`,
-        {
-          method: 'POST'
-        }
-      );
+      const response = await makeAuthenticatedRequest(`/api/jobs/${jobId}/retry`, {
+        method: 'POST',
+      });
 
       const data = await response.json();
 
@@ -310,7 +324,7 @@ export default function FormsPage() {
           <h3 className="text-lg font-medium text-gray-900 mb-2">No Projects Available</h3>
           <p className="text-gray-500 mb-4">No projects found. Please create a project first.</p>
           <Button
-            onClick={() => window.location.href = '/dashboard/projects'}
+            onClick={() => (window.location.href = '/dashboard/projects')}
             className="bg-blue-600 hover:bg-blue-700"
           >
             Go to Projects
@@ -325,18 +339,24 @@ export default function FormsPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Mobile Forms Review</h1>
-            <p className="text-gray-600 mt-1">Review and approve forms submitted from the mobile app.</p>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {source === 'import' ? 'Imported Forms Review' : 'Mobile Forms Review'}
+            </h1>
+            <p className="text-gray-600 mt-1">
+              {source === 'import'
+                ? 'Review and approve forms imported from Excel.'
+                : 'Review and approve forms submitted from the mobile app.'}
+            </p>
           </div>
         </div>
-        
+
         <Card>
           <CardHeader>
             <CardTitle>Select Project</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {projects.map((project) => (
+              {projects.map(project => (
                 <div
                   key={project.id}
                   onClick={() => selectProject(project.id)}
@@ -360,10 +380,12 @@ export default function FormsPage() {
         <div>
           <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-2">
             <Smartphone className="h-8 w-8 text-blue-600" />
-            Mobile Forms Review
+            {source === 'import' ? 'Imported Forms Review' : 'Mobile Forms Review'}
           </h1>
           <p className="text-gray-600 mt-1">
-            Review and approve forms submitted from the mobile app.
+            {source === 'import'
+              ? 'Review and approve forms imported from Excel.'
+              : 'Review and approve forms submitted from the mobile app.'}
             {contextSelectedProject && (
               <span className="ml-2 text-blue-600 font-medium">
                 • {contextSelectedProject.name}
@@ -397,13 +419,10 @@ export default function FormsPage() {
       {stats && <FormStatsCards stats={stats} />}
 
       {/* Filters */}
-      <FormFilters
-        filters={filters}
-        onFiltersChange={setFilters}
-      />
+      <FormFilters filters={filters} onFiltersChange={setFilters} />
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
+      <Tabs value={activeTab} onValueChange={value => setActiveTab(value as any)}>
         <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="all" className="flex items-center gap-2">
             All Forms
@@ -431,7 +450,7 @@ export default function FormsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5" />
-                Mobile App Forms ({forms.length})
+                {source === 'import' ? 'Imported Forms' : 'Mobile App Forms'} ({forms.length})
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -452,13 +471,13 @@ export default function FormsPage() {
                   <Smartphone className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <h3 className="text-lg font-medium text-gray-900 mb-2">No Forms Found</h3>
                   <p className="text-gray-500">
-                    {activeTab === 'pending' 
-                      ? "No pending forms from mobile app."
+                    {activeTab === 'pending'
+                      ? 'No pending forms from mobile app.'
                       : activeTab === 'approved'
-                      ? "No approved forms yet."
-                      : activeTab === 'rejected'
-                      ? "No rejected forms."
-                      : "No forms submitted from mobile app yet."}
+                        ? 'No approved forms yet.'
+                        : activeTab === 'rejected'
+                          ? 'No rejected forms.'
+                          : 'No forms submitted from mobile app yet.'}
                   </p>
                 </div>
               ) : (
@@ -493,4 +512,3 @@ export default function FormsPage() {
     </div>
   );
 }
-

@@ -162,12 +162,14 @@ app.use('/api/settings', require('./routes/settings'));
 app.use('/api/jobs', require('./routes/jobs'));
 app.use('/api/document-processing', require('./routes/documentProcessing'));
 app.use('/api/compliance', require('./routes/complianceOperations'));
+app.use('/api/excel-import', require('./routes/excelImport'));
 logger.debug('Routes registered', {
   routes: [
     '/api/connected-workflow',
     '/api/asbuilt',
     '/api/document-processing',
     '/api/compliance',
+    '/api/excel-import',
   ],
 });
 

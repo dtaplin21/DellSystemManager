@@ -192,8 +192,8 @@ async function startAIService() {
     // Check if dependencies need to be installed (venv exists but packages might be missing)
     // Also ensure the environment matches current requirements (rough version gate).
     const testImport = isWindows
-      ? `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain" 2>nul`
-      : `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain" 2>/dev/null`;
+      ? `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain, psycopg2" 2>nul`
+      : `"${pythonExecutable}" -c "import flask, openai, pydantic, crewai, langchain, psycopg2" 2>/dev/null`;
 
     try {
       execSync(testImport, { cwd: aiServiceDir, stdio: 'ignore' });
