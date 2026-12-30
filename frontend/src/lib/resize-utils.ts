@@ -2,7 +2,15 @@
 
 export interface ResizeHandle {
   id: string;
-  position: 'top-left' | 'top-center' | 'top-right' | 'middle-left' | 'middle-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
+  position:
+    | 'top-left'
+    | 'top-center'
+    | 'top-right'
+    | 'middle-left'
+    | 'middle-right'
+    | 'bottom-left'
+    | 'bottom-center'
+    | 'bottom-right';
   cursor: string;
   constraints: ResizeConstraints;
 }
@@ -61,50 +69,114 @@ export const DEFAULT_RESIZE_HANDLES: ResizeHandle[] = [
     id: 'top-left',
     position: 'top-left',
     cursor: 'nw-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'top-center',
     position: 'top-center',
     cursor: 'n-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'top-right',
     position: 'top-right',
     cursor: 'ne-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'middle-left',
     position: 'middle-left',
     cursor: 'w-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'middle-right',
     position: 'middle-right',
     cursor: 'e-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'bottom-left',
     position: 'bottom-left',
     cursor: 'sw-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'bottom-center',
     position: 'bottom-center',
     cursor: 's-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
   },
   {
     id: 'bottom-right',
     position: 'bottom-right',
     cursor: 'se-resize',
-    constraints: { minWidth: 50, minHeight: 50, lockAspectRatio: false, snapToGrid: true, gridSize: 100, snapToOtherPanels: true, snapThreshold: 4 }
-  }
+    constraints: {
+      minWidth: 50,
+      minHeight: 50,
+      lockAspectRatio: false,
+      snapToGrid: true,
+      gridSize: 100,
+      snapToOtherPanels: true,
+      snapThreshold: 4,
+    },
+  },
 ];
 
 /**
@@ -124,12 +196,12 @@ export function calculateResize(
 ): { x: number; y: number; width: number; height: number } {
   const dx = mouseX - startX;
   const dy = mouseY - startY;
-  
+
   let newX = startPanelX;
   let newY = startPanelY;
   let newWidth = startWidth;
   let newHeight = startHeight;
-  
+
   switch (handleId) {
     case 'top-left':
       newX = startPanelX + dx;
@@ -137,46 +209,46 @@ export function calculateResize(
       newWidth = startWidth - dx;
       newHeight = startHeight - dy;
       break;
-      
+
     case 'top-center':
       newY = startPanelY + dy;
       newHeight = startHeight - dy;
       break;
-      
+
     case 'top-right':
       newY = startPanelY + dy;
       newWidth = startWidth + dx;
       newHeight = startHeight - dy;
       break;
-      
+
     case 'middle-left':
       newX = startPanelX + dx;
       newWidth = startWidth - dx;
       break;
-      
+
     case 'middle-right':
       newWidth = startWidth + dx;
       break;
-      
+
     case 'bottom-left':
       newX = startPanelX + dx;
       newWidth = startWidth - dx;
       newHeight = startHeight + dy;
       break;
-      
+
     case 'bottom-center':
       newHeight = startHeight + dy;
       break;
-      
+
     case 'bottom-right':
       newWidth = startWidth + dx;
       newHeight = startHeight + dy;
       break;
-      
+
     default:
       return { x: startPanelX, y: startPanelY, width: startWidth, height: startHeight };
   }
-  
+
   return { x: newX, y: newY, width: newWidth, height: newHeight };
 }
 
@@ -195,7 +267,7 @@ export function applyResizeConstraints(
   let newWidth = width;
   let newHeight = height;
   let constraintApplied: string | null = null;
-  
+
   // Apply minimum size constraints
   if (newWidth < constraints.minWidth) {
     newWidth = constraints.minWidth;
@@ -205,7 +277,7 @@ export function applyResizeConstraints(
     newHeight = constraints.minHeight;
     constraintApplied = 'min-height';
   }
-  
+
   // Apply maximum size constraints
   if (constraints.maxWidth && newWidth > constraints.maxWidth) {
     newWidth = constraints.maxWidth;
@@ -215,7 +287,7 @@ export function applyResizeConstraints(
     newHeight = constraints.maxHeight;
     constraintApplied = 'max-height';
   }
-  
+
   // Apply aspect ratio constraint
   if (constraints.lockAspectRatio && constraints.aspectRatio) {
     const currentRatio = newWidth / newHeight;
@@ -225,7 +297,7 @@ export function applyResizeConstraints(
       constraintApplied = 'aspect-ratio';
     }
   }
-  
+
   // Apply grid snapping
   let snappedToGrid = false;
   if (constraints.snapToGrid) {
@@ -233,8 +305,13 @@ export function applyResizeConstraints(
     const snappedY = snapToGrid(newY, constraints.gridSize);
     const snappedWidth = snapToGrid(newWidth, constraints.gridSize);
     const snappedHeight = snapToGrid(newHeight, constraints.gridSize);
-    
-    if (snappedX !== newX || snappedY !== newY || snappedWidth !== newWidth || snappedHeight !== newHeight) {
+
+    if (
+      snappedX !== newX ||
+      snappedY !== newY ||
+      snappedWidth !== newWidth ||
+      snappedHeight !== newHeight
+    ) {
       newX = snappedX;
       newY = snappedY;
       newWidth = snappedWidth;
@@ -242,7 +319,7 @@ export function applyResizeConstraints(
       snappedToGrid = true;
     }
   }
-  
+
   return {
     x: newX,
     y: newY,
@@ -250,7 +327,7 @@ export function applyResizeConstraints(
     height: newHeight,
     snappedToGrid,
     snappedToPanel: null,
-    constraintApplied
+    constraintApplied,
   };
 }
 
@@ -273,23 +350,24 @@ export function findSnapTargets(
   threshold: number = 4,
   shape: string = 'rectangle'
 ): Array<{ panelId: string; edge: string; distance: number; snapValue: number }> {
-  const snapTargets: Array<{ panelId: string; edge: string; distance: number; snapValue: number }> = [];
+  const snapTargets: Array<{ panelId: string; edge: string; distance: number; snapValue: number }> =
+    [];
 
   // Use consistent anchor point (top-left) for all shapes including right-triangle
-  let anchorX = x;
-  let anchorY = y;
+  const anchorX = x;
+  const anchorY = y;
 
   otherPanels.forEach(panel => {
     // Check horizontal edges
     const leftDistance = Math.abs(anchorX - (panel.x + panel.width));
-    const rightDistance = Math.abs((anchorX + width) - panel.x);
+    const rightDistance = Math.abs(anchorX + width - panel.x);
 
     if (leftDistance <= threshold) {
       snapTargets.push({
         panelId: panel.id,
         edge: 'left-to-right',
         distance: leftDistance,
-        snapValue: panel.x + panel.width
+        snapValue: panel.x + panel.width,
       });
     }
 
@@ -298,20 +376,20 @@ export function findSnapTargets(
         panelId: panel.id,
         edge: 'right-to-left',
         distance: rightDistance,
-        snapValue: panel.x
+        snapValue: panel.x,
       });
     }
 
     // Check vertical edges
     const topDistance = Math.abs(anchorY - (panel.y + panel.height));
-    const bottomDistance = Math.abs((anchorY + height) - panel.y);
+    const bottomDistance = Math.abs(anchorY + height - panel.y);
 
     if (topDistance <= threshold) {
       snapTargets.push({
         panelId: panel.id,
         edge: 'top-to-bottom',
         distance: topDistance,
-        snapValue: panel.y + panel.height
+        snapValue: panel.y + panel.height,
       });
     }
 
@@ -320,7 +398,7 @@ export function findSnapTargets(
         panelId: panel.id,
         edge: 'bottom-to-top',
         distance: bottomDistance,
-        snapValue: panel.y
+        snapValue: panel.y,
       });
     }
   });
@@ -356,14 +434,14 @@ export function applyPanelSnapping(
   switch (bestSnap.edge) {
     case 'left-to-right':
       newX = bestSnap.snapValue;
-      newWidth = (x + width) - bestSnap.snapValue;
+      newWidth = x + width - bestSnap.snapValue;
       break;
     case 'right-to-left':
       newWidth = bestSnap.snapValue - x;
       break;
     case 'top-to-bottom':
       newY = bestSnap.snapValue;
-      newHeight = (y + height) - bestSnap.snapValue;
+      newHeight = y + height - bestSnap.snapValue;
       break;
     case 'bottom-to-top':
       newHeight = bestSnap.snapValue - y;
@@ -375,7 +453,7 @@ export function applyPanelSnapping(
     y: newY,
     width: newWidth,
     height: newHeight,
-    snappedToPanel: bestSnap.panelId
+    snappedToPanel: bestSnap.panelId,
   };
 }
 
@@ -402,16 +480,16 @@ export function handleResize(
     mouseY,
     resizeState.constraints
   );
-  
+
   // Apply constraints
-  let result = applyResizeConstraints(
+  const result = applyResizeConstraints(
     initialResize.x,
     initialResize.y,
     initialResize.width,
     initialResize.height,
     resizeState.constraints
   );
-  
+
   // Apply panel-to-panel snapping if enabled
   if (resizeState.constraints.snapToOtherPanels) {
     const snapResult = applyPanelSnapping(
@@ -422,7 +500,7 @@ export function handleResize(
       otherPanels,
       resizeState.constraints.snapThreshold
     );
-    
+
     if (snapResult.snappedToPanel) {
       result.x = snapResult.x;
       result.y = snapResult.y;
@@ -431,7 +509,7 @@ export function handleResize(
       result.snappedToPanel = snapResult.snappedToPanel;
     }
   }
-  
+
   return result;
 }
 
@@ -448,14 +526,14 @@ export function createCustomResizeHandles(
     snapToGrid: true,
     gridSize: 100,
     snapToOtherPanels: true,
-    snapThreshold: 4
+    snapThreshold: 4,
   };
-  
+
   const mergedConstraints = { ...defaultConstraints, ...constraints };
-  
+
   return DEFAULT_RESIZE_HANDLES.map(handle => ({
     ...handle,
-    constraints: mergedConstraints
+    constraints: mergedConstraints,
   }));
 }
 
@@ -476,7 +554,7 @@ export function validateResizeResult(
   containerBounds?: { width: number; height: number }
 ): { isValid: boolean; errors: string[] } {
   const errors: string[] = [];
-  
+
   // Check minimum size
   if (result.width < constraints.minWidth) {
     errors.push(`Width must be at least ${constraints.minWidth}px`);
@@ -484,7 +562,7 @@ export function validateResizeResult(
   if (result.height < constraints.minHeight) {
     errors.push(`Height must be at least ${constraints.minHeight}px`);
   }
-  
+
   // Check maximum size
   if (constraints.maxWidth && result.width > constraints.maxWidth) {
     errors.push(`Width cannot exceed ${constraints.maxWidth}px`);
@@ -492,11 +570,15 @@ export function validateResizeResult(
   if (constraints.maxHeight && result.height > constraints.maxHeight) {
     errors.push(`Height cannot exceed ${constraints.maxHeight}px`);
   }
-  
+
   // Check container bounds
   if (containerBounds) {
-    if (result.x < 0) errors.push('Panel cannot extend beyond left edge');
-    if (result.y < 0) errors.push('Panel cannot extend beyond top edge');
+    if (result.x < 0) {
+      errors.push('Panel cannot extend beyond left edge');
+    }
+    if (result.y < 0) {
+      errors.push('Panel cannot extend beyond top edge');
+    }
     if (result.x + result.width > containerBounds.width) {
       errors.push('Panel cannot extend beyond right edge');
     }
@@ -504,9 +586,9 @@ export function validateResizeResult(
       errors.push('Panel cannot extend beyond bottom edge');
     }
   }
-  
+
   return {
     isValid: errors.length === 0,
-    errors
+    errors,
   };
-} 
+}

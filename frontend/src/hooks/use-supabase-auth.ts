@@ -46,7 +46,7 @@ export function useSupabaseAuth() {
         subscription: 'basic',
         profileImageUrl: supabaseUser.user_metadata?.avatar_url || null,
       };
-      
+
       console.log('🔧 [AUTH] Setting user profile:', userProfile.email);
       setUser(userProfile);
     } catch (error) {
@@ -69,10 +69,10 @@ export function useSupabaseAuth() {
   const initializeAuth = useCallback(async () => {
     try {
       console.log('🔧 [AUTH] Attempting to get real authentication...');
-      
+
       // Get real authentication session
       const currentSession = await getCurrentSession();
-      
+
       if (currentSession?.user) {
         console.log('✅ [AUTH] Real user found:', currentSession.user.email);
         setSession(currentSession);
@@ -104,32 +104,34 @@ export function useSupabaseAuth() {
     // Set up auth state change listener for both development and production
     const isDevelopment = process.env.NODE_ENV === 'development';
     let subscription: any = null;
-    
-    const { data: { subscription: authSubscription } } = getSupabaseClient().auth.onAuthStateChange(
-      async (event, newSession) => {
-        if (!mounted) return;
 
-        console.log('🔧 [AUTH] Auth state changed:', event, newSession?.user?.email || 'no user');
-        console.log('🔧 [AUTH] Current user state before update:', user?.email || 'no user');
-        
-        setSession(newSession);
+    const {
+      data: { subscription: authSubscription },
+    } = getSupabaseClient().auth.onAuthStateChange(async (event, newSession) => {
+      if (!mounted) {
+        return;
+      }
 
-        if (newSession?.user) {
-          console.log('🔧 [AUTH] Loading user profile for:', newSession.user.email);
-          // Only update if the user is different
-          if (!user || user.id !== newSession.user.id) {
-            await loadUserProfile(newSession.user);
-          } else {
-            console.log('🔧 [AUTH] User already loaded, skipping update');
-          }
+      console.log('🔧 [AUTH] Auth state changed:', event, newSession?.user?.email || 'no user');
+      console.log('🔧 [AUTH] Current user state before update:', user?.email || 'no user');
+
+      setSession(newSession);
+
+      if (newSession?.user) {
+        console.log('🔧 [AUTH] Loading user profile for:', newSession.user.email);
+        // Only update if the user is different
+        if (!user || user.id !== newSession.user.id) {
+          await loadUserProfile(newSession.user);
         } else {
-          console.log('🔧 [AUTH] No user in session, setting user to null');
-          if (user) {
-            setUser(null);
-          }
+          console.log('🔧 [AUTH] User already loaded, skipping update');
+        }
+      } else {
+        console.log('🔧 [AUTH] No user in session, setting user to null');
+        if (user) {
+          setUser(null);
         }
       }
-    );
+    });
     subscription = authSubscription;
 
     return () => {
@@ -140,11 +142,14 @@ export function useSupabaseAuth() {
     };
   }, [isClient, initializeAuth]);
 
-
-  const signUp = async (email: string, password: string, metadata: {
-    display_name: string;
-    company?: string;
-  }) => {
+  const signUp = async (
+    email: string,
+    password: string,
+    metadata: {
+      display_name: string;
+      company?: string;
+    }
+  ) => {
     const { data, error } = await getSupabaseClient().auth.signUp({
       email,
       password,
@@ -152,8 +157,8 @@ export function useSupabaseAuth() {
         data: {
           display_name: metadata.display_name,
           company: metadata.company,
-        }
-      }
+        },
+      },
     });
 
     if (error) {
@@ -194,7 +199,9 @@ export function useSupabaseAuth() {
   };
 
   const updateProfile = async (updates: Partial<Profile>) => {
-    if (!user) throw new Error('No user logged in');
+    if (!user) {
+      throw new Error('No user logged in');
+    }
 
     // Update user metadata in Supabase
     const { data, error } = await getSupabaseClient().auth.updateUser({
@@ -202,7 +209,7 @@ export function useSupabaseAuth() {
         display_name: updates.display_name,
         company: updates.company,
         position: updates.position,
-      }
+      },
     });
 
     if (error) {
@@ -228,7 +235,7 @@ export function useSupabaseAuth() {
 
   const updatePassword = async (newPassword: string) => {
     const { error } = await getSupabaseClient().auth.updateUser({
-      password: newPassword
+      password: newPassword,
     });
 
     if (error) {
@@ -238,16 +245,18 @@ export function useSupabaseAuth() {
 
   // Function to manually refresh session using Supabase's native refresh
   const refreshSession = useCallback(async () => {
-    if (!isClient) return null;
+    if (!isClient) {
+      return null;
+    }
 
     try {
       const { data: refreshed, error } = await getSupabaseClient().auth.refreshSession();
-      
+
       if (error) {
         console.error('Error refreshing session:', error);
         return null;
       }
-      
+
       if (refreshed.session) {
         setSession(refreshed.session);
         if (refreshed.session.user) {
@@ -265,13 +274,15 @@ export function useSupabaseAuth() {
 
   // Function to clear session and force fresh login
   const clearSessionAndRedirect = useCallback(async () => {
-    if (!isClient) return;
+    if (!isClient) {
+      return;
+    }
 
     try {
       await getSupabaseClient().auth.signOut();
       setUser(null);
       setSession(null);
-      
+
       // Redirect to login
       window.location.href = '/login';
     } catch (error) {
@@ -283,7 +294,7 @@ export function useSupabaseAuth() {
     user,
     session,
     loading: !isClient || loading,
-    isAuthenticated: isClient && !!user,
+    isAuthenticated: isClient && Boolean(user),
     signUp,
     signIn,
     signOut,
@@ -293,4 +304,4 @@ export function useSupabaseAuth() {
     refreshSession,
     clearSessionAndRedirect,
   };
-} 
+}

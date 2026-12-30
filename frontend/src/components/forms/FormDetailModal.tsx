@@ -3,16 +3,16 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { 
-  X, 
-  CheckCircle, 
-  XCircle, 
+import {
+  X,
+  CheckCircle,
+  XCircle,
   Smartphone,
   Clock,
   User,
   Calendar,
   RefreshCw,
-  Loader2
+  Loader2,
 } from 'lucide-react';
 import AutomationStatusBadge from './AutomationStatusBadge';
 import { makeAuthenticatedRequest } from '@/lib/api';
@@ -56,7 +56,7 @@ const DOMAIN_LABELS: Record<string, string> = {
   panel_seaming: 'Panel Seaming',
   non_destructive: 'Non-Destructive',
   trial_weld: 'Trial Weld',
-  destructive: 'Destructive'
+  destructive: 'Destructive',
 };
 
 export default function FormDetailModal({
@@ -64,21 +64,38 @@ export default function FormDetailModal({
   isOpen,
   onClose,
   onApprove,
-  onReject
+  onReject,
 }: FormDetailModalProps) {
   const [rejectionReason, setRejectionReason] = useState('');
   const [reviewNotes, setReviewNotes] = useState(form.review_notes || '');
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   const getStatusBadge = () => {
     switch (form.status) {
       case 'pending':
-        return <Badge className="bg-yellow-100 text-yellow-800"><Clock className="h-3 w-3 mr-1" />Pending</Badge>;
+        return (
+          <Badge className="bg-yellow-100 text-yellow-800">
+            <Clock className="h-3 w-3 mr-1" />
+            Pending
+          </Badge>
+        );
       case 'approved':
-        return <Badge className="bg-green-100 text-green-800"><CheckCircle className="h-3 w-3 mr-1" />Approved</Badge>;
+        return (
+          <Badge className="bg-green-100 text-green-800">
+            <CheckCircle className="h-3 w-3 mr-1" />
+            Approved
+          </Badge>
+        );
       case 'rejected':
-        return <Badge className="bg-red-100 text-red-800"><XCircle className="h-3 w-3 mr-1" />Rejected</Badge>;
+        return (
+          <Badge className="bg-red-100 text-red-800">
+            <XCircle className="h-3 w-3 mr-1" />
+            Rejected
+          </Badge>
+        );
       default:
         return <Badge>{form.status}</Badge>;
     }
@@ -169,15 +186,16 @@ export default function FormDetailModal({
             <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-gray-900">Automation Status</h3>
-                <AutomationStatusBadge 
+                <AutomationStatusBadge
                   job={form.automation_job}
-                  onRetry={async (jobId) => {
-                    if (!confirm('Retry this automation job?')) return;
+                  onRetry={async jobId => {
+                    if (!confirm('Retry this automation job?')) {
+                      return;
+                    }
                     try {
-                      const response = await makeAuthenticatedRequest(
-                        `/api/jobs/${jobId}/retry`,
-                        { method: 'POST' }
-                      );
+                      const response = await makeAuthenticatedRequest(`/api/jobs/${jobId}/retry`, {
+                        method: 'POST',
+                      });
                       const data = await response.json();
                       if (data.success) {
                         alert('Job retry queued successfully');
@@ -193,7 +211,8 @@ export default function FormDetailModal({
               </div>
 
               {/* Progress Bar */}
-              {(form.automation_job.status === 'processing' || form.automation_job.status === 'queued') && (
+              {(form.automation_job.status === 'processing' ||
+                form.automation_job.status === 'queued') && (
                 <div className="mb-4">
                   <div className="flex items-center justify-between text-sm text-gray-600 mb-1">
                     <span>Progress</span>
@@ -288,7 +307,7 @@ export default function FormDetailModal({
                 </label>
                 <textarea
                   value={reviewNotes}
-                  onChange={(e) => setReviewNotes(e.target.value)}
+                  onChange={e => setReviewNotes(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   rows={3}
                   placeholder="Add notes about this form..."
@@ -301,7 +320,7 @@ export default function FormDetailModal({
                 </label>
                 <textarea
                   value={rejectionReason}
-                  onChange={(e) => setRejectionReason(e.target.value)}
+                  onChange={e => setRejectionReason(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent"
                   rows={2}
                   placeholder="Enter reason for rejection..."
@@ -320,10 +339,7 @@ export default function FormDetailModal({
                   <XCircle className="h-4 w-4 mr-2" />
                   Reject
                 </Button>
-                <Button
-                  onClick={handleApprove}
-                  className="bg-green-600 hover:bg-green-700"
-                >
+                <Button onClick={handleApprove} className="bg-green-600 hover:bg-green-700">
                   <CheckCircle className="h-4 w-4 mr-2" />
                   Approve
                 </Button>
@@ -335,4 +351,3 @@ export default function FormDetailModal({
     </div>
   );
 }
-

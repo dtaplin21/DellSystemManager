@@ -40,12 +40,7 @@ interface RecordData {
   createdAt: string;
 }
 
-const FileViewerModal: React.FC<FileViewerModalProps> = ({
-  isOpen,
-  onClose,
-  fileId,
-  fileName
-}) => {
+const FileViewerModal: React.FC<FileViewerModalProps> = ({ isOpen, onClose, fileId, fileName }) => {
   const [fileData, setFileData] = useState<FileData | null>(null);
   const [records, setRecords] = useState<RecordData[]>([]);
   const [loading, setLoading] = useState(false);
@@ -61,30 +56,32 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   const fetchFileData = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       // Fetch file metadata
       const fileResponse = await fetch(`${config.backend.baseUrl}/api/asbuilt/files/${fileId}`, {
-        credentials: 'include'
+        credentials: 'include',
       });
-      
+
       if (!fileResponse.ok) {
         throw new Error('Failed to fetch file data');
       }
-      
+
       const fileData = await fileResponse.json();
       setFileData(fileData);
-      
+
       // Fetch records associated with this file
-      const recordsResponse = await fetch(`${config.backend.baseUrl}/api/asbuilt/files/${fileId}/records`, {
-        credentials: 'include'
-      });
-      
+      const recordsResponse = await fetch(
+        `${config.backend.baseUrl}/api/asbuilt/files/${fileId}/records`,
+        {
+          credentials: 'include',
+        }
+      );
+
       if (recordsResponse.ok) {
         const recordsData = await recordsResponse.json();
         setRecords(recordsData);
       }
-      
     } catch (err) {
       console.error('Error fetching file data:', err);
       setError(err instanceof Error ? err.message : 'Failed to fetch file data');
@@ -94,11 +91,13 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   };
 
   const formatFileSize = (bytes: number) => {
-    if (bytes === 0) return '0 Bytes';
+    if (bytes === 0) {
+      return '0 Bytes';
+    }
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
   };
 
   const formatDate = (dateString: string) => {
@@ -110,17 +109,22 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   };
 
   const downloadFile = async () => {
-    if (!fileData) return;
-    
+    if (!fileData) {
+      return;
+    }
+
     try {
-      const response = await fetch(`${config.backend.baseUrl}/api/asbuilt/files/${fileId}/download`, {
-        credentials: 'include'
-      });
-      
+      const response = await fetch(
+        `${config.backend.baseUrl}/api/asbuilt/files/${fileId}/download`,
+        {
+          credentials: 'include',
+        }
+      );
+
       if (!response.ok) {
         throw new Error('Failed to download file');
       }
-      
+
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -142,9 +146,7 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Badge variant="outline">{record.domain}</Badge>
-            {record.requiresReview && (
-              <Badge variant="destructive">Review Required</Badge>
-            )}
+            {record.requiresReview && <Badge variant="destructive">Review Required</Badge>}
           </div>
           <div className="text-sm text-gray-500">
             {Math.round((record.aiConfidence || 0) * 100)}% Confidence
@@ -153,10 +155,8 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
       </CardHeader>
       <CardContent className="pt-0">
         <div className="space-y-2">
-          <div className="text-xs text-gray-500">
-            Created: {formatDate(record.createdAt)}
-          </div>
-          
+          <div className="text-xs text-gray-500">Created: {formatDate(record.createdAt)}</div>
+
           {record.mappedData && (
             <div className="space-y-1">
               <div className="text-sm font-medium text-gray-700">Mapped Data:</div>
@@ -170,7 +170,7 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
               </div>
             </div>
           )}
-          
+
           {record.rawData && (
             <div className="space-y-1">
               <div className="text-sm font-medium text-gray-700">Raw Data:</div>
@@ -189,7 +189,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
     </Card>
   );
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -225,12 +227,7 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
                 <AlertCircle className="h-8 w-8 mx-auto mb-4 text-red-600" />
                 <p className="text-red-600 mb-2">Error loading file</p>
                 <p className="text-sm text-gray-600">{error}</p>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={fetchFileData}
-                  className="mt-4"
-                >
+                <Button variant="outline" size="sm" onClick={fetchFileData} className="mt-4">
                   Try Again
                 </Button>
               </div>
@@ -282,11 +279,15 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
                           </div>
                           <div>
                             <label className="text-sm font-medium text-gray-700">File Size</label>
-                            <p className="text-sm text-gray-900">{formatFileSize(fileData.fileSize)}</p>
+                            <p className="text-sm text-gray-900">
+                              {formatFileSize(fileData.fileSize)}
+                            </p>
                           </div>
                           <div>
                             <label className="text-sm font-medium text-gray-700">Upload Date</label>
-                            <p className="text-sm text-gray-900">{formatDate(fileData.uploadDate)}</p>
+                            <p className="text-sm text-gray-900">
+                              {formatDate(fileData.uploadDate)}
+                            </p>
                           </div>
                           <div>
                             <label className="text-sm font-medium text-gray-700">Domain</label>
@@ -303,11 +304,15 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
                       <CardContent>
                         <div className="grid grid-cols-3 gap-4">
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-blue-600">{fileData.panelCount}</div>
+                            <div className="text-2xl font-bold text-blue-600">
+                              {fileData.panelCount}
+                            </div>
                             <div className="text-sm text-gray-600">Panels Detected</div>
                           </div>
                           <div className="text-center">
-                            <div className="text-2xl font-bold text-green-600">{fileData.recordCount}</div>
+                            <div className="text-2xl font-bold text-green-600">
+                              {fileData.recordCount}
+                            </div>
                             <div className="text-sm text-gray-600">Records Created</div>
                           </div>
                           <div className="text-center">
@@ -333,11 +338,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
                       <h3 className="text-lg font-semibold">Associated Records</h3>
                       <Badge variant="outline">{records.length} records</Badge>
                     </div>
-                    
+
                     {records.length > 0 ? (
-                      <div className="space-y-3">
-                        {records.map(renderRecordItem)}
-                      </div>
+                      <div className="space-y-3">{records.map(renderRecordItem)}</div>
                     ) : (
                       <div className="text-center py-8 text-gray-500">
                         <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />

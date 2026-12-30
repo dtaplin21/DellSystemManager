@@ -17,22 +17,22 @@ interface PanelCanvasV3Props {
  * Phase 3 Panel Canvas Component
  * Integrates world coordinates, Phase 2 state management, and optimized rendering
  */
-export function PanelCanvasV3({ 
-  panels, 
-  onPanelUpdate, 
-  enableDebugLogging = false 
+export function PanelCanvasV3({
+  panels,
+  onPanelUpdate,
+  enableDebugLogging = false,
 }: PanelCanvasV3Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ width: 800, height: 600 });
-  
+
   // Canvas state from context
   const { canvas, selectPanel, setTransform } = useCanvasState();
   const { panels: contextPanels } = usePanelState();
-  
+
   // Use actual panels from context if available, otherwise use props
   const actualPanels = contextPanels.panels.length > 0 ? contextPanels.panels : panels;
-  
+
   // Zoom/Pan hook
   const {
     x,
@@ -46,7 +46,7 @@ export function PanelCanvasV3({
     onDragMove,
     onDragEnd,
     fitToExtent,
-    setViewportSize: setZoomPanViewportSize
+    setViewportSize: setZoomPanViewportSize,
   } = useZoomPan({
     worldWidth: WORLD_CONSTANTS.WIDTH_FT,
     worldHeight: WORLD_CONSTANTS.HEIGHT_FT,
@@ -54,9 +54,9 @@ export function PanelCanvasV3({
     viewportHeight: viewportSize.height,
     initialFit: 'extent',
     enablePerformanceMonitoring: true,
-    onTransformChange: (newTransform) => {
+    onTransformChange: newTransform => {
       setTransform(newTransform);
-    }
+    },
   });
 
   // Create transform object with useMemo to prevent re-renders
@@ -74,7 +74,7 @@ export function PanelCanvasV3({
     handleWheel,
     handleTouchStart,
     handleTouchMove,
-    handleTouchEnd
+    handleTouchEnd,
   } = useIntegratedMouseInteraction({
     canvas: canvasRef.current,
     panels: actualPanels,
@@ -84,23 +84,25 @@ export function PanelCanvasV3({
       scale: transform.scale,
       toWorld,
       toScreen,
-      visibleWorldRect
+      visibleWorldRect,
     },
     selectedPanelId: canvas.selectedPanelId,
     renderingQuality: canvas.isLowPerformance ? 'low' : 'high',
     onPanelUpdate,
     onPanelSelect: selectPanel,
     onTransformChange: setTransform,
-    enableDebugLogging
+    enableDebugLogging,
   });
 
   // Handle viewport resize
   const handleResize = useCallback(() => {
-    if (!containerRef.current) return;
-    
+    if (!containerRef.current) {
+      return;
+    }
+
     const rect = containerRef.current.getBoundingClientRect();
     const newSize = { width: rect.width, height: rect.height };
-    
+
     if (newSize.width !== viewportSize.width || newSize.height !== viewportSize.height) {
       setViewportSize(newSize);
       setZoomPanViewportSize(newSize.width, newSize.height);
@@ -110,9 +112,11 @@ export function PanelCanvasV3({
 
   // Resize observer
   useEffect(() => {
-    if (!containerRef.current) return;
-    
-    const observer = new ResizeObserver((entries) => {
+    if (!containerRef.current) {
+      return;
+    }
+
+    const observer = new ResizeObserver(entries => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
         setViewportSize({ width, height });
@@ -120,9 +124,9 @@ export function PanelCanvasV3({
         resizeCanvas(width, height);
       }
     });
-    
+
     observer.observe(containerRef.current);
-    
+
     return () => {
       observer.disconnect();
     };
@@ -133,7 +137,7 @@ export function PanelCanvasV3({
     const handleWindowResize = () => {
       handleResize();
     };
-    
+
     window.addEventListener('resize', handleWindowResize);
     return () => window.removeEventListener('resize', handleWindowResize);
   }, [handleResize]);
@@ -156,16 +160,20 @@ export function PanelCanvasV3({
         selectedPanel: canvas.selectedPanelId,
         transform,
         viewportSize,
-        performanceMetrics
+        performanceMetrics,
       });
     }
-  }, [actualPanels.length, canvas.selectedPanelId, transform, viewportSize, performanceMetrics, enableDebugLogging]);
+  }, [
+    actualPanels.length,
+    canvas.selectedPanelId,
+    transform,
+    viewportSize,
+    performanceMetrics,
+    enableDebugLogging,
+  ]);
 
   return (
-    <div 
-      ref={containerRef}
-      className="relative w-full h-full overflow-hidden bg-gray-100"
-    >
+    <div ref={containerRef} className="relative w-full h-full overflow-hidden bg-gray-100">
       <canvas
         ref={canvasRef}
         data-testid="canvas-main"
@@ -179,28 +187,41 @@ export function PanelCanvasV3({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={e => e.preventDefault()}
         style={{ touchAction: 'none' }}
       />
-      
+
       {/* Debug overlay */}
       {enableDebugLogging && (
         <div className="absolute top-2 left-2 bg-black bg-opacity-75 text-white text-xs p-2 rounded">
-          <div><strong>Phase 3 Canvas Debug</strong></div>
+          <div>
+            <strong>Phase 3 Canvas Debug</strong>
+          </div>
           <div>Panels: {actualPanels.length}</div>
           <div>Selected: {canvas.selectedPanelId || 'None'}</div>
           <div>Scale: {transform.scale.toFixed(3)}</div>
-          <div>Offset: ({transform.x.toFixed(1)}, {transform.y.toFixed(1)})</div>
-          <div>Viewport: {viewportSize.width}x{viewportSize.height}</div>
+          <div>
+            Offset: ({transform.x.toFixed(1)}, {transform.y.toFixed(1)})
+          </div>
+          <div>
+            Viewport: {viewportSize.width}x{viewportSize.height}
+          </div>
           <div>Render Time: {performanceMetrics.renderTime.toFixed(2)}ms</div>
-          <div>FPS: {performanceMetrics.frameCount > 0 ? (1000 / performanceMetrics.renderTime).toFixed(1) : 'N/A'}</div>
+          <div>
+            FPS:{' '}
+            {performanceMetrics.frameCount > 0
+              ? (1000 / performanceMetrics.renderTime).toFixed(1)
+              : 'N/A'}
+          </div>
           <div>Low Perf: {performanceMetrics.isLowPerf ? 'Yes' : 'No'}</div>
         </div>
       )}
-      
+
       {/* Instructions overlay */}
       <div className="absolute bottom-2 right-2 bg-black bg-opacity-75 text-white text-xs p-2 rounded">
-        <div><strong>Phase 3 Controls:</strong></div>
+        <div>
+          <strong>Phase 3 Controls:</strong>
+        </div>
         <div>• Mouse wheel: Zoom in/out</div>
         <div>• Mouse drag: Pan around</div>
         <div>• Click panels: Select them</div>

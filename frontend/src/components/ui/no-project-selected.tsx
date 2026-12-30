@@ -8,13 +8,17 @@ interface NoProjectSelectedProps {
   message?: string;
 }
 
-export default function NoProjectSelected({ message = "Please select a project to continue." }: NoProjectSelectedProps) {
+export default function NoProjectSelected({
+  message = 'Please select a project to continue.',
+}: NoProjectSelectedProps) {
   const { projects, selectProject, selectedProject, isLoading, error } = useProjects();
   const router = useRouter();
   const [showAIDashboard, setShowAIDashboard] = useState(false);
 
   const handleSelectProject = async (projectId: string) => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
     await selectProject(projectId);
     setShowAIDashboard(true);
   };
@@ -38,7 +42,10 @@ export default function NoProjectSelected({ message = "Please select a project t
         </div>
 
         <div className="mt-8 border-t pt-8 w-full max-w-sm mx-auto">
-          <label htmlFor="project-quick-select" className="block text-sm font-medium text-gray-700 mb-2">
+          <label
+            htmlFor="project-quick-select"
+            className="block text-sm font-medium text-gray-700 mb-2"
+          >
             Or select an active project here:
           </label>
           {isLoading ? (
@@ -49,12 +56,14 @@ export default function NoProjectSelected({ message = "Please select a project t
             <select
               id="project-quick-select"
               className="bg-white block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md shadow-sm"
-              onChange={(e) => handleSelectProject(e.target.value)}
+              onChange={e => handleSelectProject(e.target.value)}
               defaultValue=""
               aria-label="Select a project"
             >
               <option value="" disabled>
-                {activeProjects.length > 0 ? `Choose from ${activeProjects.length} active project(s)...` : 'No active projects found'}
+                {activeProjects.length > 0
+                  ? `Choose from ${activeProjects.length} active project(s)...`
+                  : 'No active projects found'}
               </option>
               {activeProjects.map(project => (
                 <option key={project.id} value={project.id}>
@@ -67,4 +76,4 @@ export default function NoProjectSelected({ message = "Please select a project t
       </div>
     </div>
   );
-} 
+}

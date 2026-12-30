@@ -25,10 +25,8 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
   const { toast } = useToast();
 
   const toggleDocument = (documentId: string) => {
-    setSelectedDocuments(prev => 
-      prev.includes(documentId)
-        ? prev.filter(id => id !== documentId)
-        : [...prev, documentId]
+    setSelectedDocuments(prev =>
+      prev.includes(documentId) ? prev.filter(id => id !== documentId) : [...prev, documentId]
     );
   };
 
@@ -45,23 +43,23 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
     try {
       setIsAnalyzing(true);
       setAnalysisResult(null);
-      
+
       console.log('🔍 AI Analysis started:', {
         projectId,
         selectedDocuments,
         question,
-        activeTab
+        activeTab,
       });
-      
+
       // Use the user's question directly
-      let analysisQuestion = question;
-      
+      const analysisQuestion = question;
+
       console.log('🤖 Calling analyzeDocuments with question:', analysisQuestion);
       const result = await analyzeDocuments(projectId, selectedDocuments, analysisQuestion);
       console.log('✅ AI Analysis result:', result);
-      
+
       setAnalysisResult(result);
-      
+
       toast({
         title: 'Analysis Complete',
         description: 'AI has completed analyzing the selected documents.',
@@ -85,20 +83,22 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0) {
+      return;
+    }
 
     setUploading(true);
     try {
       for (const file of Array.from(files)) {
         await uploadDocument(projectId, file);
       }
-      
+
       // Refresh documents list
       const updatedDocuments = await fetchDocuments(projectId);
       if (onDocumentsUpdate) {
         onDocumentsUpdate(updatedDocuments);
       }
-      
+
       toast({
         title: 'Upload Successful',
         description: `${files.length} file(s) uploaded successfully.`,
@@ -131,7 +131,10 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
     return (
       <div className="space-y-2 max-h-60 overflow-y-auto">
         {documents.map(doc => (
-          <label key={doc.id} className="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded cursor-pointer">
+          <label
+            key={doc.id}
+            className="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded cursor-pointer"
+          >
             <input
               type="checkbox"
               checked={selectedDocuments.includes(doc.id)}
@@ -188,11 +191,7 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
                   >
                     Select All
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setSelectedDocuments([])}
-                  >
+                  <Button size="sm" variant="outline" onClick={() => setSelectedDocuments([])}>
                     Clear Selection
                   </Button>
                 </div>
@@ -200,7 +199,7 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
             </CardContent>
           </Card>
         </div>
-        
+
         <div className="md:col-span-2">
           <Card>
             <CardContent>
@@ -208,17 +207,17 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
                 <div className="mb-4">
                   <h3 className="text-sm font-semibold">Ask a Question</h3>
                 </div>
-                
+
                 <div className="space-y-4">
                   <div className="flex space-x-2">
                     <Input
                       placeholder="e.g., What are the most common issues in panel seaming?"
                       value={question}
-                      onChange={(e) => setQuestion(e.target.value)}
+                      onChange={e => setQuestion(e.target.value)}
                       disabled={isAnalyzing}
                       data-testid="analysis-question-input"
                     />
-                    <Button 
+                    <Button
                       onClick={handleAnalyze}
                       disabled={isAnalyzing || !question.trim()}
                       data-testid="submit-analysis-button"
@@ -227,7 +226,7 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
                     </Button>
                   </div>
                 </div>
-                
+
                 {isAnalyzing && (
                   <div className="mt-4 text-center">
                     <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-500 border-r-transparent"></div>
@@ -236,23 +235,19 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
                     </p>
                   </div>
                 )}
-                
+
                 {analysisResult && (
                   <div className="mt-6" data-testid="analysis-results">
                     <div className="flex justify-between items-center mb-2">
                       <h3 className="text-sm font-semibold">Analysis Result</h3>
-                      <Button 
-                        size="sm" 
-                        variant="ghost"
-                        onClick={handleReset}
-                      >
+                      <Button size="sm" variant="ghost" onClick={handleReset}>
                         Clear
                       </Button>
                     </div>
                     <div className="bg-gray-50 p-4 rounded-md whitespace-pre-line">
                       {analysisResult.answer}
                     </div>
-                    
+
                     {analysisResult.references && analysisResult.references.length > 0 && (
                       <div className="mt-4">
                         <h4 className="text-sm font-semibold mb-2">References</h4>
@@ -265,7 +260,7 @@ export default function AIAnalysis({ projectId, documents, onDocumentsUpdate }: 
                         </div>
                       </div>
                     )}
-                    
+
                     {analysisResult.tokensUsed && (
                       <div className="mt-2 text-xs text-gray-500">
                         Tokens used: {analysisResult.tokensUsed}

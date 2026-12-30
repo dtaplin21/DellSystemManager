@@ -58,9 +58,8 @@ export function useIntegratedMouseInteraction({
   onPanelUpdate,
   onPanelSelect,
   onTransformChange,
-  enableDebugLogging = false
+  enableDebugLogging = false,
 }: UseIntegratedMouseInteractionOptions): UseIntegratedMouseInteractionReturn {
-  
   // Rendering hook
   const { render, resizeCanvas, getPanelAtPosition, performanceMetrics } = useOptimizedRendering({
     canvas,
@@ -68,7 +67,7 @@ export function useIntegratedMouseInteraction({
     viewTransform,
     selectedPanelId,
     renderingQuality,
-    enableDebugLogging
+    enableDebugLogging,
   });
 
   // Interaction state
@@ -79,205 +78,250 @@ export function useIntegratedMouseInteraction({
   const selectedPanelRef = useRef<Panel | null>(null);
 
   // Debug logging
-  const debugLog = useCallback((message: string, data?: any) => {
-    if (enableDebugLogging) {
-      console.log(`[useIntegratedMouseInteraction] ${message}`, data);
-    }
-  }, [enableDebugLogging]);
+  const debugLog = useCallback(
+    (message: string, data?: any) => {
+      if (enableDebugLogging) {
+        console.log(`[useIntegratedMouseInteraction] ${message}`, data);
+      }
+    },
+    [enableDebugLogging]
+  );
 
   // Get screen coordinates from mouse event
-  const getScreenCoordinates = useCallback((event: React.MouseEvent | React.TouchEvent) => {
-    if (!canvas) return { x: 0, y: 0 };
-    
-    const rect = canvas.getBoundingClientRect();
-    const clientX = 'touches' in event ? event.touches[0]?.clientX || 0 : event.clientX;
-    const clientY = 'touches' in event ? event.touches[0]?.clientY || 0 : event.clientY;
-    
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top
-    };
-  }, [canvas]);
+  const getScreenCoordinates = useCallback(
+    (event: React.MouseEvent | React.TouchEvent) => {
+      if (!canvas) {
+        return { x: 0, y: 0 };
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const clientX = 'touches' in event ? event.touches[0]?.clientX || 0 : event.clientX;
+      const clientY = 'touches' in event ? event.touches[0]?.clientY || 0 : event.clientY;
+
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+      };
+    },
+    [canvas]
+  );
 
   // Handle mouse down
-  const handleMouseDown = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
-    
-    const screenPos = getScreenCoordinates(event);
-    const worldPos = viewTransform.toWorld(screenPos);
-    
-    debugLog('Mouse down', { screenPos, worldPos });
-    
-    // Find clicked panel
-    const clickedPanel = getPanelAtPosition(screenPos.x, screenPos.y);
-    
-    if (clickedPanel) {
-      // Start dragging panel
-      isDraggingRef.current = true;
-      selectedPanelRef.current = clickedPanel;
-      dragStartRef.current = {
-        x: worldPos.x - clickedPanel.x,
-        y: worldPos.y - clickedPanel.y
-      };
-      
-      onPanelSelect(clickedPanel.id);
-      debugLog('Started dragging panel', { panelId: clickedPanel.id, dragStart: dragStartRef.current });
-    } else {
-      // Start panning
-      isPanningRef.current = true;
-      lastMousePosRef.current = screenPos;
-      onPanelSelect(null);
-      debugLog('Started panning');
-    }
-  }, [getScreenCoordinates, viewTransform, getPanelAtPosition, onPanelSelect, debugLog]);
+  const handleMouseDown = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+
+      const screenPos = getScreenCoordinates(event);
+      const worldPos = viewTransform.toWorld(screenPos);
+
+      debugLog('Mouse down', { screenPos, worldPos });
+
+      // Find clicked panel
+      const clickedPanel = getPanelAtPosition(screenPos.x, screenPos.y);
+
+      if (clickedPanel) {
+        // Start dragging panel
+        isDraggingRef.current = true;
+        selectedPanelRef.current = clickedPanel;
+        dragStartRef.current = {
+          x: worldPos.x - clickedPanel.x,
+          y: worldPos.y - clickedPanel.y,
+        };
+
+        onPanelSelect(clickedPanel.id);
+        debugLog('Started dragging panel', {
+          panelId: clickedPanel.id,
+          dragStart: dragStartRef.current,
+        });
+      } else {
+        // Start panning
+        isPanningRef.current = true;
+        lastMousePosRef.current = screenPos;
+        onPanelSelect(null);
+        debugLog('Started panning');
+      }
+    },
+    [getScreenCoordinates, viewTransform, getPanelAtPosition, onPanelSelect, debugLog]
+  );
 
   // Handle mouse move
-  const handleMouseMove = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
-    
-    const screenPos = getScreenCoordinates(event);
-    
-    if (isDraggingRef.current && selectedPanelRef.current) {
-      // Drag panel
-      const worldPos = viewTransform.toWorld(screenPos);
-      const newX = worldPos.x - dragStartRef.current.x;
-      const newY = worldPos.y - dragStartRef.current.y;
-      
-      // Snap to grid
-      const snappedX = snapToGrid(newX, WORLD_CONSTANTS.GRID_CELL_SIZE_FT);
-      const snappedY = snapToGrid(newY, WORLD_CONSTANTS.GRID_CELL_SIZE_FT);
-      
-      // Clamp to world bounds
-      const clampedX = Math.max(0, Math.min(WORLD_CONSTANTS.WIDTH_FT - selectedPanelRef.current.width, snappedX));
-      const clampedY = Math.max(0, Math.min(WORLD_CONSTANTS.HEIGHT_FT - selectedPanelRef.current.height, snappedY));
-      
-      // Include rotation in the update
-      const currentRotation = selectedPanelRef.current?.rotation || 0;
-      onPanelUpdate(selectedPanelRef.current.id, { x: clampedX, y: clampedY, rotation: currentRotation });
-      debugLog('Dragging panel', { panelId: selectedPanelRef.current.id, newPos: { x: clampedX, y: clampedY } });
-    } else if (isPanningRef.current) {
-      // Pan view
-      const deltaX = screenPos.x - lastMousePosRef.current.x;
-      const deltaY = screenPos.y - lastMousePosRef.current.y;
-      
-      const newX = viewTransform.x + deltaX;
-      const newY = viewTransform.y + deltaY;
-      
-      onTransformChange({ x: newX, y: newY, scale: viewTransform.scale });
-      lastMousePosRef.current = screenPos;
-      debugLog('Panning view', { deltaX, deltaY, newTransform: { x: newX, y: newY } });
-    }
-  }, [getScreenCoordinates, viewTransform, onPanelUpdate, onTransformChange, debugLog]);
+  const handleMouseMove = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+
+      const screenPos = getScreenCoordinates(event);
+
+      if (isDraggingRef.current && selectedPanelRef.current) {
+        // Drag panel
+        const worldPos = viewTransform.toWorld(screenPos);
+        const newX = worldPos.x - dragStartRef.current.x;
+        const newY = worldPos.y - dragStartRef.current.y;
+
+        // Snap to grid
+        const snappedX = snapToGrid(newX, WORLD_CONSTANTS.GRID_CELL_SIZE_FT);
+        const snappedY = snapToGrid(newY, WORLD_CONSTANTS.GRID_CELL_SIZE_FT);
+
+        // Clamp to world bounds
+        const clampedX = Math.max(
+          0,
+          Math.min(WORLD_CONSTANTS.WIDTH_FT - selectedPanelRef.current.width, snappedX)
+        );
+        const clampedY = Math.max(
+          0,
+          Math.min(WORLD_CONSTANTS.HEIGHT_FT - selectedPanelRef.current.height, snappedY)
+        );
+
+        // Include rotation in the update
+        const currentRotation = selectedPanelRef.current?.rotation || 0;
+        onPanelUpdate(selectedPanelRef.current.id, {
+          x: clampedX,
+          y: clampedY,
+          rotation: currentRotation,
+        });
+        debugLog('Dragging panel', {
+          panelId: selectedPanelRef.current.id,
+          newPos: { x: clampedX, y: clampedY },
+        });
+      } else if (isPanningRef.current) {
+        // Pan view
+        const deltaX = screenPos.x - lastMousePosRef.current.x;
+        const deltaY = screenPos.y - lastMousePosRef.current.y;
+
+        const newX = viewTransform.x + deltaX;
+        const newY = viewTransform.y + deltaY;
+
+        onTransformChange({ x: newX, y: newY, scale: viewTransform.scale });
+        lastMousePosRef.current = screenPos;
+        debugLog('Panning view', { deltaX, deltaY, newTransform: { x: newX, y: newY } });
+      }
+    },
+    [getScreenCoordinates, viewTransform, onPanelUpdate, onTransformChange, debugLog]
+  );
 
   // Handle mouse up
-  const handleMouseUp = useCallback((event: React.MouseEvent) => {
-    event.preventDefault();
-    
-    if (isDraggingRef.current) {
-      debugLog('Finished dragging panel', { panelId: selectedPanelRef.current?.id });
-      isDraggingRef.current = false;
-      selectedPanelRef.current = null;
-    }
-    
-    if (isPanningRef.current) {
-      debugLog('Finished panning');
-      isPanningRef.current = false;
-    }
-  }, [debugLog]);
+  const handleMouseUp = useCallback(
+    (event: React.MouseEvent) => {
+      event.preventDefault();
+
+      if (isDraggingRef.current) {
+        debugLog('Finished dragging panel', { panelId: selectedPanelRef.current?.id });
+        isDraggingRef.current = false;
+        selectedPanelRef.current = null;
+      }
+
+      if (isPanningRef.current) {
+        debugLog('Finished panning');
+        isPanningRef.current = false;
+      }
+    },
+    [debugLog]
+  );
 
   // Handle wheel (zoom)
-  const handleWheel = useCallback((event: React.WheelEvent) => {
-    event.preventDefault();
-    
-    const screenPos = getScreenCoordinates(event);
-    const worldPos = viewTransform.toWorld(screenPos);
-    
-    // Zoom factor
-    const zoomFactor = event.deltaY > 0 ? 1 / 1.1 : 1.1;
-    let newScale = viewTransform.scale * zoomFactor;
-    newScale = Math.max(WORLD_CONSTANTS.MIN_SCALE, Math.min(WORLD_CONSTANTS.MAX_SCALE, newScale));
-    newScale = parseFloat(newScale.toFixed(3));
-    
-    // Calculate new transform to keep world point under cursor
-    const newX = screenPos.x - worldPos.x * newScale;
-    const newY = screenPos.y - worldPos.y * newScale;
-    
-    onTransformChange({ x: newX, y: newY, scale: newScale });
-    debugLog('Zoomed', { zoomFactor, newScale, worldPos });
-  }, [getScreenCoordinates, viewTransform, onTransformChange, debugLog]);
+  const handleWheel = useCallback(
+    (event: React.WheelEvent) => {
+      event.preventDefault();
+
+      const screenPos = getScreenCoordinates(event);
+      const worldPos = viewTransform.toWorld(screenPos);
+
+      // Zoom factor
+      const zoomFactor = event.deltaY > 0 ? 1 / 1.1 : 1.1;
+      let newScale = viewTransform.scale * zoomFactor;
+      newScale = Math.max(WORLD_CONSTANTS.MIN_SCALE, Math.min(WORLD_CONSTANTS.MAX_SCALE, newScale));
+      newScale = parseFloat(newScale.toFixed(3));
+
+      // Calculate new transform to keep world point under cursor
+      const newX = screenPos.x - worldPos.x * newScale;
+      const newY = screenPos.y - worldPos.y * newScale;
+
+      onTransformChange({ x: newX, y: newY, scale: newScale });
+      debugLog('Zoomed', { zoomFactor, newScale, worldPos });
+    },
+    [getScreenCoordinates, viewTransform, onTransformChange, debugLog]
+  );
 
   // Touch event handlers
-  const handleTouchStart = useCallback((event: React.TouchEvent) => {
-    event.preventDefault();
-    
-    if (event.touches.length === 1) {
-      // Single touch - treat as mouse
-      const mouseEvent = {
-        ...event,
-        clientX: event.touches[0].clientX,
-        clientY: event.touches[0].clientY,
-        button: 0,
-        buttons: 1,
-        movementX: 0,
-        movementY: 0,
-        relatedTarget: null,
-        screenX: event.touches[0].screenX,
-        screenY: event.touches[0].screenY,
-        shiftKey: false,
-        detail: 0
-      } as unknown as React.MouseEvent;
-      
-      handleMouseDown(mouseEvent);
-    }
-  }, [handleMouseDown]);
+  const handleTouchStart = useCallback(
+    (event: React.TouchEvent) => {
+      event.preventDefault();
 
-  const handleTouchMove = useCallback((event: React.TouchEvent) => {
-    event.preventDefault();
-    
-    if (event.touches.length === 1) {
-      // Single touch - treat as mouse
-      const mouseEvent = {
-        ...event,
-        clientX: event.touches[0].clientX,
-        clientY: event.touches[0].clientY,
-        button: 0,
-        buttons: 1,
-        movementX: 0,
-        movementY: 0,
-        relatedTarget: null,
-        screenX: event.touches[0].screenX,
-        screenY: event.touches[0].screenY,
-        shiftKey: false,
-        detail: 0
-      } as unknown as React.MouseEvent;
-      
-      handleMouseMove(mouseEvent);
-    }
-  }, [handleMouseMove]);
+      if (event.touches.length === 1) {
+        // Single touch - treat as mouse
+        const mouseEvent = {
+          ...event,
+          clientX: event.touches[0].clientX,
+          clientY: event.touches[0].clientY,
+          button: 0,
+          buttons: 1,
+          movementX: 0,
+          movementY: 0,
+          relatedTarget: null,
+          screenX: event.touches[0].screenX,
+          screenY: event.touches[0].screenY,
+          shiftKey: false,
+          detail: 0,
+        } as unknown as React.MouseEvent;
 
-  const handleTouchEnd = useCallback((event: React.TouchEvent) => {
-    event.preventDefault();
-    
-    if (event.touches.length === 0) {
-      // No more touches - treat as mouse up
-      const mouseEvent = {
-        ...event,
-        clientX: 0,
-        clientY: 0,
-        button: 0,
-        buttons: 0,
-        movementX: 0,
-        movementY: 0,
-        relatedTarget: null,
-        screenX: 0,
-        screenY: 0,
-        shiftKey: false,
-        detail: 0
-      } as unknown as React.MouseEvent;
-      
-      handleMouseUp(mouseEvent);
-    }
-  }, [handleMouseUp]);
+        handleMouseDown(mouseEvent);
+      }
+    },
+    [handleMouseDown]
+  );
+
+  const handleTouchMove = useCallback(
+    (event: React.TouchEvent) => {
+      event.preventDefault();
+
+      if (event.touches.length === 1) {
+        // Single touch - treat as mouse
+        const mouseEvent = {
+          ...event,
+          clientX: event.touches[0].clientX,
+          clientY: event.touches[0].clientY,
+          button: 0,
+          buttons: 1,
+          movementX: 0,
+          movementY: 0,
+          relatedTarget: null,
+          screenX: event.touches[0].screenX,
+          screenY: event.touches[0].screenY,
+          shiftKey: false,
+          detail: 0,
+        } as unknown as React.MouseEvent;
+
+        handleMouseMove(mouseEvent);
+      }
+    },
+    [handleMouseMove]
+  );
+
+  const handleTouchEnd = useCallback(
+    (event: React.TouchEvent) => {
+      event.preventDefault();
+
+      if (event.touches.length === 0) {
+        // No more touches - treat as mouse up
+        const mouseEvent = {
+          ...event,
+          clientX: 0,
+          clientY: 0,
+          button: 0,
+          buttons: 0,
+          movementX: 0,
+          movementY: 0,
+          relatedTarget: null,
+          screenX: 0,
+          screenY: 0,
+          shiftKey: false,
+          detail: 0,
+        } as unknown as React.MouseEvent;
+
+        handleMouseUp(mouseEvent);
+      }
+    },
+    [handleMouseUp]
+  );
 
   // Cleanup on unmount
   useEffect(() => {
@@ -299,7 +343,7 @@ export function useIntegratedMouseInteraction({
     handleWheel,
     handleTouchStart,
     handleTouchMove,
-    handleTouchEnd
+    handleTouchEnd,
   };
 }
 

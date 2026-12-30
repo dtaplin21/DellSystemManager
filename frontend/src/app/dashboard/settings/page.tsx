@@ -1,5 +1,5 @@
 'use client';
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
 import './settings.css';
@@ -9,27 +9,29 @@ import config from '@/lib/config';
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState('general');
   const [isLoading, setIsLoading] = useState(false);
-  
+
   // General Settings State
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [browserNotifications, setBrowserNotifications] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
   const [language, setLanguage] = useState('en');
-  
+
   // QC Settings State
   const [automaticQC, setAutomaticQC] = useState(true);
   const [qcThreshold, setQcThreshold] = useState(85);
   const [reportFrequency, setReportFrequency] = useState('weekly');
   const [alertLevel, setAlertLevel] = useState('high');
-  
+
   // Data Settings State
   const [dataRetention, setDataRetention] = useState(90);
   const [autoBackup, setAutoBackup] = useState(true);
   const [exportFormat, setExportFormat] = useState('csv');
-  
+
   // Automation Settings State
   const [autoCreateFromForms, setAutoCreateFromForms] = useState(false);
-  const [automationTriggerTiming, setAutomationTriggerTiming] = useState<'upload' | 'approval'>('approval');
+  const [automationTriggerTiming, setAutomationTriggerTiming] = useState<'upload' | 'approval'>(
+    'approval'
+  );
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
 
   // Helper function to make authenticated fetch requests
@@ -78,10 +80,12 @@ export default function SettingsPage() {
 
   const handleSave = async (section: string) => {
     setIsLoading(true);
-    
+
     // Simulate API call
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    
+    await new Promise(resolve => {
+      setTimeout(resolve, 1000);
+    });
+
     alert(`${section} settings saved successfully!`);
     setIsLoading(false);
   };
@@ -114,7 +118,7 @@ export default function SettingsPage() {
   };
 
   const ToggleSwitch = ({ active, onChange }: { active: boolean; onChange: () => void }) => (
-    <div 
+    <div
       className={`toggle-switch ${active ? 'active' : ''}`}
       onClick={onChange}
       role="switch"
@@ -128,10 +132,10 @@ export default function SettingsPage() {
         borderRadius: '12px',
         cursor: 'pointer',
         transition: 'background-color 0.3s',
-        flexShrink: 0
+        flexShrink: 0,
       }}
     >
-      <span 
+      <span
         style={{
           position: 'absolute',
           width: '20px',
@@ -141,7 +145,7 @@ export default function SettingsPage() {
           top: '2px',
           left: active ? '22px' : '2px',
           transition: 'left 0.3s',
-          boxShadow: '0 2px 4px rgba(0, 0, 0, 0.2)'
+          boxShadow: '0 2px 4px rgba(0, 0, 0, 0.2)',
         }}
       />
     </div>
@@ -159,31 +163,31 @@ export default function SettingsPage() {
 
         {/* Tabs */}
         <div className="settings-tabs">
-          <button 
+          <button
             className={`tab-button ${activeTab === 'general' ? 'active' : ''}`}
             onClick={() => setActiveTab('general')}
           >
             General
           </button>
-          <button 
+          <button
             className={`tab-button ${activeTab === 'qc' ? 'active' : ''}`}
             onClick={() => setActiveTab('qc')}
           >
             Quality Control
           </button>
-          <button 
+          <button
             className={`tab-button ${activeTab === 'data' ? 'active' : ''}`}
             onClick={() => setActiveTab('data')}
           >
             Data Management
           </button>
-          <button 
+          <button
             className={`tab-button ${activeTab === 'automation' ? 'active' : ''}`}
             onClick={() => setActiveTab('automation')}
           >
             Automation
           </button>
-          <button 
+          <button
             className={`tab-button ${activeTab === 'account' ? 'active' : ''}`}
             onClick={() => setActiveTab('account')}
           >
@@ -196,18 +200,22 @@ export default function SettingsPage() {
           <div className="settings-section">
             <div className="section-header">
               <h2 className="section-title">General Preferences</h2>
-              <p className="section-description">Configure general application settings and notifications</p>
+              <p className="section-description">
+                Configure general application settings and notifications
+              </p>
             </div>
             <div className="section-content">
               <div className="setting-item">
                 <div className="setting-info">
                   <h3 className="setting-label">Email Notifications</h3>
-                  <p className="setting-description">Receive email notifications for important updates</p>
+                  <p className="setting-description">
+                    Receive email notifications for important updates
+                  </p>
                 </div>
                 <div className="setting-control">
-                  <ToggleSwitch 
-                    active={emailNotifications} 
-                    onChange={() => setEmailNotifications(!emailNotifications)} 
+                  <ToggleSwitch
+                    active={emailNotifications}
+                    onChange={() => setEmailNotifications(!emailNotifications)}
                   />
                 </div>
               </div>
@@ -218,9 +226,9 @@ export default function SettingsPage() {
                   <p className="setting-description">Show desktop notifications in your browser</p>
                 </div>
                 <div className="setting-control">
-                  <ToggleSwitch 
-                    active={browserNotifications} 
-                    onChange={() => setBrowserNotifications(!browserNotifications)} 
+                  <ToggleSwitch
+                    active={browserNotifications}
+                    onChange={() => setBrowserNotifications(!browserNotifications)}
                   />
                 </div>
               </div>
@@ -231,10 +239,7 @@ export default function SettingsPage() {
                   <p className="setting-description">Use dark theme for the interface</p>
                 </div>
                 <div className="setting-control">
-                  <ToggleSwitch 
-                    active={darkMode} 
-                    onChange={() => setDarkMode(!darkMode)} 
-                  />
+                  <ToggleSwitch active={darkMode} onChange={() => setDarkMode(!darkMode)} />
                 </div>
               </div>
 
@@ -244,10 +249,10 @@ export default function SettingsPage() {
                   <p className="setting-description">Choose your preferred language</p>
                 </div>
                 <div className="setting-control">
-                  <select 
+                  <select
                     className="select-dropdown"
                     value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
+                    onChange={e => setLanguage(e.target.value)}
                   >
                     <option value="en">English</option>
                     <option value="es">Spanish</option>
@@ -258,13 +263,10 @@ export default function SettingsPage() {
               </div>
 
               <div className="section-actions">
-                <button 
-                  className="btn-secondary"
-                  onClick={() => handleReset('General')}
-                >
+                <button className="btn-secondary" onClick={() => handleReset('General')}>
                   Reset to Defaults
                 </button>
-                <button 
+                <button
                   className="btn-primary"
                   onClick={() => handleSave('General')}
                   disabled={isLoading}
@@ -281,7 +283,9 @@ export default function SettingsPage() {
           <div className="settings-section">
             <div className="section-header">
               <h2 className="section-title">Quality Control Settings</h2>
-              <p className="section-description">Configure QC automation and reporting preferences</p>
+              <p className="section-description">
+                Configure QC automation and reporting preferences
+              </p>
             </div>
             <div className="section-content">
               <div className="setting-item">
@@ -290,9 +294,9 @@ export default function SettingsPage() {
                   <p className="setting-description">Automatically analyze uploaded QC data</p>
                 </div>
                 <div className="setting-control">
-                  <ToggleSwitch 
-                    active={automaticQC} 
-                    onChange={() => setAutomaticQC(!automaticQC)} 
+                  <ToggleSwitch
+                    active={automaticQC}
+                    onChange={() => setAutomaticQC(!automaticQC)}
                   />
                 </div>
               </div>
@@ -300,7 +304,9 @@ export default function SettingsPage() {
               <div className="setting-item">
                 <div className="setting-info">
                   <h3 className="setting-label">QC Pass Threshold</h3>
-                  <p className="setting-description">Minimum score for automatic pass rating ({qcThreshold}%)</p>
+                  <p className="setting-description">
+                    Minimum score for automatic pass rating ({qcThreshold}%)
+                  </p>
                 </div>
                 <div className="setting-control">
                   <div className="slider-container">
@@ -309,7 +315,7 @@ export default function SettingsPage() {
                       min="70"
                       max="99"
                       value={qcThreshold}
-                      onChange={(e) => setQcThreshold(Number(e.target.value))}
+                      onChange={e => setQcThreshold(Number(e.target.value))}
                       className="slider"
                     />
                     <span className="slider-value">{qcThreshold}%</span>
@@ -323,10 +329,10 @@ export default function SettingsPage() {
                   <p className="setting-description">How often to generate automatic reports</p>
                 </div>
                 <div className="setting-control">
-                  <select 
+                  <select
                     className="select-dropdown"
                     value={reportFrequency}
-                    onChange={(e) => setReportFrequency(e.target.value)}
+                    onChange={e => setReportFrequency(e.target.value)}
                   >
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
@@ -342,10 +348,10 @@ export default function SettingsPage() {
                   <p className="setting-description">Minimum severity for QC alerts</p>
                 </div>
                 <div className="setting-control">
-                  <select 
+                  <select
                     className="select-dropdown"
                     value={alertLevel}
-                    onChange={(e) => setAlertLevel(e.target.value)}
+                    onChange={e => setAlertLevel(e.target.value)}
                   >
                     <option value="low">Low</option>
                     <option value="medium">Medium</option>
@@ -356,13 +362,10 @@ export default function SettingsPage() {
               </div>
 
               <div className="section-actions">
-                <button 
-                  className="btn-secondary"
-                  onClick={() => handleReset('QC')}
-                >
+                <button className="btn-secondary" onClick={() => handleReset('QC')}>
                   Reset to Defaults
                 </button>
-                <button 
+                <button
                   className="btn-primary"
                   onClick={() => handleSave('QC')}
                   disabled={isLoading}
@@ -385,7 +388,9 @@ export default function SettingsPage() {
               <div className="setting-item">
                 <div className="setting-info">
                   <h3 className="setting-label">Data Retention Period</h3>
-                  <p className="setting-description">How long to keep project data ({dataRetention} days)</p>
+                  <p className="setting-description">
+                    How long to keep project data ({dataRetention} days)
+                  </p>
                 </div>
                 <div className="setting-control">
                   <div className="slider-container">
@@ -395,7 +400,7 @@ export default function SettingsPage() {
                       max="365"
                       step="30"
                       value={dataRetention}
-                      onChange={(e) => setDataRetention(Number(e.target.value))}
+                      onChange={e => setDataRetention(Number(e.target.value))}
                       className="slider"
                     />
                     <span className="slider-value">{dataRetention} days</span>
@@ -409,10 +414,7 @@ export default function SettingsPage() {
                   <p className="setting-description">Automatically backup your data daily</p>
                 </div>
                 <div className="setting-control">
-                  <ToggleSwitch 
-                    active={autoBackup} 
-                    onChange={() => setAutoBackup(!autoBackup)} 
-                  />
+                  <ToggleSwitch active={autoBackup} onChange={() => setAutoBackup(!autoBackup)} />
                 </div>
               </div>
 
@@ -422,10 +424,10 @@ export default function SettingsPage() {
                   <p className="setting-description">Preferred format for data exports</p>
                 </div>
                 <div className="setting-control">
-                  <select 
+                  <select
                     className="select-dropdown"
                     value={exportFormat}
-                    onChange={(e) => setExportFormat(e.target.value)}
+                    onChange={e => setExportFormat(e.target.value)}
                   >
                     <option value="csv">CSV</option>
                     <option value="excel">Excel</option>
@@ -436,13 +438,10 @@ export default function SettingsPage() {
               </div>
 
               <div className="section-actions">
-                <button 
-                  className="btn-secondary"
-                  onClick={() => handleReset('Data')}
-                >
+                <button className="btn-secondary" onClick={() => handleReset('Data')}>
                   Reset to Defaults
                 </button>
-                <button 
+                <button
                   className="btn-primary"
                   onClick={() => handleSave('Data')}
                   disabled={isLoading}
@@ -459,7 +458,9 @@ export default function SettingsPage() {
           <div className="settings-section">
             <div className="section-header">
               <h2 className="section-title">Automation</h2>
-              <p className="section-description">Configure automated workflows and form processing</p>
+              <p className="section-description">
+                Configure automated workflows and form processing
+              </p>
             </div>
             <div className="section-content">
               <div className="setting-item">
@@ -470,24 +471,25 @@ export default function SettingsPage() {
                     <a href="/dashboard/forms" className="text-blue-600 hover:underline">
                       Mobile Forms Review page
                     </a>{' '}
-                    will automatically create panels, patches, or destructive tests in the panel layout.
-                    Only forms that create visual items (panel_placement, repairs, destructive) will trigger automation.
+                    will automatically create panels, patches, or destructive tests in the panel
+                    layout. Only forms that create visual items (panel_placement, repairs,
+                    destructive) will trigger automation.
                   </p>
                 </div>
                 <div className="setting-control">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                    <span 
-                      style={{ 
-                        fontSize: '0.875rem', 
+                    <span
+                      style={{
+                        fontSize: '0.875rem',
                         color: autoCreateFromForms ? '#0052cc' : '#6b7280',
                         fontWeight: 500,
-                        minWidth: '60px'
+                        minWidth: '60px',
                       }}
                     >
                       {autoCreateFromForms ? 'Enabled' : 'Disabled'}
                     </span>
-                    <ToggleSwitch 
-                      active={autoCreateFromForms} 
+                    <ToggleSwitch
+                      active={autoCreateFromForms}
                       onChange={async () => {
                         const newValue = !autoCreateFromForms;
                         setAutoCreateFromForms(newValue);
@@ -495,11 +497,14 @@ export default function SettingsPage() {
                         try {
                           const response = await makeAuthenticatedFetch('/api/settings', {
                             method: 'PUT',
-                            body: JSON.stringify({ autoCreateFromForms: newValue })
+                            body: JSON.stringify({ autoCreateFromForms: newValue }),
                           });
                           if (!response.ok) {
                             const errorData = await response.json().catch(() => ({}));
-                            throw new Error(errorData.error || `Failed to update settings: ${response.status} ${response.statusText}`);
+                            throw new Error(
+                              errorData.error ||
+                                `Failed to update settings: ${response.status} ${response.statusText}`
+                            );
                           }
                           const result = await response.json();
                           if (result.success) {
@@ -510,11 +515,13 @@ export default function SettingsPage() {
                         } catch (error) {
                           console.error('Error updating automation settings:', error);
                           setAutoCreateFromForms(!newValue); // Revert on error
-                          alert(`Failed to save automation settings: ${error instanceof Error ? error.message : 'Unknown error'}`);
+                          alert(
+                            `Failed to save automation settings: ${error instanceof Error ? error.message : 'Unknown error'}`
+                          );
                         } finally {
                           setIsLoadingSettings(false);
                         }
-                      }} 
+                      }}
                     />
                   </div>
                 </div>
@@ -526,26 +533,31 @@ export default function SettingsPage() {
                   <p className="setting-description">
                     Choose when automation should trigger:
                     <br />
-                    <strong>On Upload:</strong> Forms are automatically approved and automation triggers immediately when uploaded from mobile app.
+                    <strong>On Upload:</strong> Forms are automatically approved and automation
+                    triggers immediately when uploaded from mobile app.
                     <br />
-                    <strong>On Approval:</strong> Forms require manual approval before automation triggers. Use this if you want to review forms before they&apos;re processed.
+                    <strong>On Approval:</strong> Forms require manual approval before automation
+                    triggers. Use this if you want to review forms before they&apos;re processed.
                   </p>
                 </div>
                 <div className="setting-control">
                   <select
                     value={automationTriggerTiming}
-                    onChange={async (e) => {
+                    onChange={async e => {
                       const newValue = e.target.value as 'upload' | 'approval';
                       setAutomationTriggerTiming(newValue);
                       setIsLoadingSettings(true);
                       try {
                         const response = await makeAuthenticatedFetch('/api/settings', {
                           method: 'PUT',
-                          body: JSON.stringify({ automationTriggerTiming: newValue })
+                          body: JSON.stringify({ automationTriggerTiming: newValue }),
                         });
                         if (!response.ok) {
                           const errorData = await response.json().catch(() => ({}));
-                          throw new Error(errorData.error || `Failed to update settings: ${response.status} ${response.statusText}`);
+                          throw new Error(
+                            errorData.error ||
+                              `Failed to update settings: ${response.status} ${response.statusText}`
+                          );
                         }
                         const result = await response.json();
                         if (result.success) {
@@ -556,13 +568,20 @@ export default function SettingsPage() {
                       } catch (error) {
                         console.error('Error updating automation trigger timing:', error);
                         setAutomationTriggerTiming(automationTriggerTiming); // Revert on error
-                        alert(`Failed to save automation trigger timing: ${error instanceof Error ? error.message : 'Unknown error'}`);
+                        alert(
+                          `Failed to save automation trigger timing: ${error instanceof Error ? error.message : 'Unknown error'}`
+                        );
                       } finally {
                         setIsLoadingSettings(false);
                       }
                     }}
                     className="form-select"
-                    style={{ padding: '0.5rem', borderRadius: '4px', border: '1px solid #ccc', minWidth: '300px' }}
+                    style={{
+                      padding: '0.5rem',
+                      borderRadius: '4px',
+                      border: '1px solid #ccc',
+                      minWidth: '300px',
+                    }}
                     disabled={isLoadingSettings}
                   >
                     <option value="approval">On Approval (Manual Review Required)</option>
@@ -572,18 +591,21 @@ export default function SettingsPage() {
               </div>
 
               <div className="section-actions">
-                <button 
+                <button
                   className="btn-primary"
                   onClick={async () => {
                     setIsLoadingSettings(true);
                     try {
                       const response = await makeAuthenticatedFetch('/api/settings', {
                         method: 'PUT',
-                        body: JSON.stringify({ autoCreateFromForms })
+                        body: JSON.stringify({ autoCreateFromForms }),
                       });
                       if (!response.ok) {
                         const errorData = await response.json().catch(() => ({}));
-                        throw new Error(errorData.error || `Failed to update settings: ${response.status} ${response.statusText}`);
+                        throw new Error(
+                          errorData.error ||
+                            `Failed to update settings: ${response.status} ${response.statusText}`
+                        );
                       }
                       const result = await response.json();
                       if (result.success) {
@@ -593,7 +615,9 @@ export default function SettingsPage() {
                       }
                     } catch (error) {
                       console.error('Error saving automation settings:', error);
-                      alert(`Failed to save automation settings: ${error instanceof Error ? error.message : 'Unknown error'}`);
+                      alert(
+                        `Failed to save automation settings: ${error instanceof Error ? error.message : 'Unknown error'}`
+                      );
                     } finally {
                       setIsLoadingSettings(false);
                     }
@@ -617,33 +641,25 @@ export default function SettingsPage() {
             <div className="section-content">
               <div className="form-group">
                 <label className="form-label">Current Password</label>
-                <input 
-                  type="password" 
-                  className="form-input" 
+                <input
+                  type="password"
+                  className="form-input"
                   placeholder="Enter current password"
                 />
               </div>
-              
+
               <div className="form-group">
                 <label className="form-label">New Password</label>
-                <input 
-                  type="password" 
-                  className="form-input" 
-                  placeholder="Enter new password"
-                />
+                <input type="password" className="form-input" placeholder="Enter new password" />
               </div>
-              
+
               <div className="form-group">
                 <label className="form-label">Confirm New Password</label>
-                <input 
-                  type="password" 
-                  className="form-input" 
-                  placeholder="Confirm new password"
-                />
+                <input type="password" className="form-input" placeholder="Confirm new password" />
               </div>
 
               <div className="section-actions">
-                <button 
+                <button
                   className="btn-primary"
                   onClick={() => handleSave('Password')}
                   disabled={isLoading}
@@ -655,12 +671,10 @@ export default function SettingsPage() {
               <div className="danger-zone">
                 <h3 className="danger-title">Danger Zone</h3>
                 <p className="danger-description">
-                  Once you delete your account, there is no going back. This will permanently delete your account and all associated data.
+                  Once you delete your account, there is no going back. This will permanently delete
+                  your account and all associated data.
                 </p>
-                <button 
-                  className="btn-danger"
-                  onClick={handleDeleteAccount}
-                >
+                <button className="btn-danger" onClick={handleDeleteAccount}>
                   Delete Account
                 </button>
               </div>

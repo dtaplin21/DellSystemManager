@@ -5,7 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
 export interface NewProjectData {
@@ -64,7 +70,9 @@ export default function CreateProjectForm({ open, onClose, onCreate }: CreatePro
     });
   }
 
-  if (!open) return null;
+  if (!open) {
+    return null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
@@ -72,70 +80,82 @@ export default function CreateProjectForm({ open, onClose, onCreate }: CreatePro
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Create New Project</h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Label htmlFor="name" className="text-sm font-medium text-gray-700">Project Name *</Label>
-            <Input 
-              id="name" 
-              value={form.name} 
-              onChange={handleChange} 
+            <Label htmlFor="name" className="text-sm font-medium text-gray-700">
+              Project Name *
+            </Label>
+            <Input
+              id="name"
+              value={form.name}
+              onChange={handleChange}
               placeholder="Enter project name"
               className="mt-1"
-              required 
+              required
             />
           </div>
-          
+
           <div>
-            <Label htmlFor="client" className="text-sm font-medium text-gray-700">Client *</Label>
-            <Input 
-              id="client" 
-              value={form.client} 
-              onChange={handleChange} 
+            <Label htmlFor="client" className="text-sm font-medium text-gray-700">
+              Client *
+            </Label>
+            <Input
+              id="client"
+              value={form.client}
+              onChange={handleChange}
               placeholder="Enter client name"
               className="mt-1"
-              required 
+              required
             />
           </div>
-          
+
           <div>
-            <Label htmlFor="location" className="text-sm font-medium text-gray-700">Location *</Label>
-            <Input 
-              id="location" 
-              value={form.location} 
-              onChange={handleChange} 
+            <Label htmlFor="location" className="text-sm font-medium text-gray-700">
+              Location *
+            </Label>
+            <Input
+              id="location"
+              value={form.location}
+              onChange={handleChange}
               placeholder="Enter project location"
               className="mt-1"
-              required 
+              required
             />
           </div>
-          
+
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label htmlFor="startDate" className="text-sm font-medium text-gray-700">Start Date</Label>
-              <Input 
-                id="startDate" 
-                type="date" 
-                value={form.startDate} 
+              <Label htmlFor="startDate" className="text-sm font-medium text-gray-700">
+                Start Date
+              </Label>
+              <Input
+                id="startDate"
+                type="date"
+                value={form.startDate}
                 onChange={handleChange}
                 className="mt-1"
               />
             </div>
             <div>
-              <Label htmlFor="endDate" className="text-sm font-medium text-gray-700">End Date</Label>
-              <Input 
-                id="endDate" 
-                type="date" 
-                value={form.endDate} 
+              <Label htmlFor="endDate" className="text-sm font-medium text-gray-700">
+                End Date
+              </Label>
+              <Input
+                id="endDate"
+                type="date"
+                value={form.endDate}
                 onChange={handleChange}
                 className="mt-1"
               />
             </div>
           </div>
-          
+
           <div>
-            <Label htmlFor="status" className="text-sm font-medium text-gray-700">Status</Label>
-            <select 
+            <Label htmlFor="status" className="text-sm font-medium text-gray-700">
+              Status
+            </Label>
+            <select
               id="status"
-              value={form.status} 
-              onChange={(e) => handleSelectChange('status', e.target.value)}
+              value={form.status}
+              onChange={e => handleSelectChange('status', e.target.value)}
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
             >
               <option value="Active">Active</option>
@@ -144,33 +164,37 @@ export default function CreateProjectForm({ open, onClose, onCreate }: CreatePro
               <option value="Delayed">Delayed</option>
             </select>
           </div>
-          
+
           <div>
-            <Label htmlFor="progress" className="text-sm font-medium text-gray-700">Initial Progress (%)</Label>
-            <Input 
-              id="progress" 
-              type="number" 
-              min="0" 
-              max="100" 
-              value={form.progress} 
-              onChange={(e) => setForm({ ...form, progress: parseInt(e.target.value) || 0 })}
+            <Label htmlFor="progress" className="text-sm font-medium text-gray-700">
+              Initial Progress (%)
+            </Label>
+            <Input
+              id="progress"
+              type="number"
+              min="0"
+              max="100"
+              value={form.progress}
+              onChange={e => setForm({ ...form, progress: parseInt(e.target.value) || 0 })}
               placeholder="0"
               className="mt-1"
             />
           </div>
-          
+
           <div>
-            <Label htmlFor="description" className="text-sm font-medium text-gray-700">Description</Label>
-            <textarea 
-              id="description" 
-              value={form.description} 
+            <Label htmlFor="description" className="text-sm font-medium text-gray-700">
+              Description
+            </Label>
+            <textarea
+              id="description"
+              value={form.description}
               onChange={handleChange}
               placeholder="Enter project description (optional)"
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
               rows={3}
             />
           </div>
-          
+
           <div className="flex justify-end space-x-3 pt-4">
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel

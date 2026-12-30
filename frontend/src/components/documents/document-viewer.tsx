@@ -30,7 +30,9 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
   }, [isOpen, document]);
 
   const loadDocumentContent = async () => {
-    if (!document) return;
+    if (!document) {
+      return;
+    }
 
     setIsLoading(true);
     setError('');
@@ -48,19 +50,24 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
   };
 
   const handleDownload = async () => {
-    if (!document) return;
+    if (!document) {
+      return;
+    }
 
     try {
       // Use the download endpoint with download parameter
-      const response = await fetch(`${config.endpoints.documents(document.projectId)}/download/${document.id}?download=true`, {
-        headers: await getAuthHeaders(),
-        credentials: 'include',
-      });
-      
+      const response = await fetch(
+        `${config.endpoints.documents(document.projectId)}/download/${document.id}?download=true`,
+        {
+          headers: await getAuthHeaders(),
+          credentials: 'include',
+        }
+      );
+
       if (!response.ok) {
         throw new Error('Failed to download document');
       }
-      
+
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -108,16 +115,22 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
   };
 
   const formatFileSize = (size?: number) => {
-    if (!size) return 'Unknown size';
+    if (!size) {
+      return 'Unknown size';
+    }
     const bytes = size;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    if (bytes === 0) return '0 Bytes';
+    if (bytes === 0) {
+      return '0 Bytes';
+    }
     const i = Math.floor(Math.log(bytes) / Math.log(1024));
-    return Math.round(bytes / Math.pow(1024, i) * 100) / 100 + ' ' + sizes[i];
+    return `${Math.round((bytes / Math.pow(1024, i)) * 100) / 100} ${sizes[i]}`;
   };
 
   const renderFilePreview = () => {
-    if (!document) return null;
+    if (!document) {
+      return null;
+    }
 
     const fileExtension = document.name.split('.').pop()?.toLowerCase();
     const fileUrl = content; // content now contains the file URL
@@ -131,41 +144,31 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
             title={document.name}
           />
         );
-      
+
       case 'xlsx':
       case 'xls':
         return (
           <div className="w-full h-full flex items-center justify-center bg-gray-50">
             <div className="text-center">
               <FileSpreadsheet className="h-16 w-16 text-green-500 mx-auto mb-4" />
-              <p className="text-gray-600 mb-2">Excel files cannot be previewed directly in the browser.</p>
+              <p className="text-gray-600 mb-2">
+                Excel files cannot be previewed directly in the browser.
+              </p>
               <p className="text-sm text-gray-500">Click the Download button to view this file.</p>
             </div>
           </div>
         );
-      
+
       case 'png':
       case 'jpg':
       case 'jpeg':
       case 'gif':
-        return (
-          <Image
-            src={fileUrl}
-            alt={document.name}
-            className="w-full h-full object-contain"
-          />
-        );
-      
+        return <Image src={fileUrl} alt={document.name} className="w-full h-full object-contain" />;
+
       case 'txt':
       case 'csv':
-        return (
-          <iframe
-            src={fileUrl}
-            className="w-full h-full"
-            title={document.name}
-          />
-        );
-      
+        return <iframe src={fileUrl} className="w-full h-full" title={document.name} />;
+
       default:
         return (
           <div className="w-full h-full flex items-center justify-center bg-gray-50">
@@ -179,7 +182,9 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
     }
   };
 
-  if (!document) return null;
+  if (!document) {
+    return null;
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -200,19 +205,11 @@ export default function DocumentViewer({ document, isOpen, onClose }: DocumentVi
               </div>
             </div>
             <div className="flex items-center space-x-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleDownload}
-              >
+              <Button variant="outline" size="sm" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" />
                 Download
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onClose}
-              >
+              <Button variant="ghost" size="sm" onClick={onClose}>
                 <X className="h-4 w-4" />
               </Button>
             </div>

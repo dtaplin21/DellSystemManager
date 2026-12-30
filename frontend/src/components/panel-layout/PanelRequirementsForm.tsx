@@ -6,16 +6,22 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
-import { 
-  FileText, 
-  Package, 
-  Ruler, 
-  Settings, 
-  MapPin, 
-  Save, 
+import {
+  FileText,
+  Package,
+  Ruler,
+  Settings,
+  MapPin,
+  Save,
   RefreshCw,
   CheckCircle,
   AlertCircle,
@@ -24,18 +30,18 @@ import {
   Download,
   Info,
   Target,
-  XCircle
+  XCircle,
 } from 'lucide-react';
-import { 
-  getPanelRequirements, 
-  savePanelRequirements, 
+import {
+  getPanelRequirements,
+  savePanelRequirements,
   updatePanelRequirements,
   getPanelRequirementsAnalysis,
   uploadDocument,
   fetchDocuments,
   downloadDocument,
   automateLayout,
-  analyzeDocumentsForPanelRequirements
+  analyzeDocumentsForPanelRequirements,
 } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { EnhancedAnalysisDisplay } from '@/components/ai-document-analysis/EnhancedAnalysisDisplay';
@@ -100,7 +106,12 @@ interface ProjectDocument {
   uploadedBy: string;
 }
 
-export default function PanelRequirementsForm({ projectId, documents: propDocuments, onRequirementsChange, onLayoutGenerated }: PanelRequirementsFormProps) {
+export default function PanelRequirementsForm({
+  projectId,
+  documents: propDocuments,
+  onRequirementsChange,
+  onLayoutGenerated,
+}: PanelRequirementsFormProps) {
   const { toast } = useToast();
   const [requirements, setRequirements] = useState<PanelRequirements>({});
   const [confidence, setConfidence] = useState(0);
@@ -135,13 +146,13 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
       if (response.success) {
         setRequirements(response.requirements || {});
         setConfidence(response.confidence || 0);
-        
+
         // Load analysis
         const analysisResponse = await getPanelRequirementsAnalysis(projectId);
         if (analysisResponse.success) {
           setAnalysis(analysisResponse.analysis);
         }
-        
+
         if (onRequirementsChange) {
           onRequirementsChange(response.requirements, response.confidence);
         }
@@ -191,7 +202,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
-    if (!files) return;
+    if (!files) {
+      return;
+    }
 
     setUploading(true);
     try {
@@ -199,11 +212,11 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
         const file = files[i];
         await uploadDocument(projectId, file);
       }
-      
+
       // Refresh documents list
       const updatedDocuments = await fetchDocuments(projectId);
       setDocuments(updatedDocuments);
-      
+
       toast({
         title: 'Success',
         description: 'Documents uploaded successfully',
@@ -255,16 +268,19 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
     try {
       console.log('🚀 Starting AI layout generation with requirements:', requirements);
       console.log('🎯 AI Analysis result available:', aiAnalysisResult);
-      
+
       // Extract panels from AI analysis if available
       let panelsToUse = [];
       if (aiAnalysisResult && aiAnalysisResult.panelSpecifications) {
-        console.log('📋 Using extracted panels from AI analysis:', aiAnalysisResult.panelSpecifications);
+        console.log(
+          '📋 Using extracted panels from AI analysis:',
+          aiAnalysisResult.panelSpecifications
+        );
         panelsToUse = aiAnalysisResult.panelSpecifications;
       } else {
         console.log('⚠️ No AI analysis panels available, using empty array');
       }
-      
+
       const result = await automateLayout(
         projectId,
         panelsToUse, // Use extracted panels from AI analysis
@@ -272,7 +288,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
       );
 
       console.log('🎯 AI layout generation result:', result);
-      
+
       // Log detailed results
       if (result.success) {
         console.log('✅ Layout Generation Summary:', {
@@ -283,10 +299,10 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
           totalPanels: result.summary?.totalPanels || 0,
           totalArea: result.summary?.totalArea || 0,
           estimatedCost: result.summary?.estimatedCost || 0,
-          layoutType: result.summary?.layoutType || 'Unknown'
+          layoutType: result.summary?.layoutType || 'Unknown',
         });
       }
-      
+
       if (onLayoutGenerated) {
         onLayoutGenerated(result);
       }
@@ -296,7 +312,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
         const panelCount = summary.totalPanels || result.actions?.length || 0;
         const area = summary.totalArea || 0;
         const cost = summary.estimatedCost || 0;
-        
+
         toast({
           title: 'Success',
           description: `Panel layout generated successfully! ${panelCount} panels, ${area.toLocaleString()} sq ft, $${cost.toLocaleString()} estimated cost. ${result.status === 'partial' ? '(Partial completion - some optimizations applied)' : ''}`,
@@ -338,9 +354,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
     setAiAnalyzing(true);
     try {
       console.log('🤖 Starting AI analysis of documents:', selectedDocumentsForAnalysis);
-      
+
       // Get the selected documents
-      const documentsToAnalyze = documents.filter(doc => 
+      const documentsToAnalyze = documents.filter(doc =>
         selectedDocumentsForAnalysis.includes(doc.id)
       );
 
@@ -354,7 +370,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
       });
 
       const result = await analyzeDocumentsForPanelRequirements(projectId, documentsToAnalyze);
-      
+
       console.log('✅ AI analysis result:', result);
 
       if (result.success) {
@@ -362,7 +378,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
         setRequirements(result.requirements);
         setConfidence(result.confidence);
         setAiAnalysisResult(result.analysis);
-        
+
         // Update parent component
         if (onRequirementsChange) {
           onRequirementsChange(result.requirements, result.confidence);
@@ -374,17 +390,21 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
         });
 
         // Show missing requirements if any
-        if (result.missingRequirements && 
-            Object.keys(result.missingRequirements).some(key => 
-              Array.isArray(result.missingRequirements[key]) && 
+        if (
+          result.missingRequirements &&
+          Object.keys(result.missingRequirements).some(
+            key =>
+              Array.isArray(result.missingRequirements[key]) &&
               result.missingRequirements[key].length > 0
-            )) {
+          )
+        ) {
           toast({
             title: 'Missing Information Detected',
-            description: 'Some requirements could not be extracted. Please review and complete manually.',
+            description:
+              'Some requirements could not be extracted. Please review and complete manually.',
             variant: 'destructive',
           });
-          
+
           // Log detailed missing requirements for debugging
           console.log('🔍 Missing Requirements Details:', result.missingRequirements);
           console.log('🔍 AI Analysis Result:', result.analysis);
@@ -409,21 +429,18 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
   };
 
   const toggleDocumentSelection = (documentId: string) => {
-    setSelectedDocumentsForAnalysis(prev => 
-      prev.includes(documentId)
-        ? prev.filter(id => id !== documentId)
-        : [...prev, documentId]
+    setSelectedDocumentsForAnalysis(prev =>
+      prev.includes(documentId) ? prev.filter(id => id !== documentId) : [...prev, documentId]
     );
   };
-
 
   const updateField = (section: keyof PanelRequirements, field: string, value: any) => {
     setRequirements(prev => ({
       ...prev,
       [section]: {
         ...prev[section],
-        [field]: value
-      }
+        [field]: value,
+      },
     }));
   };
 
@@ -438,14 +455,22 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
   ];
 
   const getStatusColor = (confidence: number) => {
-    if (confidence >= 50) return 'text-green-600';
-    if (confidence >= 30) return 'text-yellow-600';
+    if (confidence >= 50) {
+      return 'text-green-600';
+    }
+    if (confidence >= 30) {
+      return 'text-yellow-600';
+    }
     return 'text-red-600';
   };
 
   const getStatusIcon = (confidence: number) => {
-    if (confidence >= 50) return <CheckCircle className="h-4 w-4" />;
-    if (confidence >= 30) return <AlertCircle className="h-4 w-4" />;
+    if (confidence >= 50) {
+      return <CheckCircle className="h-4 w-4" />;
+    }
+    if (confidence >= 30) {
+      return <AlertCircle className="h-4 w-4" />;
+    }
     return <XCircle className="h-4 w-4" />;
   };
 
@@ -482,7 +507,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
               </CardTitle>
               <div className="flex items-center space-x-2">
                 <span className="text-sm text-gray-600">Confidence:</span>
-                <span className={`text-lg font-semibold ${getStatusColor(confidence)} flex items-center`}>
+                <span
+                  className={`text-lg font-semibold ${getStatusColor(confidence)} flex items-center`}
+                >
                   {getStatusIcon(confidence)}
                   <span className="ml-1">{confidence}%</span>
                 </span>
@@ -490,8 +517,8 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
               </div>
             </div>
             <div className="flex items-center space-x-2">
-              <Button 
-                onClick={saveRequirements} 
+              <Button
+                onClick={saveRequirements}
                 disabled={saving}
                 variant="outline"
                 className="flex items-center space-x-2"
@@ -503,7 +530,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                 )}
                 <span>{saving ? 'Saving...' : 'Save Requirements'}</span>
               </Button>
-              <Button 
+              <Button
                 onClick={handleGenerateLayout}
                 disabled={generating || confidence < 30}
                 className="flex items-center space-x-2 bg-green-600 hover:bg-green-700"
@@ -522,7 +549,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
 
       {/* Tab Navigation */}
       <div className="flex space-x-1 bg-gray-100 p-1 rounded-lg">
-        {tabs.map((tab) => {
+        {tabs.map(tab => {
           const Icon = tab.icon;
           return (
             <button
@@ -591,8 +618,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <div>
                     <h4 className="font-semibold text-blue-900">How AI Analysis Works</h4>
                     <p className="text-sm text-blue-700 mt-1">
-                      Select documents below and click &quot;Analyze Documents&quot; to automatically extract panel requirements. 
-                      The AI will analyze your documents and populate the form fields with extracted information.
+                      Select documents below and click &quot;Analyze Documents&quot; to
+                      automatically extract panel requirements. The AI will analyze your documents
+                      and populate the form fields with extracted information.
                     </p>
                   </div>
                 </div>
@@ -622,7 +650,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   )}
                 </div>
                 <div className="grid gap-3">
-                  {documents.map((doc) => (
+                  {documents.map(doc => (
                     <div
                       key={doc.id}
                       className={`flex items-center space-x-3 p-3 border rounded-lg cursor-pointer transition-colors ${
@@ -669,16 +697,17 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     <div className="text-center py-6 text-gray-500 bg-gray-50 rounded-lg border-2 border-dashed border-gray-200">
                       <FileText className="h-8 w-8 mx-auto mb-2 text-gray-300" />
                       <p className="font-medium">Select documents to analyze</p>
-                      <p className="text-sm">Choose one or more documents from the list above to get started with AI analysis.</p>
+                      <p className="text-sm">
+                        Choose one or more documents from the list above to get started with AI
+                        analysis.
+                      </p>
                     </div>
                   ) : null}
                 </div>
               </div>
 
               {/* AI Analysis Results */}
-              {aiAnalysisResult && (
-                <EnhancedAnalysisDisplay analysisResult={aiAnalysisResult} />
-              )}
+              {aiAnalysisResult && <EnhancedAnalysisDisplay analysisResult={aiAnalysisResult} />}
 
               {/* Confidence Indicator */}
               {confidence > 0 && (
@@ -691,12 +720,11 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     </span>
                   </div>
                   <p className="text-sm text-gray-600">
-                    {confidence >= 50 
+                    {confidence >= 50
                       ? 'High confidence - Requirements extracted successfully'
-                      : confidence >= 30 
+                      : confidence >= 30
                         ? 'Medium confidence - Some requirements may need manual review'
-                        : 'Low confidence - Please review and complete requirements manually'
-                    }
+                        : 'Low confidence - Please review and complete requirements manually'}
                   </p>
                 </div>
               )}
@@ -713,7 +741,13 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     id="panelCount"
                     type="number"
                     value={requirements.panelSpecifications?.panelCount || ''}
-                    onChange={(e) => updateField('panelSpecifications', 'panelCount', parseInt(e.target.value) || undefined)}
+                    onChange={e =>
+                      updateField(
+                        'panelSpecifications',
+                        'panelCount',
+                        parseInt(e.target.value) || undefined
+                      )
+                    }
                     placeholder="e.g., 24"
                   />
                 </div>
@@ -722,7 +756,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Input
                     id="dimensions"
                     value={requirements.panelSpecifications?.dimensions || ''}
-                    onChange={(e) => updateField('panelSpecifications', 'dimensions', e.target.value)}
+                    onChange={e => updateField('panelSpecifications', 'dimensions', e.target.value)}
                     placeholder="e.g., 20ft x 100ft"
                   />
                 </div>
@@ -731,7 +765,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Textarea
                     id="materials"
                     value={requirements.panelSpecifications?.materials || ''}
-                    onChange={(e) => updateField('panelSpecifications', 'materials', e.target.value)}
+                    onChange={e => updateField('panelSpecifications', 'materials', e.target.value)}
                     placeholder="Describe the materials used for panels..."
                     rows={3}
                   />
@@ -749,7 +783,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Input
                     id="primaryMaterial"
                     value={requirements.materialRequirements?.primaryMaterial || ''}
-                    onChange={(e) => updateField('materialRequirements', 'primaryMaterial', e.target.value)}
+                    onChange={e =>
+                      updateField('materialRequirements', 'primaryMaterial', e.target.value)
+                    }
                     placeholder="e.g., HDPE Geomembrane"
                   />
                 </div>
@@ -758,7 +794,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Input
                     id="thickness"
                     value={requirements.materialRequirements?.thickness || ''}
-                    onChange={(e) => updateField('materialRequirements', 'thickness', e.target.value)}
+                    onChange={e => updateField('materialRequirements', 'thickness', e.target.value)}
                     placeholder="e.g., 60 mil"
                   />
                 </div>
@@ -767,7 +803,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Textarea
                     id="seamRequirements"
                     value={requirements.materialRequirements?.seamRequirements || ''}
-                    onChange={(e) => updateField('materialRequirements', 'seamRequirements', e.target.value)}
+                    onChange={e =>
+                      updateField('materialRequirements', 'seamRequirements', e.target.value)
+                    }
                     placeholder="Describe seam requirements and methods..."
                     rows={3}
                   />
@@ -777,7 +815,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Input
                     id="secondaryMaterial"
                     value={requirements.materialRequirements?.secondaryMaterial || ''}
-                    onChange={(e) => updateField('materialRequirements', 'secondaryMaterial', e.target.value)}
+                    onChange={e =>
+                      updateField('materialRequirements', 'secondaryMaterial', e.target.value)
+                    }
                     placeholder="e.g., Geotextile backing"
                   />
                 </div>
@@ -795,11 +835,15 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     <Input
                       id="rollDimensions"
                       value={requirements.rollInventory?.rolls?.[0]?.dimensions || ''}
-                      onChange={(e) => updateField('rollInventory', 'rolls', [{
-                        id: '1',
-                        dimensions: e.target.value,
-                        quantity: requirements.rollInventory?.rolls?.[0]?.quantity || 1
-                      }])}
+                      onChange={e =>
+                        updateField('rollInventory', 'rolls', [
+                          {
+                            id: '1',
+                            dimensions: e.target.value,
+                            quantity: requirements.rollInventory?.rolls?.[0]?.quantity || 1,
+                          },
+                        ])
+                      }
                       placeholder="e.g., 20ft x 100ft"
                     />
                   </div>
@@ -809,11 +853,15 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                       id="rollQuantity"
                       type="number"
                       value={requirements.rollInventory?.rolls?.[0]?.quantity || ''}
-                      onChange={(e) => updateField('rollInventory', 'rolls', [{
-                        id: '1',
-                        dimensions: requirements.rollInventory?.rolls?.[0]?.dimensions || '',
-                        quantity: parseInt(e.target.value) || 0
-                      }])}
+                      onChange={e =>
+                        updateField('rollInventory', 'rolls', [
+                          {
+                            id: '1',
+                            dimensions: requirements.rollInventory?.rolls?.[0]?.dimensions || '',
+                            quantity: parseInt(e.target.value) || 0,
+                          },
+                        ])
+                      }
                       placeholder="e.g., 10"
                     />
                   </div>
@@ -823,7 +871,13 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                       id="totalQuantity"
                       type="number"
                       value={requirements.rollInventory?.totalQuantity || ''}
-                      onChange={(e) => updateField('rollInventory', 'totalQuantity', parseInt(e.target.value) || undefined)}
+                      onChange={e =>
+                        updateField(
+                          'rollInventory',
+                          'totalQuantity',
+                          parseInt(e.target.value) || undefined
+                        )
+                      }
                       placeholder="e.g., 100"
                     />
                   </div>
@@ -841,7 +895,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Textarea
                     id="requirements"
                     value={requirements.installationNotes?.requirements || ''}
-                    onChange={(e) => updateField('installationNotes', 'requirements', e.target.value)}
+                    onChange={e => updateField('installationNotes', 'requirements', e.target.value)}
                     placeholder="Describe specific installation requirements..."
                     rows={3}
                   />
@@ -851,7 +905,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Textarea
                     id="constraints"
                     value={requirements.installationNotes?.constraints || ''}
-                    onChange={(e) => updateField('installationNotes', 'constraints', e.target.value)}
+                    onChange={e => updateField('installationNotes', 'constraints', e.target.value)}
                     placeholder="Describe any constraints or limitations..."
                     rows={3}
                   />
@@ -861,7 +915,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Textarea
                     id="notes"
                     value={requirements.installationNotes?.notes || ''}
-                    onChange={(e) => updateField('installationNotes', 'notes', e.target.value)}
+                    onChange={e => updateField('installationNotes', 'notes', e.target.value)}
                     placeholder="Any additional notes or special considerations..."
                     rows={3}
                   />
@@ -880,7 +934,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     id="siteWidth"
                     type="number"
                     value={requirements.siteDimensions?.width || ''}
-                    onChange={(e) => updateField('siteDimensions', 'width', parseInt(e.target.value) || undefined)}
+                    onChange={e =>
+                      updateField('siteDimensions', 'width', parseInt(e.target.value) || undefined)
+                    }
                     placeholder="e.g., 400"
                   />
                 </div>
@@ -890,7 +946,9 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     id="siteLength"
                     type="number"
                     value={requirements.siteDimensions?.length || ''}
-                    onChange={(e) => updateField('siteDimensions', 'length', parseInt(e.target.value) || undefined)}
+                    onChange={e =>
+                      updateField('siteDimensions', 'length', parseInt(e.target.value) || undefined)
+                    }
                     placeholder="e.g., 400"
                   />
                 </div>
@@ -898,7 +956,7 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <Label htmlFor="terrainType">Terrain Type</Label>
                   <Select
                     value={requirements.siteDimensions?.terrainType || ''}
-                    onValueChange={(value) => updateField('siteDimensions', 'terrainType', value)}
+                    onValueChange={value => updateField('siteDimensions', 'terrainType', value)}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select terrain type" />
@@ -918,14 +976,15 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
           {activeTab === 'documents' && (
             <div className="space-y-4">
               <h3 className="text-lg font-semibold">Project Documents</h3>
-              
+
               {/* Upload Section */}
               <div className="border-2 border-dashed border-gray-300 rounded-lg p-6">
                 <div className="text-center">
                   <Upload className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <h4 className="text-lg font-medium text-gray-900 mb-2">Upload Documents</h4>
                   <p className="text-sm text-gray-600 mb-4">
-                    Upload panel specifications, material data, site plans, and other relevant documents
+                    Upload panel specifications, material data, site plans, and other relevant
+                    documents
                   </p>
                   <Input
                     type="file"
@@ -956,8 +1015,11 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
               {/* Documents List */}
               <div className="space-y-2">
                 <h4 className="font-semibold">Uploaded Documents</h4>
-                {documents.map((doc) => (
-                  <div key={doc.id} className="flex items-center justify-between p-3 border rounded-lg">
+                {documents.map(doc => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center justify-between p-3 border rounded-lg"
+                  >
                     <div className="flex items-center space-x-3">
                       <FileText className="h-5 w-5 text-gray-400" />
                       <div>
@@ -1001,7 +1063,8 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
               <Alert>
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  Additional information is needed for accurate panel generation. Please complete the missing fields above.
+                  Additional information is needed for accurate panel generation. Please complete
+                  the missing fields above.
                 </AlertDescription>
               </Alert>
             )}
@@ -1047,16 +1110,26 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                   <pre className="text-xs overflow-auto max-h-40">
                     {(() => {
                       // Check if there are actually missing requirements
-                      const hasMissingRequirements = aiAnalysisResult && 
-                        (aiAnalysisResult.panelSpecifications?.length === 0 || 
-                         Object.keys(aiAnalysisResult).some(key => 
-                           Array.isArray(aiAnalysisResult[key]) && aiAnalysisResult[key].length === 0
-                         ));
-                      
+                      const hasMissingRequirements =
+                        aiAnalysisResult &&
+                        (aiAnalysisResult.panelSpecifications?.length === 0 ||
+                          Object.keys(aiAnalysisResult).some(
+                            key =>
+                              Array.isArray(aiAnalysisResult[key]) &&
+                              aiAnalysisResult[key].length === 0
+                          ));
+
                       if (!hasMissingRequirements) {
-                        return JSON.stringify({ message: "No missing requirements detected - all essential data has been extracted successfully!" }, null, 2);
+                        return JSON.stringify(
+                          {
+                            message:
+                              'No missing requirements detected - all essential data has been extracted successfully!',
+                          },
+                          null,
+                          2
+                        );
                       }
-                      
+
                       return JSON.stringify(aiAnalysisResult, null, 2);
                     })()}
                   </pre>
@@ -1071,16 +1144,20 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
                     <strong>Overall Confidence:</strong> {confidence}%
                   </p>
                   <p className="text-sm">
-                    <strong>Panel Specifications:</strong> {requirements.panelSpecifications?.panelSpecifications?.length || 0} found
+                    <strong>Panel Specifications:</strong>{' '}
+                    {requirements.panelSpecifications?.panelSpecifications?.length || 0} found
                   </p>
                   <p className="text-sm">
-                    <strong>Roll Information:</strong> {requirements.panelSpecifications?.rollNumbers?.length || 0} found
+                    <strong>Roll Information:</strong>{' '}
+                    {requirements.panelSpecifications?.rollNumbers?.length || 0} found
                   </p>
                   <p className="text-sm">
-                    <strong>Material Requirements:</strong> {requirements.materialRequirements ? 'Found' : 'Missing'}
+                    <strong>Material Requirements:</strong>{' '}
+                    {requirements.materialRequirements ? 'Found' : 'Missing'}
                   </p>
                   <p className="text-sm">
-                    <strong>Site Constraints:</strong> {requirements.siteDimensions ? 'Found' : 'Missing'}
+                    <strong>Site Constraints:</strong>{' '}
+                    {requirements.siteDimensions ? 'Found' : 'Missing'}
                   </p>
                 </div>
               </div>
@@ -1090,4 +1167,4 @@ export default function PanelRequirementsForm({ projectId, documents: propDocume
       )}
     </div>
   );
-} 
+}

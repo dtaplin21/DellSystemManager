@@ -18,12 +18,16 @@ export function SimplePanelLayout({ projectId }: SimplePanelLayoutProps) {
     selectPanel,
     panels,
     canvas,
-    selectedPanelId
+    selectedPanelId,
   } = usePanelSystem(projectId);
-  
-  if (isLoading) return <div>Loading...</div>;
-  if (error) return <div>Error: {error}</div>;
-  
+
+  if (isLoading) {
+    return <div>Loading...</div>;
+  }
+  if (error) {
+    return <div>Error: {error}</div>;
+  }
+
   return (
     <div style={{ width: '100%', height: '100vh' }}>
       <SimpleCanvas

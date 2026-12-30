@@ -3,14 +3,14 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 export interface UseZoomPanOptions {
-  worldWidth: number;      // world units (ft)
-  worldHeight: number;     // world units (ft)
-  viewportWidth: number;   // px
-  viewportHeight: number;  // px
-  minScale?: number;       // computed by fitToExtent() if not provided
-  maxScale?: number;       // default 8
+  worldWidth: number; // world units (ft)
+  worldHeight: number; // world units (ft)
+  viewportWidth: number; // px
+  viewportHeight: number; // px
+  minScale?: number; // computed by fitToExtent() if not provided
+  maxScale?: number; // default 8
   initialFit?: 'extent' | 'none';
-  marginPct?: number;      // extra border on fit (e.g., 0.05 = 5%)
+  marginPct?: number; // extra border on fit (e.g., 0.05 = 5%)
 }
 
 export interface ZoomPanApi {
@@ -35,8 +35,8 @@ export interface ZoomPanApi {
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export function useZoomPan(opts?: UseZoomPanOptions): any {
-  const defaultVw = typeof window !== 'undefined' ? window.innerWidth : 1200
-  const defaultVh = typeof window !== 'undefined' ? window.innerHeight : 800
+  const defaultVw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const defaultVh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const {
     worldWidth = defaultVw,
     worldHeight = defaultVh,
@@ -45,7 +45,7 @@ export function useZoomPan(opts?: UseZoomPanOptions): any {
     maxScale = 8,
     initialFit = 'extent',
     marginPct = 0.06,
-  } = (opts || {} as UseZoomPanOptions);
+  } = opts || ({} as UseZoomPanOptions);
 
   const [vw, setVw] = useState(viewportWidth);
   const [vh, setVh] = useState(viewportHeight);
@@ -66,19 +66,22 @@ export function useZoomPan(opts?: UseZoomPanOptions): any {
     return Math.min(fitW, fitH);
   }, [vw, vh, worldWidth, worldHeight, marginPct]);
 
-  const constrain = useCallback((nx: number, ny: number, s: number) => {
-    const overscroll = 10; // px
-    const worldScreenW = worldWidth * s;
-    const worldScreenH = worldHeight * s;
-    const minX = vw - worldScreenW - overscroll;
-    const maxX = overscroll;
-    const minY = vh - worldScreenH - overscroll;
-    const maxY = overscroll;
-    return {
-      x: clamp(nx, Math.min(minX, maxX), Math.max(minX, maxX)),
-      y: clamp(ny, Math.min(minY, maxY), Math.max(minY, maxY)),
-    };
-  }, [vw, vh, worldWidth, worldHeight]);
+  const constrain = useCallback(
+    (nx: number, ny: number, s: number) => {
+      const overscroll = 10; // px
+      const worldScreenW = worldWidth * s;
+      const worldScreenH = worldHeight * s;
+      const minX = vw - worldScreenW - overscroll;
+      const maxX = overscroll;
+      const minY = vh - worldScreenH - overscroll;
+      const maxY = overscroll;
+      return {
+        x: clamp(nx, Math.min(minX, maxX), Math.max(minX, maxX)),
+        y: clamp(ny, Math.min(minY, maxY), Math.max(minY, maxY)),
+      };
+    },
+    [vw, vh, worldWidth, worldHeight]
+  );
 
   const fitToExtent = useCallback(() => {
     const s = minScale;
@@ -92,59 +95,97 @@ export function useZoomPan(opts?: UseZoomPanOptions): any {
     setY(c.y);
   }, [minScale, vw, vh, worldWidth, worldHeight, constrain]);
 
-  const toWorld = useCallback(({ x: sx, y: sy }: { x: number; y: number }) => ({ x: (sx - x) / scale, y: (sy - y) / scale }), [x, y, scale]);
-  const toScreen = useCallback(({ x: wx, y: wy }: { x: number; y: number }) => ({ x: wx * scale + x, y: wy * scale + y }), [x, y, scale]);
+  const toWorld = useCallback(
+    ({ x: sx, y: sy }: { x: number; y: number }) => ({ x: (sx - x) / scale, y: (sy - y) / scale }),
+    [x, y, scale]
+  );
+  const toScreen = useCallback(
+    ({ x: wx, y: wy }: { x: number; y: number }) => ({ x: wx * scale + x, y: wy * scale + y }),
+    [x, y, scale]
+  );
 
-  const setScaleToCursor = useCallback((factor: number, cursor: { x: number; y: number }) => {
-    const ns = clamp(scale * factor, minScale, maxScale);
-    if (ns === scale) return;
-    const wx = (cursor.x - x) / scale;
-    const wy = (cursor.y - y) / scale;
-    const nx = cursor.x - wx * ns;
-    const ny = cursor.y - wy * ns;
-    const c = constrain(nx, ny, ns);
-    setScale(ns);
-    setX(c.x);
-    setY(c.y);
-  }, [scale, x, y, minScale, maxScale, constrain]);
+  const setScaleToCursor = useCallback(
+    (factor: number, cursor: { x: number; y: number }) => {
+      const ns = clamp(scale * factor, minScale, maxScale);
+      if (ns === scale) {
+        return;
+      }
+      const wx = (cursor.x - x) / scale;
+      const wy = (cursor.y - y) / scale;
+      const nx = cursor.x - wx * ns;
+      const ny = cursor.y - wy * ns;
+      const c = constrain(nx, ny, ns);
+      setScale(ns);
+      setX(c.x);
+      setY(c.y);
+    },
+    [scale, x, y, minScale, maxScale, constrain]
+  );
 
-  const onWheel = useCallback((evt: any) => {
-    evt.evt?.preventDefault?.();
-    const deltaY = evt.evt?.deltaY ?? 0;
-    const zoomFactor = Math.pow(1.0015, -deltaY);
-    const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: vw / 2, y: vh / 2 };
-    setScaleToCursor(zoomFactor, pointer);
-  }, [setScaleToCursor, vw, vh]);
+  const onWheel = useCallback(
+    (evt: any) => {
+      evt.evt?.preventDefault?.();
+      const deltaY = evt.evt?.deltaY ?? 0;
+      const zoomFactor = Math.pow(1.0015, -deltaY);
+      const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: vw / 2, y: vh / 2 };
+      setScaleToCursor(zoomFactor, pointer);
+    },
+    [setScaleToCursor, vw, vh]
+  );
 
-  const onDoubleClick = useCallback((evt: any) => {
-    const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: vw / 2, y: vh / 2 };
-    setScaleToCursor(1.2, pointer);
-  }, [setScaleToCursor, vw, vh]);
+  const onDoubleClick = useCallback(
+    (evt: any) => {
+      const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: vw / 2, y: vh / 2 };
+      setScaleToCursor(1.2, pointer);
+    },
+    [setScaleToCursor, vw, vh]
+  );
 
-  const onDragStart = useCallback((evt: any) => {
-    isDraggingRef.current = true;
-    const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: 0, y: 0 };
-    dragOriginRef.current = { x: pointer.x, y: pointer.y };
-    stageOriginRef.current = { x, y };
-  }, [x, y]);
+  const onDragStart = useCallback(
+    (evt: any) => {
+      isDraggingRef.current = true;
+      const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: 0, y: 0 };
+      dragOriginRef.current = { x: pointer.x, y: pointer.y };
+      stageOriginRef.current = { x, y };
+    },
+    [x, y]
+  );
 
-  const onDragMove = useCallback((evt: any) => {
-    if (!isDraggingRef.current) return;
-    const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: 0, y: 0 };
-    const dx = pointer.x - dragOriginRef.current.x;
-    const dy = pointer.y - dragOriginRef.current.y;
-    const nx = stageOriginRef.current.x + dx;
-    const ny = stageOriginRef.current.y + dy;
-    const c = constrain(nx, ny, scale);
-    setX(c.x);
-    setY(c.y);
-  }, [constrain, scale]);
+  const onDragMove = useCallback(
+    (evt: any) => {
+      if (!isDraggingRef.current) {
+        return;
+      }
+      const pointer = evt.target?.getStage?.()?.getPointerPosition?.() ?? { x: 0, y: 0 };
+      const dx = pointer.x - dragOriginRef.current.x;
+      const dy = pointer.y - dragOriginRef.current.y;
+      const nx = stageOriginRef.current.x + dx;
+      const ny = stageOriginRef.current.y + dy;
+      const c = constrain(nx, ny, scale);
+      setX(c.x);
+      setY(c.y);
+    },
+    [constrain, scale]
+  );
 
-  const onDragEnd = useCallback(() => { isDraggingRef.current = false; }, []);
+  const onDragEnd = useCallback(() => {
+    isDraggingRef.current = false;
+  }, []);
 
-  const zoomIn = useCallback((cursor?: { x: number; y: number }) => setScaleToCursor(1.2, cursor ?? { x: vw / 2, y: vh / 2 }), [setScaleToCursor, vw, vh]);
-  const zoomOut = useCallback((cursor?: { x: number; y: number }) => setScaleToCursor(1 / 1.2, cursor ?? { x: vw / 2, y: vh / 2 }), [setScaleToCursor, vw, vh]);
-  const setViewportSize = useCallback((w: number, h: number) => { setVw(w); setVh(h); }, []);
+  const zoomIn = useCallback(
+    (cursor?: { x: number; y: number }) =>
+      setScaleToCursor(1.2, cursor ?? { x: vw / 2, y: vh / 2 }),
+    [setScaleToCursor, vw, vh]
+  );
+  const zoomOut = useCallback(
+    (cursor?: { x: number; y: number }) =>
+      setScaleToCursor(1 / 1.2, cursor ?? { x: vw / 2, y: vh / 2 }),
+    [setScaleToCursor, vw, vh]
+  );
+  const setViewportSize = useCallback((w: number, h: number) => {
+    setVw(w);
+    setVh(h);
+  }, []);
 
   const didInitRef = useRef(false);
   if (!didInitRef.current && initialFit === 'extent') {
@@ -152,42 +193,82 @@ export function useZoomPan(opts?: UseZoomPanOptions): any {
     setTimeout(fitToExtent, 0);
   }
 
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey) {
-      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomIn(); }
-      if (e.key === '-') { e.preventDefault(); zoomOut(); }
-    }
-    if (e.key === '0') { e.preventDefault(); fitToExtent(); }
-  }, [zoomIn, zoomOut, fitToExtent]);
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey) {
+        if (e.key === '+' || e.key === '=') {
+          e.preventDefault();
+          zoomIn();
+        }
+        if (e.key === '-') {
+          e.preventDefault();
+          zoomOut();
+        }
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        fitToExtent();
+      }
+    },
+    [zoomIn, zoomOut, fitToExtent]
+  );
 
   // Legacy API compatibility layer
-  const position = { x, y }
+  const position = { x, y };
   const setScaleLegacy = (newScale: number, pivot?: { x: number; y: number }) => {
-    const factor = newScale / scale
-    setScaleToCursor(factor, pivot ?? { x: vw / 2, y: vh / 2 })
-  }
+    const factor = newScale / scale;
+    setScaleToCursor(factor, pivot ?? { x: vw / 2, y: vh / 2 });
+  };
   const setPositionLegacy = ({ x: lx, y: ly }: { x: number; y: number }) => {
-    const c = constrain(lx, ly, scale); setX(c.x); setY(c.y)
-  }
+    const c = constrain(lx, ly, scale);
+    setX(c.x);
+    setY(c.y);
+  };
   const handleWheelLegacy = (e: WheelEvent) => {
-    e.preventDefault(); const deltaY = e.deltaY; const zoomFactor = Math.pow(1.0015, -deltaY); setScaleToCursor(zoomFactor, { x: vw / 2, y: vh / 2 })
-  }
-  const fitToContentLegacy = (bounds?: { x: number; y: number; width: number; height: number }, padding: number = 20) => {
-    if (!bounds || bounds.width === 0 || bounds.height === 0) { fitToExtent(); return }
-    const safeW = Math.max(bounds.width, 1)
-    const safeH = Math.max(bounds.height, 1)
-    const sX = (vw - padding * 2) / safeW
-    const sY = (vh - padding * 2) / safeH
-    const ns = clamp(Math.min(sX, sY), minScale, maxScale)
-    const nx = -bounds.x * ns + (vw - safeW * ns) / 2
-    const ny = -bounds.y * ns + (vh - safeH * ns) / 2
-    const c = constrain(nx, ny, ns)
-    setScale(ns); setX(c.x); setY(c.y)
-  }
+    e.preventDefault();
+    const deltaY = e.deltaY;
+    const zoomFactor = Math.pow(1.0015, -deltaY);
+    setScaleToCursor(zoomFactor, { x: vw / 2, y: vh / 2 });
+  };
+  const fitToContentLegacy = (
+    bounds?: { x: number; y: number; width: number; height: number },
+    padding: number = 20
+  ) => {
+    if (!bounds || bounds.width === 0 || bounds.height === 0) {
+      fitToExtent();
+      return;
+    }
+    const safeW = Math.max(bounds.width, 1);
+    const safeH = Math.max(bounds.height, 1);
+    const sX = (vw - padding * 2) / safeW;
+    const sY = (vh - padding * 2) / safeH;
+    const ns = clamp(Math.min(sX, sY), minScale, maxScale);
+    const nx = -bounds.x * ns + (vw - safeW * ns) / 2;
+    const ny = -bounds.y * ns + (vh - safeH * ns) / 2;
+    const c = constrain(nx, ny, ns);
+    setScale(ns);
+    setX(c.x);
+    setY(c.y);
+  };
 
   return {
     // New API
-    scale, x, y, onWheel, onDoubleClick, onDragStart, onDragMove, onDragEnd, zoomIn, zoomOut, setScaleToCursor, fitToExtent, setViewportSize, toWorld, toScreen, handleKeyDown,
+    scale,
+    x,
+    y,
+    onWheel,
+    onDoubleClick,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    zoomIn,
+    zoomOut,
+    setScaleToCursor,
+    fitToExtent,
+    setViewportSize,
+    toWorld,
+    toScreen,
+    handleKeyDown,
     // Legacy fields
     position,
     setScale: setScaleLegacy,
@@ -202,6 +283,8 @@ export function useZoomPan(opts?: UseZoomPanOptions): any {
     containerSize: { width: vw, height: vh },
     viewportSize: { x, y, width: vw / scale, height: vh / scale, scale },
     isDragging: isDraggingRef.current,
-    setIsDragging: (value: boolean) => { isDraggingRef.current = value },
+    setIsDragging: (value: boolean) => {
+      isDraggingRef.current = value;
+    },
   };
 }

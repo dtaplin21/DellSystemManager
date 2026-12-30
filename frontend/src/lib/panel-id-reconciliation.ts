@@ -1,6 +1,6 @@
 /**
  * Panel ID Reconciliation Utility
- * 
+ *
  * Handles panel ID mismatches by looking up panels by panelNumber/rollNumber
  * when the UUID doesn't match what's in the database.
  */
@@ -23,17 +23,20 @@ export async function findPanelIdByIdentifier(
 ): Promise<string | null> {
   try {
     console.log('🔍 [Reconciliation] Looking up panel by identifier:', identifier);
-    
+
     // Try to get panel layout from backend
     const { getRequiredAuthHeaders } = await import('./api');
     const authHeaders = await getRequiredAuthHeaders();
-    const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panels/layout/${projectId}`, {
-      headers: {
-        'Content-Type': 'application/json',
-        ...authHeaders,
-      },
-      credentials: 'include',
-    });
+    const response = await fetch(
+      `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/panels/layout/${projectId}`,
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders,
+        },
+        credentials: 'include',
+      }
+    );
 
     if (!response.ok) {
       console.warn('⚠️ [Reconciliation] Failed to fetch panel layout:', response.status);
@@ -50,9 +53,11 @@ export async function findPanelIdByIdentifier(
 
     // Normalize identifier for comparison (similar to backend logic)
     const normalize = (val: string | null | undefined): string | null => {
-      if (!val) return null;
+      if (!val) {
+        return null;
+      }
       let str = val.toString().trim().toUpperCase();
-      
+
       // Handle R prefix (R21 -> P021)
       if (/^R\d{1,4}[A-Z]{0,3}$/i.test(str)) {
         const match = str.match(/^R(\d{1,4})([A-Z]{0,3})$/i);
@@ -64,7 +69,7 @@ export async function findPanelIdByIdentifier(
           }
         }
       }
-      
+
       // Handle P prefix normalization
       str = str
         .replace(/^PANEL\s*/, 'P')
@@ -154,7 +159,10 @@ export async function reconcilePanelId(
       }
     } catch (error) {
       // ID lookup failed, try reconciliation
-      console.log('⚠️ [Reconciliation] Panel ID lookup failed, attempting reconciliation:', panel.id);
+      console.log(
+        '⚠️ [Reconciliation] Panel ID lookup failed, attempting reconciliation:',
+        panel.id
+      );
     }
   }
 
@@ -162,7 +170,12 @@ export async function reconcilePanelId(
   if (panel.panelNumber) {
     const foundId = await findPanelIdByIdentifier(projectId, panel.panelNumber);
     if (foundId) {
-      console.log('✅ [Reconciliation] Reconciled by panelNumber:', panel.panelNumber, '->', foundId);
+      console.log(
+        '✅ [Reconciliation] Reconciled by panelNumber:',
+        panel.panelNumber,
+        '->',
+        foundId
+      );
       return foundId;
     }
   }
@@ -179,4 +192,3 @@ export async function reconcilePanelId(
   console.warn('⚠️ [Reconciliation] Could not reconcile panel ID for:', panel);
   return panel.id || null; // Return original ID as fallback
 }
-

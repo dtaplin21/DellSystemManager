@@ -43,7 +43,7 @@ export function useCanvas({
       console.log(`[useCanvas] ${message}`, data);
     }
   });
-  
+
   // Update log function when enableDebugLogging changes
   useEffect(() => {
     logRef.current = (message: string, data?: any) => {
@@ -54,61 +54,79 @@ export function useCanvas({
   }, [enableDebugLogging]);
 
   // Coordinate transformation functions
-  const getWorldCoordinates = useCallback((screenX: number, screenY: number) => {
-    const x = (screenX - canvasState.worldOffsetX) / canvasState.worldScale;
-    const y = (screenY - canvasState.worldOffsetY) / canvasState.worldScale;
-    return { x, y };
-  }, [canvasState.worldOffsetX, canvasState.worldOffsetY, canvasState.worldScale]);
+  const getWorldCoordinates = useCallback(
+    (screenX: number, screenY: number) => {
+      const x = (screenX - canvasState.worldOffsetX) / canvasState.worldScale;
+      const y = (screenY - canvasState.worldOffsetY) / canvasState.worldScale;
+      return { x, y };
+    },
+    [canvasState.worldOffsetX, canvasState.worldOffsetY, canvasState.worldScale]
+  );
 
-  const getScreenCoordinates = useCallback((worldX: number, worldY: number) => {
-    const x = worldX * canvasState.worldScale + canvasState.worldOffsetX;
-    const y = worldY * canvasState.worldScale + canvasState.worldOffsetY;
-    return { x, y };
-  }, [canvasState.worldOffsetX, canvasState.worldOffsetY, canvasState.worldScale]);
+  const getScreenCoordinates = useCallback(
+    (worldX: number, worldY: number) => {
+      const x = worldX * canvasState.worldScale + canvasState.worldOffsetX;
+      const y = worldY * canvasState.worldScale + canvasState.worldOffsetY;
+      return { x, y };
+    },
+    [canvasState.worldOffsetX, canvasState.worldOffsetY, canvasState.worldScale]
+  );
 
   // Panel hit detection
-  const getPanelAtPosition = useCallback((worldX: number, worldY: number): Panel | null => {
-    // Check panels in reverse order (top to bottom)
-    for (let i = panels.length - 1; i >= 0; i--) {
-      const panel = panels[i];
-      if (!panel.isValid) continue;
+  const getPanelAtPosition = useCallback(
+    (worldX: number, worldY: number): Panel | null => {
+      // Check panels in reverse order (top to bottom)
+      for (let i = panels.length - 1; i >= 0; i--) {
+        const panel = panels[i];
+        if (!panel.isValid) {
+          continue;
+        }
 
-      const left = panel.x;
-      const right = panel.x + panel.width;
-      const top = panel.y;
-      const bottom = panel.y + panel.height;
+        const left = panel.x;
+        const right = panel.x + panel.width;
+        const top = panel.y;
+        const bottom = panel.y + panel.height;
 
-      if (worldX >= left && worldX <= right && worldY >= top && worldY <= bottom) {
-        return panel;
+        if (worldX >= left && worldX <= right && worldY >= top && worldY <= bottom) {
+          return panel;
+        }
       }
-    }
-    return null;
-  }, [panels]);
+      return null;
+    },
+    [panels]
+  );
 
   // Memoize canvas state to prevent unnecessary recreations
-  const memoizedCanvasState = useMemo(() => ({
-    worldScale: canvasState.worldScale,
-    worldOffsetX: canvasState.worldOffsetX,
-    worldOffsetY: canvasState.worldOffsetY,
-  }), [canvasState.worldScale, canvasState.worldOffsetX, canvasState.worldOffsetY]);
+  const memoizedCanvasState = useMemo(
+    () => ({
+      worldScale: canvasState.worldScale,
+      worldOffsetX: canvasState.worldOffsetX,
+      worldOffsetY: canvasState.worldOffsetY,
+    }),
+    [canvasState.worldScale, canvasState.worldOffsetX, canvasState.worldOffsetY]
+  );
 
   // Canvas rendering function
   const render = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      return;
+    }
 
     const now = performance.now();
     const deltaTime = now - lastRenderTimeRef.current;
-    
+
     // Throttle rendering to 60fps
     if (deltaTime < 16.67) {
       animationFrameRef.current = requestAnimationFrame(render);
       return;
     }
-    
+
     lastRenderTimeRef.current = now;
 
     // Clear canvas
@@ -119,7 +137,10 @@ export function useCanvas({
 
     // Apply world transformation
     ctx.scale(memoizedCanvasState.worldScale, memoizedCanvasState.worldScale);
-    ctx.translate(memoizedCanvasState.worldOffsetX / memoizedCanvasState.worldScale, memoizedCanvasState.worldOffsetY / memoizedCanvasState.worldScale);
+    ctx.translate(
+      memoizedCanvasState.worldOffsetX / memoizedCanvasState.worldScale,
+      memoizedCanvasState.worldOffsetY / memoizedCanvasState.worldScale
+    );
 
     // Draw grid
     drawGrid(ctx, canvas, memoizedCanvasState);
@@ -134,43 +155,51 @@ export function useCanvas({
     // Restore context state
     ctx.restore();
 
-    logRef.current('Canvas rendered', { panelCount: panels.length, worldScale: memoizedCanvasState.worldScale });
+    logRef.current('Canvas rendered', {
+      panelCount: panels.length,
+      worldScale: memoizedCanvasState.worldScale,
+    });
   }, [panels, memoizedCanvasState]); // Remove drawGrid and drawPanel to avoid circular dependency
 
   // Grid drawing function
-  const drawGrid = useCallback((ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, state: CanvasState) => {
-    const gridSize = 1; // 1 foot grid
-    const gridColor = '#e5e7eb';
-    const majorGridColor = '#d1d5db';
-    const majorGridInterval = 5; // Every 5 feet
+  const drawGrid = useCallback(
+    (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, state: CanvasState) => {
+      const gridSize = 1; // 1 foot grid
+      const gridColor = '#e5e7eb';
+      const majorGridColor = '#d1d5db';
+      const majorGridInterval = 5; // Every 5 feet
 
-    ctx.strokeStyle = gridColor;
-    ctx.lineWidth = 1 / state.worldScale;
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1 / state.worldScale;
 
-    // Calculate visible grid bounds
-    const left = Math.floor(-state.worldOffsetX / state.worldScale / gridSize) * gridSize;
-    const right = Math.ceil((canvas.width - state.worldOffsetX) / state.worldScale / gridSize) * gridSize;
-    const top = Math.floor(-state.worldOffsetY / state.worldScale / gridSize) * gridSize;
-    const bottom = Math.ceil((canvas.height - state.worldOffsetY) / state.worldScale / gridSize) * gridSize;
+      // Calculate visible grid bounds
+      const left = Math.floor(-state.worldOffsetX / state.worldScale / gridSize) * gridSize;
+      const right =
+        Math.ceil((canvas.width - state.worldOffsetX) / state.worldScale / gridSize) * gridSize;
+      const top = Math.floor(-state.worldOffsetY / state.worldScale / gridSize) * gridSize;
+      const bottom =
+        Math.ceil((canvas.height - state.worldOffsetY) / state.worldScale / gridSize) * gridSize;
 
-    // Draw vertical lines
-    for (let x = left; x <= right; x += gridSize) {
-      ctx.strokeStyle = x % majorGridInterval === 0 ? majorGridColor : gridColor;
-      ctx.beginPath();
-      ctx.moveTo(x, top);
-      ctx.lineTo(x, bottom);
-      ctx.stroke();
-    }
+      // Draw vertical lines
+      for (let x = left; x <= right; x += gridSize) {
+        ctx.strokeStyle = x % majorGridInterval === 0 ? majorGridColor : gridColor;
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
 
-    // Draw horizontal lines
-    for (let y = top; y <= bottom; y += gridSize) {
-      ctx.strokeStyle = y % majorGridInterval === 0 ? majorGridColor : gridColor;
-      ctx.beginPath();
-      ctx.moveTo(left, y);
-      ctx.lineTo(right, y);
-      ctx.stroke();
-    }
-  }, []);
+      // Draw horizontal lines
+      for (let y = top; y <= bottom; y += gridSize) {
+        ctx.strokeStyle = y % majorGridInterval === 0 ? majorGridColor : gridColor;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+      }
+    },
+    []
+  );
 
   // Panel drawing function
   const drawPanel = useCallback((ctx: CanvasRenderingContext2D, panel: Panel) => {
@@ -188,25 +217,26 @@ export function useCanvas({
 
     // Draw different shapes based on panel.shape
     switch (panel.shape) {
-      case 'right-triangle':
+      case 'right-triangle': {
         ctx.beginPath();
-        
+
         // Define triangle points relative to origin (rotation already applied via canvas transform)
         const points = [
           { x: 0, y: 0 }, // Top left
-          { x: width, y: 0 },  // Top right
-          { x: 0, y: height }   // Bottom left (right angle)
-        ]
-        
+          { x: width, y: 0 }, // Top right
+          { x: 0, y: height }, // Bottom left (right angle)
+        ];
+
         // Draw triangle (rotation already applied via canvas transform)
-        ctx.moveTo(points[0].x, points[0].y)
-        ctx.lineTo(points[1].x, points[1].y)
-        ctx.lineTo(points[2].x, points[2].y)
-        ctx.closePath()
-        ctx.fill()
+        ctx.moveTo(points[0].x, points[0].y);
+        ctx.lineTo(points[1].x, points[1].y);
+        ctx.lineTo(points[2].x, points[2].y);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
         break;
-        
+      }
+
       case 'rectangle':
       default:
         // Draw rectangle (default)
@@ -228,10 +258,14 @@ export function useCanvas({
   // Canvas resize handler
   const resizeCanvas = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     const container = canvas.parentElement;
-    if (!container) return;
+    if (!container) {
+      return;
+    }
 
     const rect = container.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -254,40 +288,52 @@ export function useCanvas({
   }, []);
 
   // Mouse event handlers
-  const handleCanvasClick = useCallback((event: MouseEvent) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  const handleCanvasClick = useCallback(
+    (event: MouseEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        return;
+      }
 
-    const rect = canvas.getBoundingClientRect();
-    const screenX = event.clientX - rect.left;
-    const screenY = event.clientY - rect.top;
-    const worldPos = getWorldCoordinates(screenX, screenY);
-    
-    const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
-    if (clickedPanel && onPanelClick) {
-      onPanelClick(clickedPanel);
-    }
-  }, [getWorldCoordinates, getPanelAtPosition, onPanelClick]);
+      const rect = canvas.getBoundingClientRect();
+      const screenX = event.clientX - rect.left;
+      const screenY = event.clientY - rect.top;
+      const worldPos = getWorldCoordinates(screenX, screenY);
 
-  const handleCanvasDoubleClick = useCallback((event: MouseEvent) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+      const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
+      if (clickedPanel && onPanelClick) {
+        onPanelClick(clickedPanel);
+      }
+    },
+    [getWorldCoordinates, getPanelAtPosition, onPanelClick]
+  );
 
-    const rect = canvas.getBoundingClientRect();
-    const screenX = event.clientX - rect.left;
-    const screenY = event.clientY - rect.top;
-    const worldPos = getWorldCoordinates(screenX, screenY);
-    
-    const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
-    if (clickedPanel && onPanelDoubleClick) {
-      onPanelDoubleClick(clickedPanel);
-    }
-  }, [getWorldCoordinates, getPanelAtPosition, onPanelDoubleClick]);
+  const handleCanvasDoubleClick = useCallback(
+    (event: MouseEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const screenX = event.clientX - rect.left;
+      const screenY = event.clientY - rect.top;
+      const worldPos = getWorldCoordinates(screenX, screenY);
+
+      const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
+      if (clickedPanel && onPanelDoubleClick) {
+        onPanelDoubleClick(clickedPanel);
+      }
+    },
+    [getWorldCoordinates, getPanelAtPosition, onPanelDoubleClick]
+  );
 
   // Setup canvas event listeners
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     canvas.addEventListener('click', handleCanvasClick);
     canvas.addEventListener('dblclick', handleCanvasDoubleClick);
@@ -301,7 +347,9 @@ export function useCanvas({
   // Setup resize observer
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     resizeCanvas();
 
@@ -324,7 +372,7 @@ export function useCanvas({
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
-    
+
     animationFrameRef.current = requestAnimationFrame(() => {
       if (renderRef.current) {
         renderRef.current();

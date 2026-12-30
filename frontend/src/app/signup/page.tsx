@@ -1,5 +1,5 @@
 'use client';
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -23,13 +23,15 @@ export default function SignupPage() {
 
     try {
       // For demo purposes, just simulate a successful signup
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
+      await new Promise(resolve => {
+        setTimeout(resolve, 1000);
+      });
+
       toast({
         title: 'Account created!',
         description: 'You have successfully signed up.',
       });
-      
+
       // DISABLED - Redirect causing infinite loop
       // router.push('/dashboard');
     } catch (error) {
@@ -70,12 +72,12 @@ export default function SignupPage() {
                 type="text"
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={e => setName(e.target.value)}
                 className="mt-1"
                 placeholder="John Smith"
               />
             </div>
-            
+
             <div>
               <label htmlFor="email" className="block text-sm font-medium text-gray-700">
                 Email address
@@ -87,12 +89,12 @@ export default function SignupPage() {
                 autoComplete="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={e => setEmail(e.target.value)}
                 className="mt-1"
                 placeholder="john@example.com"
               />
             </div>
-            
+
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-gray-700">
                 Password
@@ -104,12 +106,12 @@ export default function SignupPage() {
                 autoComplete="new-password"
                 required
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={e => setPassword(e.target.value)}
                 className="mt-1"
                 placeholder="********"
               />
             </div>
-            
+
             <div>
               <label htmlFor="company" className="block text-sm font-medium text-gray-700">
                 Company (Optional)
@@ -119,7 +121,7 @@ export default function SignupPage() {
                 name="company"
                 type="text"
                 value={company}
-                onChange={(e) => setCompany(e.target.value)}
+                onChange={e => setCompany(e.target.value)}
                 className="mt-1"
                 placeholder="Your company name"
               />
@@ -135,7 +137,7 @@ export default function SignupPage() {
               {isLoading ? 'Creating account...' : 'Sign up'}
             </Button>
           </div>
-          
+
           <div className="text-center">
             <p className="text-xs text-gray-500">
               By signing up, you agree to our Terms of Service and Privacy Policy.

@@ -11,7 +11,7 @@ const makeAuthenticatedRequest = async (url: string, options: RequestInit = {}) 
     const headers = {
       'Content-Type': 'application/json',
       ...(session?.access_token && {
-        'Authorization': `Bearer ${session.access_token}`
+        Authorization: `Bearer ${session.access_token}`,
       }),
       ...options.headers,
     };
@@ -62,7 +62,11 @@ export interface ExecutionResult {
 
 export class CanvasActionExecutor {
   private projectId: string;
-  private onProgress?: (currentAction: number, totalActions: number, action: AILayoutAction) => void;
+  private onProgress?: (
+    currentAction: number,
+    totalActions: number,
+    action: AILayoutAction
+  ) => void;
   private onComplete?: (results: ExecutionResult[]) => void;
   private onError?: (error: string) => void;
 
@@ -73,7 +77,9 @@ export class CanvasActionExecutor {
   /**
    * Set progress callback
    */
-  setProgressCallback(callback: (currentAction: number, totalActions: number, action: AILayoutAction) => void) {
+  setProgressCallback(
+    callback: (currentAction: number, totalActions: number, action: AILayoutAction) => void
+  ) {
     this.onProgress = callback;
   }
 
@@ -97,10 +103,10 @@ export class CanvasActionExecutor {
   async executeActions(actions: AILayoutAction[]): Promise<ExecutionResult[]> {
     try {
       const results: ExecutionResult[] = [];
-      
+
       for (let i = 0; i < actions.length; i++) {
         const action = actions[i];
-        
+
         // Report progress
         if (this.onProgress) {
           this.onProgress(i + 1, actions.length, action);
@@ -109,16 +115,15 @@ export class CanvasActionExecutor {
         try {
           const result = await this.executeSingleAction(action);
           results.push(result);
-          
+
           // Add delay for visual feedback
           await this.delay(200);
-          
         } catch (error) {
           const errorResult: ExecutionResult = {
             success: false,
             actionId: action.id,
             type: action.type,
-            error: error instanceof Error ? error.message : 'Unknown error'
+            error: error instanceof Error ? error.message : 'Unknown error',
           };
           results.push(errorResult);
         }
@@ -130,14 +135,13 @@ export class CanvasActionExecutor {
       }
 
       return results;
-
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to execute actions';
-      
+
       if (this.onError) {
         this.onError(errorMessage);
       }
-      
+
       throw new Error(errorMessage);
     }
   }
@@ -150,18 +154,20 @@ export class CanvasActionExecutor {
       switch (action.type) {
         case 'CREATE_PANEL':
           return await this.createPanel(action);
-          
+
         case 'MOVE_PANEL':
           return await this.movePanel(action);
-          
+
         case 'DELETE_PANEL':
           return await this.deletePanel(action);
-          
+
         default:
           throw new Error(`Unknown action type: ${action.type}`);
       }
     } catch (error) {
-      throw new Error(`Failed to execute ${action.type}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Failed to execute ${action.type}: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -174,8 +180,8 @@ export class CanvasActionExecutor {
         method: 'POST',
         body: JSON.stringify({
           projectId: this.projectId,
-          panelData: action.payload
-        })
+          panelData: action.payload,
+        }),
       });
 
       if (!response.ok) {
@@ -189,11 +195,12 @@ export class CanvasActionExecutor {
         success: true,
         actionId: action.id,
         type: action.type,
-        panel: result.panel
+        panel: result.panel,
       };
-
     } catch (error) {
-      throw new Error(`Create panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Create panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -211,8 +218,8 @@ export class CanvasActionExecutor {
         body: JSON.stringify({
           projectId: this.projectId,
           panelId: action.payload.panelId,
-          newPosition: action.payload.newPosition
-        })
+          newPosition: action.payload.newPosition,
+        }),
       });
 
       if (!response.ok) {
@@ -226,11 +233,12 @@ export class CanvasActionExecutor {
         success: true,
         actionId: action.id,
         type: action.type,
-        panel: result.panel
+        panel: result.panel,
       };
-
     } catch (error) {
-      throw new Error(`Move panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Move panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -247,8 +255,8 @@ export class CanvasActionExecutor {
         method: 'DELETE',
         body: JSON.stringify({
           projectId: this.projectId,
-          panelId: action.payload.panelId
-        })
+          panelId: action.payload.panelId,
+        }),
       });
 
       if (!response.ok) {
@@ -262,11 +270,12 @@ export class CanvasActionExecutor {
         success: true,
         actionId: action.id,
         type: action.type,
-        result: result.result
+        result: result.result,
       };
-
     } catch (error) {
-      throw new Error(`Delete panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(
+        `Delete panel failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
     }
   }
 
@@ -279,8 +288,8 @@ export class CanvasActionExecutor {
         method: 'POST',
         body: JSON.stringify({
           projectId: this.projectId,
-          actions: actions
-        })
+          actions: actions,
+        }),
       });
 
       if (!response.ok) {
@@ -296,7 +305,7 @@ export class CanvasActionExecutor {
         actionId: apiResult.actionId,
         type: apiResult.type,
         panel: apiResult.panel,
-        error: apiResult.error
+        error: apiResult.error,
       }));
 
       if (this.onComplete) {
@@ -304,14 +313,14 @@ export class CanvasActionExecutor {
       }
 
       return results;
-
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to execute batch actions';
-      
+      const errorMessage =
+        error instanceof Error ? error.message : 'Failed to execute batch actions';
+
       if (this.onError) {
         this.onError(errorMessage);
       }
-      
+
       throw new Error(errorMessage);
     }
   }
@@ -319,25 +328,28 @@ export class CanvasActionExecutor {
   /**
    * Simulate mouse events for visual feedback (for future use)
    */
-  private simulateMouseEvents(element: HTMLElement, coords: { start: { x: number; y: number }; end: { x: number; y: number } }) {
+  private simulateMouseEvents(
+    element: HTMLElement,
+    coords: { start: { x: number; y: number }; end: { x: number; y: number } }
+  ) {
     const mouseDown = new MouseEvent('mousedown', {
       bubbles: true,
       clientX: coords.start.x,
-      clientY: coords.start.y
+      clientY: coords.start.y,
     });
-    
+
     const mouseMove = new MouseEvent('mousemove', {
       bubbles: true,
       clientX: coords.end.x,
-      clientY: coords.end.y
+      clientY: coords.end.y,
     });
-    
+
     const mouseUp = new MouseEvent('mouseup', {
       bubbles: true,
       clientX: coords.end.x,
-      clientY: coords.end.y
+      clientY: coords.end.y,
     });
-    
+
     element.dispatchEvent(mouseDown);
     element.dispatchEvent(mouseMove);
     element.dispatchEvent(mouseUp);
@@ -347,13 +359,18 @@ export class CanvasActionExecutor {
    * Utility function for delays
    */
   private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise(resolve => {
+      setTimeout(resolve, ms);
+    });
   }
 
   /**
    * Validate actions before execution
    */
-  validateActions(actions: AILayoutAction[]): { valid: AILayoutAction[]; invalid: { action: AILayoutAction; error: string }[] } {
+  validateActions(actions: AILayoutAction[]): {
+    valid: AILayoutAction[];
+    invalid: { action: AILayoutAction; error: string }[];
+  } {
     const valid: AILayoutAction[] = [];
     const invalid: { action: AILayoutAction; error: string }[] = [];
 
@@ -364,7 +381,7 @@ export class CanvasActionExecutor {
       } catch (error) {
         invalid.push({
           action,
-          error: error instanceof Error ? error.message : 'Unknown validation error'
+          error: error instanceof Error ? error.message : 'Unknown validation error',
         });
       }
     });
@@ -439,14 +456,14 @@ export const useCanvasActionExecutor = (projectId: string) => {
     }
 
     if (options?.useBatch) {
-      return await executor.executeActionsBatch(actions);
+      return executor.executeActionsBatch(actions);
     } else {
-      return await executor.executeActions(actions);
+      return executor.executeActions(actions);
     }
   };
 
   return {
     executeActions,
-    validateActions: (actions: AILayoutAction[]) => executor.validateActions(actions)
+    validateActions: (actions: AILayoutAction[]) => executor.validateActions(actions),
   };
-}; 
+};

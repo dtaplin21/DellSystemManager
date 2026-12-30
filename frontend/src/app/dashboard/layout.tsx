@@ -6,12 +6,9 @@ import { useSupabaseAuth } from '@/hooks/use-supabase-auth';
 import Navbar from '@/components/layout/navbar';
 import Sidebar from '@/components/layout/sidebar';
 
-export default function DashboardLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  const { user, isAuthenticated, loading, refreshSession, clearSessionAndRedirect } = useSupabaseAuth();
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const { user, isAuthenticated, loading, refreshSession, clearSessionAndRedirect } =
+    useSupabaseAuth();
   const router = useRouter();
   const hasRefreshed = useRef(false);
   const isRefreshing = useRef(false);
@@ -24,8 +21,10 @@ export default function DashboardLayout({
       hasRefreshed: hasRefreshed.current,
       isRefreshing: isRefreshing.current,
     });
-    
-    if (loading) return;
+
+    if (loading) {
+      return;
+    }
 
     if (!isAuthenticated || !user) {
       console.log('User not authenticated or missing user data, redirecting to login');
@@ -38,9 +37,9 @@ export default function DashboardLayout({
       console.log('User authenticated, refreshing session...');
       hasRefreshed.current = true;
       isRefreshing.current = true;
-      
+
       refreshSession()
-        .then((session) => {
+        .then(session => {
           isRefreshing.current = false;
           if (session) {
             console.log('✅ Dashboard: Session refreshed successfully');
@@ -49,7 +48,7 @@ export default function DashboardLayout({
             clearSessionAndRedirect();
           }
         })
-        .catch((error) => {
+        .catch(error => {
           isRefreshing.current = false;
           console.error('❌ Dashboard: Failed to refresh session:', error);
           clearSessionAndRedirect();
@@ -62,7 +61,7 @@ export default function DashboardLayout({
       loading,
       isRefreshing: isRefreshing.current,
       user,
-      isAuthenticated
+      isAuthenticated,
     });
     return (
       <div className="p-4">
@@ -89,9 +88,7 @@ export default function DashboardLayout({
       <Navbar />
       <div className="flex flex-1">
         <Sidebar />
-        <main className="flex-1 overflow-x-hidden">
-          {children}
-        </main>
+        <main className="flex-1 overflow-x-hidden">{children}</main>
       </div>
     </div>
   );

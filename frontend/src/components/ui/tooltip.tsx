@@ -10,12 +10,12 @@ interface TooltipProps {
   className?: string;
 }
 
-export function Tooltip({ 
-  content, 
-  children, 
-  position = 'top', 
+export function Tooltip({
+  content,
+  children,
+  position = 'top',
   delay = 500,
-  className = '' 
+  className = '',
 }: TooltipProps) {
   const [isVisible, setIsVisible] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
@@ -25,11 +25,11 @@ export function Tooltip({
 
   const showTooltip = (e: React.MouseEvent) => {
     setMousePosition({ x: e.clientX, y: e.clientY });
-    
+
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current);
     }
-    
+
     timeoutRef.current = setTimeout(() => {
       setIsVisible(true);
     }, delay);
@@ -43,7 +43,9 @@ export function Tooltip({
   };
 
   const updateTooltipPosition = () => {
-    if (!tooltipRef.current) return;
+    if (!tooltipRef.current) {
+      return;
+    }
 
     const tooltip = tooltipRef.current;
     const rect = tooltip.getBoundingClientRect();
@@ -73,10 +75,18 @@ export function Tooltip({
     }
 
     // Keep tooltip within viewport
-    if (x < 0) x = 0;
-    if (y < 0) y = 0;
-    if (x + rect.width > window.innerWidth) x = window.innerWidth - rect.width;
-    if (y + rect.height > window.innerHeight) y = window.innerHeight - rect.height;
+    if (x < 0) {
+      x = 0;
+    }
+    if (y < 0) {
+      y = 0;
+    }
+    if (x + rect.width > window.innerWidth) {
+      x = window.innerWidth - rect.width;
+    }
+    if (y + rect.height > window.innerHeight) {
+      y = window.innerHeight - rect.height;
+    }
 
     setTooltipPosition({ x, y });
   };
@@ -100,11 +110,11 @@ export function Tooltip({
       <div
         onMouseEnter={showTooltip}
         onMouseLeave={hideTooltip}
-        onMouseMove={(e) => setMousePosition({ x: e.clientX, y: e.clientY })}
+        onMouseMove={e => setMousePosition({ x: e.clientX, y: e.clientY })}
       >
         {children}
       </div>
-      
+
       {isVisible && (
         <div
           ref={tooltipRef}
@@ -144,7 +154,9 @@ export function useTooltip() {
   };
 
   const TooltipComponent = () => {
-    if (!tooltip.visible) return null;
+    if (!tooltip.visible) {
+      return null;
+    }
 
     return (
       <div
@@ -160,4 +172,4 @@ export function useTooltip() {
   };
 
   return { showTooltip, hideTooltip, TooltipComponent };
-} 
+}

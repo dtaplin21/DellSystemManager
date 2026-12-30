@@ -1,10 +1,17 @@
 'use client';
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useSupabaseAuth } from '@/hooks/use-supabase-auth';
@@ -19,7 +26,7 @@ export default function SubscriptionPage() {
   const { user } = useSupabaseAuth();
   const { toast } = useToast();
   const [selectedPlan, setSelectedPlan] = useState<'basic' | 'premium'>(
-    user?.subscription as 'basic' | 'premium' || 'basic'
+    (user?.subscription as 'basic' | 'premium') || 'basic'
   );
   const [billingInterval, setBillingInterval] = useState<'monthly' | 'yearly'>('monthly');
   const [isLoading, setIsLoading] = useState(false);
@@ -45,9 +52,7 @@ export default function SubscriptionPage() {
         'Real-time collaboration',
         'Priority support',
       ],
-      disabledFeatures: [
-        'Panel layout automation',
-      ],
+      disabledFeatures: ['Panel layout automation'],
     },
     premium: {
       name: 'Premium Plan',
@@ -85,7 +90,9 @@ export default function SubscriptionPage() {
     try {
       // In a real implementation, this would create a Stripe Checkout session on your backend
       // For now, we'll simulate this and redirect to the confirmation page
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise(resolve => {
+        setTimeout(resolve, 1500);
+      });
 
       // Redirect to confirmation page with success
       router.push(`/dashboard/subscription/confirmation?success=true&plan=${selectedPlan}`);
@@ -114,7 +121,8 @@ export default function SubscriptionPage() {
       <div className="text-center mb-10">
         <h1 className="text-4xl font-bold tracking-tight mb-4 text-navy-900">Subscription Plans</h1>
         <p className="text-xl text-navy-600 max-w-3xl mx-auto">
-          Choose the plan that best fits your needs. All plans include access to our core QC management platform.
+          Choose the plan that best fits your needs. All plans include access to our core QC
+          management platform.
         </p>
       </div>
 
@@ -122,7 +130,7 @@ export default function SubscriptionPage() {
         <Tabs
           defaultValue="monthly"
           value={billingInterval}
-          onValueChange={(value) => setBillingInterval(value as 'monthly' | 'yearly')}
+          onValueChange={value => setBillingInterval(value as 'monthly' | 'yearly')}
           className="w-full max-w-md"
         >
           <TabsList className="grid w-full grid-cols-2">
@@ -139,7 +147,9 @@ export default function SubscriptionPage() {
 
       <div className="grid grid-cols-1 gap-8 md:grid-cols-2 mb-12">
         {/* Basic Plan */}
-        <Card className={`relative overflow-hidden border border-orange-200 shadow-md ${selectedPlan === 'basic' ? 'ring-2 ring-orange-600' : ''}`}>
+        <Card
+          className={`relative overflow-hidden border border-orange-200 shadow-md ${selectedPlan === 'basic' ? 'ring-2 ring-orange-600' : ''}`}
+        >
           {selectedPlan === 'basic' && (
             <div className="absolute top-0 right-0 bg-orange-600 text-white px-3 py-1 text-sm font-medium">
               Selected
@@ -149,15 +159,21 @@ export default function SubscriptionPage() {
             <CardTitle className="text-2xl text-navy-800">
               {plans.basic.name}{' '}
               {user?.subscription === 'basic' && (
-                <span className="ml-2 text-sm bg-orange-100 text-navy-800 rounded-full px-2 py-0.5">Current Plan</span>
+                <span className="ml-2 text-sm bg-orange-100 text-navy-800 rounded-full px-2 py-0.5">
+                  Current Plan
+                </span>
               )}
             </CardTitle>
-            <CardDescription className="mt-2 text-navy-600">{plans.basic.description}</CardDescription>
+            <CardDescription className="mt-2 text-navy-600">
+              {plans.basic.description}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="mb-4">
               <span className="text-3xl font-bold">${plans.basic.price[billingInterval]}</span>
-              <span className="text-gray-500 ml-2">/{billingInterval === 'monthly' ? 'month' : 'year'}</span>
+              <span className="text-gray-500 ml-2">
+                /{billingInterval === 'monthly' ? 'month' : 'year'}
+              </span>
               {billingInterval === 'yearly' && (
                 <div className="text-sm text-green-600 mt-1">
                   Save ${calculateSavings('basic')} per year
@@ -178,7 +194,12 @@ export default function SubscriptionPage() {
                         viewBox="0 0 24 24"
                         stroke="currentColor"
                       >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M5 13l4 4L19 7"
+                        />
                       </svg>
                       <span className="text-sm">{feature}</span>
                     </li>
@@ -198,7 +219,12 @@ export default function SubscriptionPage() {
                         viewBox="0 0 24 24"
                         stroke="currentColor"
                       >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M6 18L18 6M6 6l12 12"
+                        />
                       </svg>
                       <span className="text-sm">{feature}</span>
                     </li>
@@ -214,7 +240,11 @@ export default function SubscriptionPage() {
               </Button>
             ) : (
               <Button
-                className={selectedPlan === 'basic' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-200 hover:bg-gray-300 text-gray-800'}
+                className={
+                  selectedPlan === 'basic'
+                    ? 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+                }
                 onClick={() => handlePlanSelect('basic')}
               >
                 {selectedPlan === 'basic' ? 'Selected' : 'Select Basic'}
@@ -224,7 +254,9 @@ export default function SubscriptionPage() {
         </Card>
 
         {/* Premium Plan */}
-        <Card className={`relative overflow-hidden border border-orange-200 shadow-md ${selectedPlan === 'premium' ? 'ring-2 ring-orange-600' : ''}`}>
+        <Card
+          className={`relative overflow-hidden border border-orange-200 shadow-md ${selectedPlan === 'premium' ? 'ring-2 ring-orange-600' : ''}`}
+        >
           {selectedPlan === 'premium' && (
             <div className="absolute top-0 right-0 bg-orange-600 text-white px-3 py-1 text-sm font-medium">
               Selected
@@ -237,15 +269,21 @@ export default function SubscriptionPage() {
             <CardTitle className="text-2xl text-navy-800">
               {plans.premium.name}{' '}
               {user?.subscription === 'premium' && (
-                <span className="ml-2 text-sm bg-orange-100 text-navy-800 rounded-full px-2 py-0.5">Current Plan</span>
+                <span className="ml-2 text-sm bg-orange-100 text-navy-800 rounded-full px-2 py-0.5">
+                  Current Plan
+                </span>
               )}
             </CardTitle>
-            <CardDescription className="mt-2 text-navy-600">{plans.premium.description}</CardDescription>
+            <CardDescription className="mt-2 text-navy-600">
+              {plans.premium.description}
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="mb-4">
               <span className="text-3xl font-bold">${plans.premium.price[billingInterval]}</span>
-              <span className="text-gray-500 ml-2">/{billingInterval === 'monthly' ? 'month' : 'year'}</span>
+              <span className="text-gray-500 ml-2">
+                /{billingInterval === 'monthly' ? 'month' : 'year'}
+              </span>
               {billingInterval === 'yearly' && (
                 <div className="text-sm text-green-600 mt-1">
                   Save ${calculateSavings('premium')} per year
@@ -266,7 +304,12 @@ export default function SubscriptionPage() {
                         viewBox="0 0 24 24"
                         stroke="currentColor"
                       >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M5 13l4 4L19 7"
+                        />
                       </svg>
                       <span className="text-sm">{feature}</span>
                     </li>
@@ -282,7 +325,11 @@ export default function SubscriptionPage() {
               </Button>
             ) : (
               <Button
-                className={selectedPlan === 'premium' ? 'bg-blue-600 hover:bg-blue-700' : 'bg-gray-200 hover:bg-gray-300 text-gray-800'}
+                className={
+                  selectedPlan === 'premium'
+                    ? 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-gray-200 hover:bg-gray-300 text-gray-800'
+                }
                 onClick={() => handlePlanSelect('premium')}
               >
                 {selectedPlan === 'premium' ? 'Selected' : 'Select Premium'}
@@ -300,23 +347,39 @@ export default function SubscriptionPage() {
                 ? 'You are already subscribed to this plan'
                 : `Subscribe to ${plans[selectedPlan].name}`}
             </h2>
-            
+
             {user?.subscription !== selectedPlan && (
               <>
                 <p className="text-navy-600 mb-8">
                   {`You will be charged $${plans[selectedPlan].price[billingInterval]} ${billingInterval === 'monthly' ? 'per month' : 'per year'} for the ${plans[selectedPlan].name}.`}
                 </p>
-                
-                <Button 
+
+                <Button
                   className="w-full bg-orange-600 hover:bg-orange-700 text-white py-3 font-medium border border-orange-700 shadow-sm"
                   disabled={isLoading || user?.subscription === selectedPlan}
                   onClick={handleCheckout}
                 >
                   {isLoading ? (
                     <>
-                      <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      <svg
+                        className="animate-spin -ml-1 mr-2 h-4 w-4 text-white"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                      >
+                        <circle
+                          className="opacity-25"
+                          cx="12"
+                          cy="12"
+                          r="10"
+                          stroke="currentColor"
+                          strokeWidth="4"
+                        ></circle>
+                        <path
+                          className="opacity-75"
+                          fill="currentColor"
+                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                        ></path>
                       </svg>
                       Processing...
                     </>
@@ -324,7 +387,7 @@ export default function SubscriptionPage() {
                     'Start Free Trial'
                   )}
                 </Button>
-                
+
                 <p className="text-sm text-navy-500 mt-6">
                   By subscribing, you agree to our Terms of Service and Privacy Policy.
                 </p>
@@ -333,7 +396,7 @@ export default function SubscriptionPage() {
           </div>
         )}
       </div>
-      
+
       <footer className="py-8 mt-16 border-t border-orange-200">
         <div className="text-center text-navy-500">
           &copy; {new Date().getFullYear()} GeoQC. All rights reserved.

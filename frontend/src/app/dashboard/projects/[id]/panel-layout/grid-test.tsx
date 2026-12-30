@@ -7,10 +7,14 @@ export default function GridTest() {
 
   const drawGrid = () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) {
+      return;
+    }
 
     // Set canvas size to fill available space
     const container = canvas.parentElement;

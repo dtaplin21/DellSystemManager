@@ -13,13 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { AsbuiltDomain, AsbuiltRecord } from '@/types/asbuilt';
 import { FileMetadata } from '@/contexts/AsbuiltDataContext';
-import {
-  AlertTriangle,
-  Calendar,
-  CheckCircle,
-  FileText,
-  Hash,
-} from 'lucide-react';
+import { AlertTriangle, Calendar, CheckCircle, FileText, Hash } from 'lucide-react';
 
 type DomainConfig = {
   key: AsbuiltDomain;
@@ -60,27 +54,27 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
 }) => {
   const sortedRecords = useMemo(() => {
     return [...records].sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   }, [records]);
 
   const averageConfidence = useMemo(() => {
-    if (sortedRecords.length === 0) return 0;
-    const total = sortedRecords.reduce(
-      (sum, record) => sum + (record.aiConfidence || 0),
-      0
-    );
+    if (sortedRecords.length === 0) {
+      return 0;
+    }
+    const total = sortedRecords.reduce((sum, record) => sum + (record.aiConfidence || 0), 0);
     return total / sortedRecords.length;
   }, [sortedRecords]);
 
   const reviewRequired = useMemo(() => {
-    return sortedRecords.filter((record) => record.requiresReview).length;
+    return sortedRecords.filter(record => record.requiresReview).length;
   }, [sortedRecords]);
 
   const formattedDomainName =
     domainConfig?.name ||
-    (domain ? domain.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'As-built Records');
+    (domain
+      ? domain.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+      : 'As-built Records');
 
   const domainBadgeClass = domainConfig?.color || 'bg-blue-100 text-blue-800';
 
@@ -88,12 +82,14 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
     return key
       .replace(/([A-Z])/g, ' $1')
       .replace(/_/g, ' ')
-      .replace(/\b\w/g, (char) => char.toUpperCase())
+      .replace(/\b\w/g, char => char.toUpperCase())
       .trim();
   };
 
   const formatValue = (value: unknown) => {
-    if (value === null || value === undefined) return '—';
+    if (value === null || value === undefined) {
+      return '—';
+    }
     if (typeof value === 'string' && value.length > 80) {
       return `${value.slice(0, 77)}...`;
     }
@@ -125,8 +121,12 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
 
     const data = record.mappedData;
     const entries: [string, any][] = Object.entries(data).filter(([, value]) => {
-      if (value === null || value === undefined) return false;
-      if (typeof value === 'object') return false;
+      if (value === null || value === undefined) {
+        return false;
+      }
+      if (typeof value === 'object') {
+        return false;
+      }
       const stringValue = String(value).trim();
       return stringValue.length > 0;
     });
@@ -163,7 +163,7 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
 
       // Priority 3: common preferred fields
       const preferred = ['width', 'length', 'dateTime', 'panelNumber', 'date'];
-      preferred.forEach((k) => {
+      preferred.forEach(k => {
         if (k in data && !usedKeys.has(k)) {
           orderedKeys.push(k);
           usedKeys.add(k);
@@ -180,13 +180,15 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
 
       // Limit to 6 fields, but ensure rollNumber is included if it exists
       const finalKeys = orderedKeys.slice(0, 6);
-      
+
       // If rollNumber exists but was cut off, replace last item with it
       if (rollNumberKey && !finalKeys.includes(rollNumberKey) && finalKeys.length >= 6) {
         finalKeys[5] = rollNumberKey;
       }
 
-      return finalKeys.map((k) => [k, data[k] != null ? data[k] : '—'] as [string, any]);
+      return finalKeys.map(
+        k => [k, data[k] !== null && data[k] !== undefined ? data[k] : '—'] as [string, any]
+      );
     }
 
     // Default behavior for other domains (first 6)
@@ -222,7 +224,9 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
       <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-3">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-full ${domainBadgeClass}`}>
+            <span
+              className={`flex h-10 w-10 items-center justify-center rounded-full ${domainBadgeClass}`}
+            >
               {domainConfig?.icon || <FileText className="h-5 w-5" />}
             </span>
             <span>{formattedDomainName}</span>
@@ -240,9 +244,7 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
                 <Hash className="h-4 w-4 text-gray-400" />
                 {panelNumber}
               </div>
-              <p className="mt-1 text-xs text-gray-500 break-all">
-                Panel ID: {panelId}
-              </p>
+              <p className="mt-1 text-xs text-gray-500 break-all">Panel ID: {panelId}</p>
             </div>
 
             <div className="grid grid-cols-1 gap-3">
@@ -271,7 +273,7 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
                 <p className="text-sm text-gray-600">No files linked to this domain yet.</p>
               ) : (
                 <div className="space-y-2">
-                  {files.map((file) => (
+                  {files.map(file => (
                     <div
                       key={file.id}
                       className="flex items-center justify-between gap-2 rounded border bg-white px-3 py-2 text-sm"
@@ -313,10 +315,10 @@ const PanelDomainRecordsModal: React.FC<PanelDomainRecordsModalProps> = ({
             ) : (
               <ScrollArea className="h-[60vh]">
                 <div className="space-y-4 p-4">
-                  {sortedRecords.map((record) => {
+                  {sortedRecords.map(record => {
                     const associatedFile =
                       record.sourceDocId &&
-                      files.find((file) => file.sourceDocId === record.sourceDocId);
+                      files.find(file => file.sourceDocId === record.sourceDocId);
                     const preview = previewEntries(record);
 
                     return (

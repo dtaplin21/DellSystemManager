@@ -1,9 +1,15 @@
 'use client';
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 import { useState, useEffect } from 'react';
 import { makeAuthenticatedRequest } from '@/lib/api';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Upload, Plus } from 'lucide-react';
@@ -49,8 +55,10 @@ export default function QCDataPage() {
 
   useEffect(() => {
     const fetchQCData = async () => {
-      if (!projectId) return;
-      
+      if (!projectId) {
+        return;
+      }
+
       try {
         setIsLoading(true);
         setError(null);
@@ -77,9 +85,8 @@ export default function QCDataPage() {
   }, [projectId]);
 
   // Filter data based on selected test type
-  const filteredData = selectedTestType === 'All'
-    ? qcData
-    : qcData.filter(item => item.testType === selectedTestType);
+  const filteredData =
+    selectedTestType === 'All' ? qcData : qcData.filter(item => item.testType === selectedTestType);
 
   // Get unique test types for filter
   const testTypes = ['All', ...Array.from(new Set(qcData.map(item => item.testType)))];
@@ -157,7 +164,7 @@ export default function QCDataPage() {
 
       // Get filename from response headers
       const contentDisposition = response.headers.get('content-disposition');
-      const filename = contentDisposition 
+      const filename = contentDisposition
         ? contentDisposition.split('filename=')[1]?.replace(/"/g, '')
         : `qc-data-${projectId}-${new Date().toISOString().split('T')[0]}.${format === 'csv' ? 'csv' : 'xlsx'}`;
 
@@ -171,7 +178,6 @@ export default function QCDataPage() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
-
     } catch (error) {
       console.error('Export error:', error);
       alert(`Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -183,9 +189,11 @@ export default function QCDataPage() {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.xlsx,.xls,.csv';
-    input.onchange = async (e) => {
+    input.onchange = async e => {
       const file = (e.target as HTMLInputElement).files?.[0];
-      if (!file) return;
+      if (!file) {
+        return;
+      }
 
       try {
         const formData = new FormData();
@@ -232,7 +240,8 @@ export default function QCDataPage() {
           <div>
             <h1 className="qc-data-title">Quality Control Data</h1>
             <p className="qc-data-subtitle">
-              View, analyze, and manage all quality control test results for your geosynthetic projects.
+              View, analyze, and manage all quality control test results for your geosynthetic
+              projects.
             </p>
           </div>
           <div className="header-actions">
@@ -248,8 +257,19 @@ export default function QCDataPage() {
         </div>
 
         {/* Project Selection */}
-        <div className="project-selection" style={{ marginBottom: '2rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '8px' }}>
-          <Label htmlFor="project-select" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '500' }}>
+        <div
+          className="project-selection"
+          style={{
+            marginBottom: '2rem',
+            padding: '1rem',
+            backgroundColor: '#f8f9fa',
+            borderRadius: '8px',
+          }}
+        >
+          <Label
+            htmlFor="project-select"
+            style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '500' }}
+          >
             Select Project
           </Label>
           <Select value={projectId} onValueChange={setProjectId}>
@@ -257,7 +277,7 @@ export default function QCDataPage() {
               <SelectValue placeholder="Select a project" />
             </SelectTrigger>
             <SelectContent>
-              {projects.map((project) => (
+              {projects.map(project => (
                 <SelectItem key={project.id} value={project.id}>
                   {project.name}
                 </SelectItem>
@@ -268,30 +288,35 @@ export default function QCDataPage() {
 
         {/* Error Display */}
         {error && (
-          <div style={{ 
-            padding: '1rem', 
-            backgroundColor: '#fee2e2', 
-            border: '1px solid #fca5a5', 
-            borderRadius: '8px', 
-            color: '#dc2626',
-            marginBottom: '2rem'
-          }}>
+          <div
+            style={{
+              padding: '1rem',
+              backgroundColor: '#fee2e2',
+              border: '1px solid #fca5a5',
+              borderRadius: '8px',
+              color: '#dc2626',
+              marginBottom: '2rem',
+            }}
+          >
             <strong>Error:</strong> {error}
           </div>
         )}
 
         {/* No Data Message */}
         {!isLoading && !error && qcData.length === 0 && (
-          <div style={{ 
-            padding: '2rem', 
-            textAlign: 'center', 
-            backgroundColor: '#f8f9fa', 
-            borderRadius: '8px',
-            marginBottom: '2rem'
-          }}>
+          <div
+            style={{
+              padding: '2rem',
+              textAlign: 'center',
+              backgroundColor: '#f8f9fa',
+              borderRadius: '8px',
+              marginBottom: '2rem',
+            }}
+          >
             <h3 style={{ marginBottom: '0.5rem', color: '#6b7280' }}>No QC Data Found</h3>
             <p style={{ color: '#9ca3af' }}>
-              No quality control data found for the selected project. Try selecting a different project or upload some data.
+              No quality control data found for the selected project. Try selecting a different
+              project or upload some data.
             </p>
           </div>
         )}
@@ -306,7 +331,7 @@ export default function QCDataPage() {
             <div className="stat-value">{stats.total}</div>
             <div className="stat-description">Across all projects</div>
           </div>
-          
+
           <div className="stat-card">
             <div className="stat-header">
               <div className="stat-icon success">✅</div>
@@ -314,13 +339,13 @@ export default function QCDataPage() {
             </div>
             <div className="stat-value">{passRate}%</div>
             <div className="stat-progress">
-              <div 
-                className="stat-progress-bar progress-success" 
+              <div
+                className="stat-progress-bar progress-success"
                 style={{ width: `${passRate}%` }}
               ></div>
             </div>
           </div>
-          
+
           <div className="stat-card">
             <div className="stat-header">
               <div className="stat-icon warning">⚠️</div>
@@ -329,7 +354,7 @@ export default function QCDataPage() {
             <div className="stat-value">{stats.warning}</div>
             <div className="stat-description">Requires attention</div>
           </div>
-          
+
           <div className="stat-card">
             <div className="stat-header">
               <div className="stat-icon danger">❌</div>
@@ -344,7 +369,7 @@ export default function QCDataPage() {
         <div className="data-section">
           <div className="data-section-header">
             <h2 className="data-section-title">Test Results</h2>
-            
+
             <div className="filter-controls">
               <div className="filter-toggle">
                 {testTypes.map(type => (
@@ -357,19 +382,23 @@ export default function QCDataPage() {
                   </button>
                 ))}
               </div>
-              
+
               <div className="export-buttons" style={{ display: 'flex', gap: '0.5rem' }}>
                 <button onClick={() => handleExport('csv')} className="btn-export">
                   Export CSV
                 </button>
-                <button onClick={() => handleExport('excel')} className="btn-export" style={{ backgroundColor: '#10b981', color: 'white' }}>
+                <button
+                  onClick={() => handleExport('excel')}
+                  className="btn-export"
+                  style={{ backgroundColor: '#10b981', color: 'white' }}
+                >
                   Export Excel
                 </button>
               </div>
             </div>
           </div>
-          
-          <div style={{overflowX: 'auto'}}>
+
+          <div style={{ overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>
@@ -384,7 +413,7 @@ export default function QCDataPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredData.map((item) => (
+                {filteredData.map(item => (
                   <tr key={item.id}>
                     <td>{item.id}</td>
                     <td>{item.testType}</td>
@@ -419,11 +448,9 @@ export default function QCDataPage() {
                 ))}
               </tbody>
             </table>
-            
+
             {filteredData.length === 0 && (
-              <div className="empty-state">
-                No test results found for the selected filter.
-              </div>
+              <div className="empty-state">No test results found for the selected filter.</div>
             )}
           </div>
         </div>
@@ -431,40 +458,41 @@ export default function QCDataPage() {
         {/* AI Analysis Section */}
         <div className="analysis-section">
           <h2 className="analysis-title">AI Analysis</h2>
-          <p className="analysis-subtitle">
-            Automated insights from your QC data
-          </p>
-          
+          <p className="analysis-subtitle">Automated insights from your QC data</p>
+
           <div className="insight-item">
             <div className="insight-icon success">📈</div>
             <div className="insight-content">
               <h3>Consistent Performance</h3>
               <p>
-                Seam strength tests show consistent results across all tested locations, indicating good installation quality.
+                Seam strength tests show consistent results across all tested locations, indicating
+                good installation quality.
               </p>
             </div>
           </div>
-          
+
           <div className="insight-item">
             <div className="insight-icon warning">⚠️</div>
             <div className="insight-content">
               <h3>Potential Concern</h3>
               <p>
-                Density readings in the East Section are trending toward the lower acceptable limit. Monitoring recommended.
+                Density readings in the East Section are trending toward the lower acceptable limit.
+                Monitoring recommended.
               </p>
             </div>
           </div>
-          
+
           <div className="insight-item">
             <div className="insight-icon danger">❌</div>
             <div className="insight-content">
               <h3>Action Required</h3>
               <p>
-                Puncture resistance test in South Corner failed to meet minimum requirements. Recommend re-testing and possible material verification.
+                Puncture resistance test in South Corner failed to meet minimum requirements.
+                Recommend re-testing and possible material verification.
               </p>
             </div>
           </div>
-          
+
           <button onClick={handleUpload} className="btn-upload">
             Upload New QC Data
           </button>
@@ -472,42 +500,48 @@ export default function QCDataPage() {
 
         {/* Add Test Modal */}
         {showAddTestModal && (
-          <div style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000
-          }}>
-            <div style={{
-              backgroundColor: 'white',
-              padding: '2rem',
-              borderRadius: '8px',
-              width: '500px',
-              maxHeight: '80vh',
-              overflow: 'auto'
-            }}>
+          <div
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 1000,
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: 'white',
+                padding: '2rem',
+                borderRadius: '8px',
+                width: '500px',
+                maxHeight: '80vh',
+                overflow: 'auto',
+              }}
+            >
               <h3 style={{ marginBottom: '1rem' }}>Add New QC Test</h3>
-              <form onSubmit={(e) => {
-                e.preventDefault();
-                const formData = new FormData(e.target as HTMLFormElement);
-                const testData = {
-                  testType: formData.get('testType') as string,
-                  testDate: formData.get('testDate') as string,
-                  location: formData.get('location') as string,
-                  result: formData.get('result') as 'Pass' | 'Warning' | 'Fail',
-                  value: formData.get('value') as string,
-                  operator: formData.get('operator') as string,
-                  notes: formData.get('notes') as string,
-                };
-                handleAddTest(testData);
-                setShowAddTestModal(false);
-              }}>
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  const formData = new FormData(e.target as HTMLFormElement);
+                  const testData = {
+                    testType: formData.get('testType') as string,
+                    testDate: formData.get('testDate') as string,
+                    location: formData.get('location') as string,
+                    result: formData.get('result') as 'Pass' | 'Warning' | 'Fail',
+                    value: formData.get('value') as string,
+                    operator: formData.get('operator') as string,
+                    notes: formData.get('notes') as string,
+                  };
+                  handleAddTest(testData);
+                  setShowAddTestModal(false);
+                }}
+              >
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="testType">Test Type</Label>
                   <Select name="testType" required>
@@ -523,7 +557,7 @@ export default function QCDataPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="testDate">Test Date</Label>
                   <input
@@ -534,11 +568,11 @@ export default function QCDataPage() {
                       width: '100%',
                       padding: '0.5rem',
                       border: '1px solid #ccc',
-                      borderRadius: '4px'
+                      borderRadius: '4px',
                     }}
                   />
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="location">Location</Label>
                   <input
@@ -550,11 +584,11 @@ export default function QCDataPage() {
                       width: '100%',
                       padding: '0.5rem',
                       border: '1px solid #ccc',
-                      borderRadius: '4px'
+                      borderRadius: '4px',
                     }}
                   />
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="result">Result</Label>
                   <Select name="result" required>
@@ -568,7 +602,7 @@ export default function QCDataPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="value">Value</Label>
                   <input
@@ -580,11 +614,11 @@ export default function QCDataPage() {
                       width: '100%',
                       padding: '0.5rem',
                       border: '1px solid #ccc',
-                      borderRadius: '4px'
+                      borderRadius: '4px',
                     }}
                   />
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="operator">Operator</Label>
                   <input
@@ -596,11 +630,11 @@ export default function QCDataPage() {
                       width: '100%',
                       padding: '0.5rem',
                       border: '1px solid #ccc',
-                      borderRadius: '4px'
+                      borderRadius: '4px',
                     }}
                   />
                 </div>
-                
+
                 <div style={{ marginBottom: '1rem' }}>
                   <Label htmlFor="notes">Notes</Label>
                   <textarea
@@ -612,11 +646,11 @@ export default function QCDataPage() {
                       padding: '0.5rem',
                       border: '1px solid #ccc',
                       borderRadius: '4px',
-                      resize: 'vertical'
+                      resize: 'vertical',
                     }}
                   />
                 </div>
-                
+
                 <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end' }}>
                   <Button
                     type="button"
@@ -625,9 +659,7 @@ export default function QCDataPage() {
                   >
                     Cancel
                   </Button>
-                  <Button type="submit">
-                    Add Test
-                  </Button>
+                  <Button type="submit">Add Test</Button>
                 </div>
               </form>
             </div>

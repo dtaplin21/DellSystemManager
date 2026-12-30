@@ -1,17 +1,28 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Eye, FileSpreadsheet, AlertCircle, CheckCircle, Clock, User, Calendar, MapPin, Hash } from 'lucide-react';
+import {
+  X,
+  Eye,
+  FileSpreadsheet,
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  User,
+  Calendar,
+  MapPin,
+  Hash,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogDescription, 
-  DialogFooter, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AsbuiltRecord, AsbuiltDomain, ASBUILT_DOMAINS } from '@/types/asbuilt';
@@ -27,7 +38,7 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
   isOpen,
   onClose,
   record,
-  loading = false
+  loading = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'overview' | 'rawData' | 'mappedData'>('overview');
 
@@ -43,14 +54,22 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8) return 'text-green-600';
-    if (confidence >= 0.6) return 'text-yellow-600';
+    if (confidence >= 0.8) {
+      return 'text-green-600';
+    }
+    if (confidence >= 0.6) {
+      return 'text-yellow-600';
+    }
     return 'text-red-600';
   };
 
   const getConfidenceBadge = (confidence: number) => {
-    if (confidence >= 0.8) return <Badge className="bg-green-100 text-green-800">High</Badge>;
-    if (confidence >= 0.6) return <Badge className="bg-yellow-100 text-yellow-800">Medium</Badge>;
+    if (confidence >= 0.8) {
+      return <Badge className="bg-green-100 text-green-800">High</Badge>;
+    }
+    if (confidence >= 0.6) {
+      return <Badge className="bg-yellow-100 text-yellow-800">Medium</Badge>;
+    }
     return <Badge className="bg-red-100 text-red-800">Low</Badge>;
   };
 
@@ -60,7 +79,7 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
       month: 'long',
       day: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
     });
   };
 
@@ -79,7 +98,9 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
         {Object.entries(data).map(([key, value]) => (
           <div key={key} className="border border-gray-200 rounded-lg p-4">
             <div className="flex items-center justify-between mb-2">
-              <h4 className="font-medium text-gray-900 capitalize">{key.replace(/([A-Z])/g, ' $1')}</h4>
+              <h4 className="font-medium text-gray-900 capitalize">
+                {key.replace(/([A-Z])/g, ' $1')}
+              </h4>
               <Badge variant="outline" className="text-xs">
                 {typeof value}
               </Badge>
@@ -115,15 +136,22 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
           hasRoll_number: 'roll_number' in data,
           rollNumberValue: data.rollNumber,
           roll_numberValue: data.roll_number,
-          allKeysWithValues: Object.entries(data).map(([k, v]) => ({ key: k, value: v, type: typeof v }))
+          allKeysWithValues: Object.entries(data).map(([k, v]) => ({
+            key: k,
+            value: v,
+            type: typeof v,
+          })),
         });
       }
 
       const orderedKeys: string[] = [];
 
       // Priority 1: location (or locationNote) - check for existence, not truthiness
-      if ('location' in data) orderedKeys.push('location');
-      else if ('locationNote' in data) orderedKeys.push('locationNote');
+      if ('location' in data) {
+        orderedKeys.push('location');
+      } else if ('locationNote' in data) {
+        orderedKeys.push('locationNote');
+      }
 
       // Priority 2: rollNumber - improved detection with case-insensitive matching
       // First try exact matches
@@ -150,7 +178,7 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
 
       // Priority 3: common preferred fields
       const preferred = ['width', 'length', 'dateTime', 'panelNumber', 'date'];
-      preferred.forEach((k) => {
+      preferred.forEach(k => {
         if (k in data && !orderedKeys.includes(k)) {
           orderedKeys.push(k);
         }
@@ -165,17 +193,19 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
 
       // Limit to 6 fields, but ensure rollNumber is included if it exists
       const finalKeys = orderedKeys.slice(0, 6);
-      
+
       // If rollNumber exists but was cut off, replace last item with it
-      const rollNumberKey = orderedKeys.find(key => 
-        key.toLowerCase().replace(/[-_\s]/g, '') === 'rollnumber'
+      const rollNumberKey = orderedKeys.find(
+        key => key.toLowerCase().replace(/[-_\s]/g, '') === 'rollnumber'
       );
       if (rollNumberKey && !finalKeys.includes(rollNumberKey) && finalKeys.length >= 6) {
         // Replace the last item with rollNumber
         finalKeys[5] = rollNumberKey;
       }
 
-      return finalKeys.map((k) => [k, data[k] != null ? data[k] : '—'] as [string, any]);
+      return finalKeys.map(
+        k => [k, data[k] !== null && data[k] !== undefined ? data[k] : '—'] as [string, any]
+      );
     }
 
     // Default behavior for other domains (first 6)
@@ -235,18 +265,14 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
             <div>
               <DialogTitle className="flex items-center gap-2">
                 As-Built Record
-                <Badge className="bg-blue-100 text-blue-800">
-                  {domainConfig.displayName}
-                </Badge>
+                <Badge className="bg-blue-100 text-blue-800">{domainConfig.displayName}</Badge>
               </DialogTitle>
-              <DialogDescription>
-                Record ID: {record.id.slice(0, 8)}...
-              </DialogDescription>
+              <DialogDescription>Record ID: {record.id.slice(0, 8)}...</DialogDescription>
             </div>
           </div>
         </DialogHeader>
 
-        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
+        <Tabs value={activeTab} onValueChange={value => setActiveTab(value as any)}>
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="rawData">Raw Data</TabsTrigger>
@@ -265,7 +291,9 @@ const RecordViewerModal: React.FC<RecordViewerModalProps> = ({
                   <div className="space-y-2">
                     <div className="flex justify-between">
                       <span className="text-sm text-gray-600">Panel Number:</span>
-                      <span className="font-medium">{record.mappedData.panelNumber || record.panelId}</span>
+                      <span className="font-medium">
+                        {record.mappedData.panelNumber || record.panelId}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-sm text-gray-600">Panel ID:</span>

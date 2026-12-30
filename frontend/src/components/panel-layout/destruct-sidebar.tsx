@@ -1,19 +1,25 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, FileText, Wrench, TestTube, Hammer, AlertTriangle, Settings } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Wrench,
+  TestTube,
+  Hammer,
+  AlertTriangle,
+  Settings,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { 
-  Accordion, 
-  AccordionContent, 
-  AccordionItem, 
-  AccordionTrigger 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
 } from '@/components/ui/accordion';
-import { 
-  AsbuiltRecord, 
-  AsbuiltDomain
-} from '@/types/asbuilt';
+import { AsbuiltRecord, AsbuiltDomain } from '@/types/asbuilt';
 import { DestructiveTest } from '@/types/destructiveTest';
 import { useFormData } from '@/hooks/useFormData';
 
@@ -40,13 +46,13 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
   onToggle,
   projectId,
   destructiveTest,
-  onClose
+  onClose,
 }) => {
   // Fetch form data using the hook
   const { forms, isLoading, error, refresh } = useFormData({
     projectId,
     asbuiltRecordId: destructiveTest.asbuiltRecordId,
-    panelId: destructiveTest.panelId
+    panelId: destructiveTest.panelId,
   });
 
   // Domain configuration for the six accordion folders
@@ -56,49 +62,49 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
       name: 'Panel Placement',
       description: 'Panel placement and location information',
       icon: <FileText className="h-4 w-4" />,
-      color: 'bg-blue-100 text-blue-800'
+      color: 'bg-blue-100 text-blue-800',
     },
     {
       key: 'panel_seaming',
       name: 'Panel Seaming',
       description: 'Panel seaming and welding data',
       icon: <Wrench className="h-4 w-4" />,
-      color: 'bg-green-100 text-green-800'
+      color: 'bg-green-100 text-green-800',
     },
     {
       key: 'non_destructive',
       name: 'Non-Destructive Testing',
       description: 'Non-destructive testing results',
       icon: <TestTube className="h-4 w-4" />,
-      color: 'bg-purple-100 text-purple-800'
+      color: 'bg-purple-100 text-purple-800',
     },
     {
       key: 'trial_weld',
       name: 'Trial Weld',
       description: 'Trial welding test data',
       icon: <Hammer className="h-4 w-4" />,
-      color: 'bg-orange-100 text-orange-800'
+      color: 'bg-orange-100 text-orange-800',
     },
     {
       key: 'repairs',
       name: 'Repairs',
       description: 'Panel repair information',
       icon: <AlertTriangle className="h-4 w-4" />,
-      color: 'bg-red-100 text-red-800'
+      color: 'bg-red-100 text-red-800',
     },
     {
       key: 'destructive',
       name: 'Destructive Testing',
       description: 'Destructive testing results',
       icon: <Settings className="h-4 w-4" />,
-      color: 'bg-gray-100 text-gray-800'
-    }
+      color: 'bg-gray-100 text-gray-800',
+    },
   ];
 
   // Group forms by domain
   const formsByDomain = useMemo(() => {
     const grouped = new Map<AsbuiltDomain, AsbuiltRecord[]>();
-    
+
     domainConfigs.forEach(config => {
       grouped.set(config.key, []);
     });
@@ -122,10 +128,10 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
   const renderFormData = (form: AsbuiltRecord) => {
     // Prefer canonical camelCase, but tolerate older snake_case payloads
     const mappedData = form.mappedData || (form as any).mapped_data || {};
-    
+
     // Highlight destructive test specific fields
     const isDestructiveForm = form.domain === 'destructive';
-    
+
     return (
       <div className="space-y-2 text-sm">
         {isDestructiveForm && (
@@ -140,10 +146,11 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
             {mappedData.passFail && (
               <div className="flex justify-between items-center">
                 <span className="font-medium text-gray-600">Result:</span>
-                <Badge 
+                <Badge
                   className={
-                    mappedData.passFail === 'Pass' ? 'bg-green-100 text-green-800' :
-                    'bg-red-100 text-red-800'
+                    mappedData.passFail === 'Pass'
+                      ? 'bg-green-100 text-green-800'
+                      : 'bg-red-100 text-red-800'
                   }
                 >
                   {mappedData.passFail}
@@ -152,11 +159,17 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
             )}
           </div>
         )}
-        
+
         {Object.entries(mappedData).map(([key, value]) => {
-          if (value === null || value === undefined || value === '' || 
-              (isDestructiveForm && (key === 'sampleId' || key === 'passFail'))) return null;
-          
+          if (
+            value === null ||
+            value === undefined ||
+            value === '' ||
+            (isDestructiveForm && (key === 'sampleId' || key === 'passFail'))
+          ) {
+            return null;
+          }
+
           return (
             <div key={key} className="flex justify-between">
               <span className="font-medium text-gray-600 capitalize">
@@ -169,11 +182,13 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
         {form.status && (
           <div className="flex justify-between items-center mt-2">
             <span className="font-medium text-gray-600">Status:</span>
-            <Badge 
+            <Badge
               className={
-                form.status === 'approved' ? 'bg-green-100 text-green-800' :
-                form.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                'bg-yellow-100 text-yellow-800'
+                form.status === 'approved'
+                  ? 'bg-green-100 text-green-800'
+                  : form.status === 'rejected'
+                    ? 'bg-red-100 text-red-800'
+                    : 'bg-yellow-100 text-yellow-800'
               }
             >
               {form.status}
@@ -190,28 +205,26 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
     );
   };
 
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return (
-    <div className={`fixed right-0 top-0 h-full bg-white shadow-lg z-50 transition-transform duration-300 ${
-      miniMode ? 'w-64' : 'w-96'
-    } ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+    <div
+      className={`fixed right-0 top-0 h-full bg-white shadow-lg z-50 transition-transform duration-300 ${
+        miniMode ? 'w-64' : 'w-96'
+      } ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
+    >
       <div className="flex flex-col h-full">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b">
           <div className="flex items-center gap-2">
-            <button
-              onClick={onToggle}
-              className="p-1 hover:bg-gray-100 rounded"
-            >
+            <button onClick={onToggle} className="p-1 hover:bg-gray-100 rounded">
               <ChevronRight className="h-5 w-5" />
             </button>
             <h2 className="text-lg font-semibold">Destructive Test Details</h2>
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 hover:bg-gray-100 rounded"
-          >
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded">
             <ChevronLeft className="h-5 w-5" />
           </button>
         </div>
@@ -235,11 +248,13 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
               {destructiveTest.testResult && (
                 <div className="flex justify-between items-center">
                   <span className="font-medium text-gray-600">Test Result:</span>
-                  <Badge 
+                  <Badge
                     className={
-                      destructiveTest.testResult === 'pass' ? 'bg-green-100 text-green-800' :
-                      destructiveTest.testResult === 'fail' ? 'bg-red-100 text-red-800' :
-                      'bg-yellow-100 text-yellow-800'
+                      destructiveTest.testResult === 'pass'
+                        ? 'bg-green-100 text-green-800'
+                        : destructiveTest.testResult === 'fail'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-yellow-100 text-yellow-800'
                     }
                   >
                     {destructiveTest.testResult}
@@ -264,28 +279,30 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
           {/* Forms by Domain */}
           <div className="space-y-2">
             <h3 className="text-sm font-semibold text-gray-700 mb-2">Form Data</h3>
-            
+
             {isLoading ? (
               <div className="text-center py-4 text-gray-500">Loading forms...</div>
             ) : error ? (
               <div className="text-center py-4 text-red-500">Error loading forms: {error}</div>
             ) : forms.length === 0 ? (
-              <div className="text-center py-4 text-gray-500">No forms linked to this destructive test</div>
+              <div className="text-center py-4 text-gray-500">
+                No forms linked to this destructive test
+              </div>
             ) : (
               <Accordion type="multiple" className="w-full">
-                {domainConfigs.map((config) => {
+                {domainConfigs.map(config => {
                   const domainForms = formsByDomain.get(config.key) || [];
                   const count = domainForms.length;
 
-                  if (count === 0) return null;
+                  if (count === 0) {
+                    return null;
+                  }
 
                   return (
                     <AccordionItem key={config.key} value={config.key}>
                       <AccordionTrigger className="hover:no-underline">
                         <div className="flex items-center gap-2 flex-1">
-                          <div className={config.color + ' p-1 rounded'}>
-                            {config.icon}
-                          </div>
+                          <div className={`${config.color} p-1 rounded`}>{config.icon}</div>
                           <span className="font-medium">{config.name}</span>
                           <Badge variant="secondary" className="ml-auto">
                             {count}
@@ -295,11 +312,11 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
                       <AccordionContent>
                         <div className="space-y-4 pt-2">
                           {domainForms.map((form, index) => (
-                            <Card 
-                              key={form.id} 
+                            <Card
+                              key={form.id}
                               className={
-                                form.id === destructiveTest.asbuiltRecordId 
-                                  ? 'border-2 border-blue-500 bg-blue-50' 
+                                form.id === destructiveTest.asbuiltRecordId
+                                  ? 'border-2 border-blue-500 bg-blue-50'
                                   : ''
                               }
                             >
@@ -314,16 +331,14 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
                                   {(() => {
                                     const createdAt = form.createdAt || (form as any).created_at;
                                     return createdAt ? (
-                                    <span className="text-xs text-gray-500">
-                                      {new Date(createdAt).toLocaleDateString()}
-                                    </span>
+                                      <span className="text-xs text-gray-500">
+                                        {new Date(createdAt).toLocaleDateString()}
+                                      </span>
                                     ) : null;
                                   })()}
                                 </div>
                               </CardHeader>
-                              <CardContent>
-                                {renderFormData(form)}
-                              </CardContent>
+                              <CardContent>{renderFormData(form)}</CardContent>
                             </Card>
                           ))}
                         </div>
@@ -341,4 +356,3 @@ const DestructSidebar: React.FC<DestructSidebarProps> = ({
 };
 
 export default DestructSidebar;
-

@@ -15,33 +15,35 @@ export default function ProjectCard({ project, onUpdate }) {
   const { toast } = useToast();
 
   // Open the edit dialog
-  const handleEditClick = (e) => {
+  const handleEditClick = e => {
     e.preventDefault();
-    setEditingProject({...project});
+    setEditingProject({ ...project });
     setDialogOpen(true);
   };
 
   // Handle save changes
   const handleSaveChanges = () => {
-    if (!editingProject) return;
-    
+    if (!editingProject) {
+      return;
+    }
+
     // Add updated timestamp
     const updatedProject = {
       ...editingProject,
-      lastUpdated: new Date().toISOString().split('T')[0]
+      lastUpdated: new Date().toISOString().split('T')[0],
     };
-    
+
     // Call parent update function
     if (onUpdate) {
       onUpdate(updatedProject);
     }
-    
+
     // Show success message
     toast({
       title: 'Project Updated',
       description: `${updatedProject.name} has been updated successfully.`,
     });
-    
+
     // Close dialog
     setDialogOpen(false);
     setEditingProject(null);
@@ -70,23 +72,37 @@ export default function ProjectCard({ project, onUpdate }) {
                 <span className="font-medium text-navy-700">{project.progress}%</span>
               </div>
               <div className="w-full bg-navy-100 rounded-full h-2">
-                <div 
-                  className="bg-orange-500 h-2 rounded-full" 
+                <div
+                  className="bg-orange-500 h-2 rounded-full"
                   style={{ width: `${project.progress}%` }}
                 ></div>
               </div>
             </div>
-            
+
             <div className="flex justify-between items-center pt-3 mt-2 border-t border-orange-100">
-              <Link href={`/projects/${project.id}`} className="text-navy-600 hover:text-navy-800 font-medium text-sm">
+              <Link
+                href={`/projects/${project.id}`}
+                className="text-navy-600 hover:text-navy-800 font-medium text-sm"
+              >
                 View Details
               </Link>
-              <button 
+              <button
                 onClick={handleEditClick}
                 className="text-orange-600 hover:text-orange-800 text-sm font-medium flex items-center"
               >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="h-4 w-4 mr-1"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"
+                  />
                 </svg>
                 Edit
               </button>
@@ -104,7 +120,7 @@ export default function ProjectCard({ project, onUpdate }) {
               Make changes to the project details. Click save when you&apos;re done.
             </DialogDescription>
           </DialogHeader>
-          
+
           {editingProject && (
             <div className="grid gap-4 py-4">
               <div className="grid grid-cols-4 items-center gap-4">
@@ -115,10 +131,10 @@ export default function ProjectCard({ project, onUpdate }) {
                   id="name"
                   className="col-span-3 h-10 rounded-md border border-gray-300 px-3"
                   value={editingProject.name}
-                  onChange={(e) => setEditingProject({...editingProject, name: e.target.value})}
+                  onChange={e => setEditingProject({ ...editingProject, name: e.target.value })}
                 />
               </div>
-              
+
               <div className="grid grid-cols-4 items-center gap-4">
                 <label htmlFor="client" className="text-right font-medium">
                   Client
@@ -127,10 +143,10 @@ export default function ProjectCard({ project, onUpdate }) {
                   id="client"
                   className="col-span-3 h-10 rounded-md border border-gray-300 px-3"
                   value={editingProject.client}
-                  onChange={(e) => setEditingProject({...editingProject, client: e.target.value})}
+                  onChange={e => setEditingProject({ ...editingProject, client: e.target.value })}
                 />
               </div>
-              
+
               <div className="grid grid-cols-4 items-center gap-4">
                 <label htmlFor="location" className="text-right font-medium">
                   Location
@@ -139,10 +155,10 @@ export default function ProjectCard({ project, onUpdate }) {
                   id="location"
                   className="col-span-3 h-10 rounded-md border border-gray-300 px-3"
                   value={editingProject.location}
-                  onChange={(e) => setEditingProject({...editingProject, location: e.target.value})}
+                  onChange={e => setEditingProject({ ...editingProject, location: e.target.value })}
                 />
               </div>
-              
+
               <div className="grid grid-cols-4 items-center gap-4">
                 <label htmlFor="progress" className="text-right font-medium">
                   Progress (%)
@@ -154,20 +170,25 @@ export default function ProjectCard({ project, onUpdate }) {
                   max="100"
                   className="col-span-3 h-10 rounded-md border border-gray-300 px-3"
                   value={editingProject.progress}
-                  onChange={(e) => setEditingProject({...editingProject, progress: parseInt(e.target.value, 10) || 0})}
+                  onChange={e =>
+                    setEditingProject({
+                      ...editingProject,
+                      progress: parseInt(e.target.value, 10) || 0,
+                    })
+                  }
                 />
               </div>
             </div>
           )}
-          
+
           <div className="flex justify-end gap-2">
-            <button 
+            <button
               onClick={() => setDialogOpen(false)}
               className="inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 bg-white text-gray-700 border border-gray-300 hover:bg-gray-50"
             >
               Cancel
             </button>
-            <button 
+            <button
               onClick={handleSaveChanges}
               className="inline-flex items-center justify-center rounded-md text-sm font-medium px-4 py-2 bg-navy-600 text-white hover:bg-navy-700"
             >

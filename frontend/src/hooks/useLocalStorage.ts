@@ -18,22 +18,28 @@ interface UseLocalStorageOptions {
  * Prevents crashes from localStorage failures and provides fallbacks
  */
 export function useLocalStorage<T>(
-  key: string, 
+  key: string,
   defaultValue: T,
   options: UseLocalStorageOptions = {}
 ): [T, (value: T) => void, () => void] {
   const { enableLogging = false, onError } = options;
 
-  const log = useCallback((message: string, data?: any) => {
-    if (enableLogging) {
-      console.log(`[useLocalStorage:${key}] ${message}`, data);
-    }
-  }, [key, enableLogging]);
+  const log = useCallback(
+    (message: string, data?: any) => {
+      if (enableLogging) {
+        console.log(`[useLocalStorage:${key}] ${message}`, data);
+      }
+    },
+    [key, enableLogging]
+  );
 
-  const handleError = useCallback((error: Error, operation: string) => {
-    log(`Error during ${operation}:`, error);
-    onError?.(error, key);
-  }, [log, onError, key]);
+  const handleError = useCallback(
+    (error: Error, operation: string) => {
+      log(`Error during ${operation}:`, error);
+      onError?.(error, key);
+    },
+    [log, onError, key]
+  );
 
   // Initialize state with safe localStorage read
   const [storedValue, setStoredValue] = useState<T>(() => {
@@ -60,23 +66,26 @@ export function useLocalStorage<T>(
   });
 
   // Update localStorage when value changes
-  const setValue = useCallback((value: T) => {
-    try {
-      setStoredValue(value);
-      
-      if (typeof window === 'undefined') {
-        log('Server-side rendering, skipping localStorage write');
-        return;
-      }
+  const setValue = useCallback(
+    (value: T) => {
+      try {
+        setStoredValue(value);
 
-      localStorage.setItem(key, JSON.stringify(value));
-      log('Successfully saved to localStorage', value);
-    } catch (error) {
-      handleError(error as Error, 'save');
-      // Still update the state even if localStorage fails
-      setStoredValue(value);
-    }
-  }, [key, log, handleError]);
+        if (typeof window === 'undefined') {
+          log('Server-side rendering, skipping localStorage write');
+          return;
+        }
+
+        localStorage.setItem(key, JSON.stringify(value));
+        log('Successfully saved to localStorage', value);
+      } catch (error) {
+        handleError(error as Error, 'save');
+        // Still update the state even if localStorage fails
+        setStoredValue(value);
+      }
+    },
+    [key, log, handleError]
+  );
 
   // Clear localStorage
   const clearValue = useCallback(() => {
@@ -93,7 +102,9 @@ export function useLocalStorage<T>(
 
   // Listen for changes from other tabs/windows
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined') {
+      return;
+    }
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === key && e.newValue !== null) {
@@ -125,21 +136,32 @@ export function usePanelPositions() {
     return loadCachedPositions();
   });
 
-  const updatePanelPosition = useCallback((panelId: string, position: { x: number; y: number; rotation?: number }, markAsSynced: boolean = false) => {
-    updateCachedPosition(panelId, {
-      ...position,
-      timestamp: Date.now(),
-      backendSynced: markAsSynced,
-    }, markAsSynced);
-    setPositions(prev => ({ 
-      ...prev, 
-      [panelId]: {
-        ...position,
-        timestamp: Date.now(),
-        backendSynced: markAsSynced,
-      }
-    }));
-  }, []);
+  const updatePanelPosition = useCallback(
+    (
+      panelId: string,
+      position: { x: number; y: number; rotation?: number },
+      markAsSynced: boolean = false
+    ) => {
+      updateCachedPosition(
+        panelId,
+        {
+          ...position,
+          timestamp: Date.now(),
+          backendSynced: markAsSynced,
+        },
+        markAsSynced
+      );
+      setPositions(prev => ({
+        ...prev,
+        [panelId]: {
+          ...position,
+          timestamp: Date.now(),
+          backendSynced: markAsSynced,
+        },
+      }));
+    },
+    []
+  );
 
   const removePanelPosition = useCallback((panelId: string) => {
     removeCachedPosition(panelId);
@@ -149,9 +171,12 @@ export function usePanelPositions() {
     });
   }, []);
 
-  const getPanelPosition = useCallback((panelId: string) => {
-    return positions[panelId] || null;
-  }, [positions]);
+  const getPanelPosition = useCallback(
+    (panelId: string) => {
+      return positions[panelId] || null;
+    },
+    [positions]
+  );
 
   const clearPositions = useCallback(() => {
     clearCachedPositions();
@@ -160,8 +185,10 @@ export function usePanelPositions() {
 
   // Sync with localStorage on mount and when storage changes
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    
+    if (typeof window === 'undefined') {
+      return;
+    }
+
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === 'panelLayoutPositions' && e.newValue) {
         try {
@@ -208,9 +235,12 @@ export function useCanvasState() {
   const canvasStateRef = useRef(canvasState);
   canvasStateRef.current = canvasState;
 
-  const updateCanvasState = useCallback((updates: Partial<typeof canvasState>) => {
-    setCanvasState({ ...canvasStateRef.current, ...updates });
-  }, [setCanvasState]);
+  const updateCanvasState = useCallback(
+    (updates: Partial<typeof canvasState>) => {
+      setCanvasState({ ...canvasStateRef.current, ...updates });
+    },
+    [setCanvasState]
+  );
 
   return {
     canvasState,

@@ -1,84 +1,80 @@
-'use client'
+'use client';
 
-import { useState, useRef, useEffect, useCallback, useReducer, useMemo } from 'react'
-import type { Panel } from '../../types/panel'
-import { Button } from '../ui/button'
-import { 
-  Target, 
-  Zap, 
-  RotateCcw, 
-  ZoomIn, 
-  ZoomOut, 
+import { useState, useRef, useEffect, useCallback, useReducer, useMemo } from 'react';
+import type { Panel } from '../../types/panel';
+import { Button } from '../ui/button';
+import {
+  Target,
+  Zap,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
   Grid,
   Maximize,
   Minimize,
   Move,
   ChevronLeft,
-  ChevronRight
-} from 'lucide-react'
-import { useToast } from '../../hooks/use-toast'
-import { usePanelValidation } from '../../hooks/use-panel-validation'
-import { useCanvasRenderer } from '../../hooks/use-canvas-renderer'
-import { useFullscreenCanvas } from '../../hooks/use-fullscreen-canvas'
-import { useInteractiveGrid, type GridConfig } from '../../hooks/use-interactive-grid'
-import { snapToGrid, clamp } from '../../lib/geometry'
-import PanelSidebar from '../panel-layout/panel-sidebar'
-import {
-  syncPositions,
-  saveCachedPositions,
-  type PanelPositionMap,
-} from '../../lib/panel-sync'
+  ChevronRight,
+} from 'lucide-react';
+import { useToast } from '../../hooks/use-toast';
+import { usePanelValidation } from '../../hooks/use-panel-validation';
+import { useCanvasRenderer } from '../../hooks/use-canvas-renderer';
+import { useFullscreenCanvas } from '../../hooks/use-fullscreen-canvas';
+import { useInteractiveGrid, type GridConfig } from '../../hooks/use-interactive-grid';
+import { snapToGrid, clamp } from '../../lib/geometry';
+import PanelSidebar from '../panel-layout/panel-sidebar';
+import { syncPositions, saveCachedPositions, type PanelPositionMap } from '../../lib/panel-sync';
 
 // CRITICAL FIX #12: Comprehensive position persistence debugging
 const DEBUG_POSITION_PERSISTENCE = false; // Temporarily disabled to restore panels
 
 interface PanelLayoutProps {
-  mode: 'manual' | 'auto'
+  mode: 'manual' | 'auto';
   projectInfo: {
-    projectName: string
-    location: string
-    description: string
-    manager: string
-    material: string
-  }
-  externalPanels?: Panel[]
-  onPanelUpdate?: (panels: Panel[]) => void
-  projectId?: string
+    projectName: string;
+    location: string;
+    description: string;
+    manager: string;
+    material: string;
+  };
+  externalPanels?: Panel[];
+  onPanelUpdate?: (panels: Panel[]) => void;
+  projectId?: string;
 }
 
 interface CanvasState {
-  scale: number
-  offsetX: number
-  offsetY: number
-  showGrid: boolean
-  showGuides: boolean
-  snapToGrid: boolean
-  gridSize: number
-  worldWidth: number
-  worldHeight: number
-  worldScale: number
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  showGrid: boolean;
+  showGuides: boolean;
+  snapToGrid: boolean;
+  gridSize: number;
+  worldWidth: number;
+  worldHeight: number;
+  worldScale: number;
 }
 
 interface PanelState {
-  panels: Panel[]
-  selectedPanelId: string | null
+  panels: Panel[];
+  selectedPanelId: string | null;
 }
 
-type PanelAction = 
+type PanelAction =
   | { type: 'SET_PANELS'; payload: Panel[] }
   | { type: 'ADD_PANEL'; payload: Panel }
   | { type: 'UPDATE_PANEL'; payload: { id: string; updates: Partial<Panel> } }
   | { type: 'DELETE_PANEL'; payload: string }
   | { type: 'SELECT_PANEL'; payload: string | null }
-  | { type: 'RESET_PANELS' }
+  | { type: 'RESET_PANELS' };
 
 interface MouseState {
-  x: number
-  y: number
-  isPanning: boolean
-  isDragging: boolean
-  dragStartX: number
-  dragStartY: number
+  x: number;
+  y: number;
+  isPanning: boolean;
+  isDragging: boolean;
+  dragStartX: number;
+  dragStartY: number;
 }
 
 const panelReducer = (state: PanelState, action: PanelAction): PanelState => {
@@ -89,13 +85,21 @@ const panelReducer = (state: PanelState, action: PanelAction): PanelState => {
         console.log('[PanelLayout] SET_PANELS action:', {
           action: 'SET_PANELS',
           panelCount: action.payload.length,
-          firstPanel: action.payload[0] ? { id: action.payload[0].id, x: action.payload[0].x, y: action.payload[0].y } : null,
-          lastPanel: action.payload[action.payload.length - 1] ? { id: action.payload[action.payload.length - 1].id, x: action.payload[action.payload.length - 1].x, y: action.payload[action.payload.length - 1].y } : null
+          firstPanel: action.payload[0]
+            ? { id: action.payload[0].id, x: action.payload[0].x, y: action.payload[0].y }
+            : null,
+          lastPanel: action.payload[action.payload.length - 1]
+            ? {
+                id: action.payload[action.payload.length - 1].id,
+                x: action.payload[action.payload.length - 1].x,
+                y: action.payload[action.payload.length - 1].y,
+              }
+            : null,
         });
       }
-      return { ...state, panels: action.payload }
+      return { ...state, panels: action.payload };
     case 'ADD_PANEL':
-      return { ...state, panels: [...state.panels, action.payload] }
+      return { ...state, panels: [...state.panels, action.payload] };
     case 'UPDATE_PANEL':
       // CRITICAL DEBUG: Track panel updates
       if (DEBUG_POSITION_PERSISTENCE) {
@@ -104,55 +108,61 @@ const panelReducer = (state: PanelState, action: PanelAction): PanelState => {
           panelId: action.payload.id,
           updates: action.payload.updates,
           currentPanel: state.panels.find(p => p.id === action.payload.id),
-          totalPanels: state.panels.length
+          totalPanels: state.panels.length,
         });
       }
       return {
         ...state,
         panels: state.panels.map(panel =>
-          panel.id === action.payload.id
-            ? { ...panel, ...action.payload.updates }
-            : panel
-        )
-      }
+          panel.id === action.payload.id ? { ...panel, ...action.payload.updates } : panel
+        ),
+      };
     case 'DELETE_PANEL':
       return {
         ...state,
         panels: state.panels.filter(panel => panel.id !== action.payload),
-        selectedPanelId: state.selectedPanelId === action.payload ? null : state.selectedPanelId
-      }
+        selectedPanelId: state.selectedPanelId === action.payload ? null : state.selectedPanelId,
+      };
     case 'SELECT_PANEL':
-      return { ...state, selectedPanelId: action.payload }
+      return { ...state, selectedPanelId: action.payload };
     case 'RESET_PANELS':
-      return { ...state, panels: [], selectedPanelId: null }
+      return { ...state, panels: [], selectedPanelId: null };
     default:
-      return state
+      return state;
   }
-}
+};
 
-const WORLD_SIZE = 15000 // feet - using the 15000x15000 world to match backend and parent component
-const GRID_MINOR = 50 // feet
-const GRID_MAJOR = 250 // feet
-const SNAP_SIZE = 25 // feet
+const WORLD_SIZE = 15000; // feet - using the 15000x15000 world to match backend and parent component
+const GRID_MINOR = 50; // feet
+const GRID_MAJOR = 250; // feet
+const SNAP_SIZE = 25; // feet
 
-export default function PanelLayout({ mode, projectInfo, externalPanels, onPanelUpdate, projectId }: PanelLayoutProps) {
+export default function PanelLayout({
+  mode,
+  projectInfo,
+  externalPanels,
+  onPanelUpdate,
+  projectId,
+}: PanelLayoutProps) {
   // Temporarily disabled excessive logging to restore panels
   // console.log('🚨 [PanelLayout] === COMPONENT RENDER START ===');
   // console.log('🚨 [PanelLayout] Rendering with props:', { mode, projectInfo, externalPanels, onPanelUpdate, projectId });
   // console.log('🚨 [PanelLayout] externalPanels received:', externalPanels);
   // console.log('🚨 [PanelLayout] externalPanels.length:', externalPanels?.length || 0);
-  
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const [panels, dispatch] = useReducer(panelReducer, { panels: [], selectedPanelId: null })
-  const [dragStart, setDragStart] = useState({ x: 0, y: 0 })
-  const [isRotating, setIsRotating] = useState(false)
-  const [rotationStart, setRotationStart] = useState(0)
-  const initialRotationRef = useRef(0)
-  
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [panels, dispatch] = useReducer(panelReducer, { panels: [], selectedPanelId: null });
+  const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
+  const [isRotating, setIsRotating] = useState(false);
+  const [rotationStart, setRotationStart] = useState(0);
+  const initialRotationRef = useRef(0);
+
   // Get the selected panel from the reducer state
-  const selectedPanel = panels.selectedPanelId ? panels.panels.find(p => p.id === panels.selectedPanelId) : null
-  
+  const selectedPanel = panels.selectedPanelId
+    ? panels.panels.find(p => p.id === panels.selectedPanelId)
+    : null;
+
   // New mouse state for enhanced interactivity
   const [mouseState, setMouseState] = useState<MouseState>({
     x: 0,
@@ -161,29 +171,29 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
     isDragging: false,
     dragStartX: 0,
     dragStartY: 0,
-  })
-  
-  // Use ref for immediate access to drag state (simplified - only use ref)
-  const isDraggingRef = useRef(false)
+  });
 
-  const [spacePressed, setSpacePressed] = useState(false)
-  const [containerDimensions, setContainerDimensions] = useState({ width: 1200, height: 800 })
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [selectedPanelForSidebar, setSelectedPanelForSidebar] = useState<Panel | null>(null)
-  
+  // Use ref for immediate access to drag state (simplified - only use ref)
+  const isDraggingRef = useRef(false);
+
+  const [spacePressed, setSpacePressed] = useState(false);
+  const [containerDimensions, setContainerDimensions] = useState({ width: 1200, height: 800 });
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [selectedPanelForSidebar, setSelectedPanelForSidebar] = useState<Panel | null>(null);
+
   // Calculate world dimensions - updated to 15000x15000
   // Use stable world scale to prevent coordinate system changes on re-render
   const worldDimensions = useMemo(() => {
     const worldWidth = WORLD_SIZE; // 15000ft
     const worldHeight = WORLD_SIZE; // 15000ft
-    
+
     // Use a stable world scale that doesn't change on container resize
     // This prevents panels from jumping around when the coordinate system changes
     const stableWorldScale = 0.3; // Fixed scale that works well for most use cases
-    
+
     return { worldWidth, worldHeight, worldScale: stableWorldScale };
   }, []); // No dependencies - stable world scale
-  
+
   const [canvasState, setCanvasState] = useState<CanvasState>(() => {
     // Try to restore zoom state and panel view from localStorage
     if (typeof window !== 'undefined') {
@@ -201,14 +211,14 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
             gridSize: parsed.gridSize || 20,
             worldWidth: WORLD_SIZE, // Use constant values to avoid race condition
             worldHeight: WORLD_SIZE,
-            worldScale: 0.3 // Use stable world scale
+            worldScale: 0.3, // Use stable world scale
           };
         }
       } catch (error) {
         console.warn('Failed to restore zoom state from localStorage:', error);
       }
     }
-    
+
     return {
       scale: 1,
       offsetX: 0,
@@ -219,80 +229,88 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       gridSize: 20,
       worldWidth: WORLD_SIZE, // Use constant values to avoid race condition
       worldHeight: WORLD_SIZE,
-      worldScale: 0.3 // Use stable world scale
+      worldScale: 0.3, // Use stable world scale
     };
   });
 
   // Grid configuration
-  const gridConfig: GridConfig = useMemo(() => ({
-    minorSpacing: GRID_MINOR,
-    majorSpacing: GRID_MAJOR,
-    snapSize: SNAP_SIZE
-  }), [])
-  
+  const gridConfig: GridConfig = useMemo(
+    () => ({
+      minorSpacing: GRID_MINOR,
+      majorSpacing: GRID_MAJOR,
+      snapSize: SNAP_SIZE,
+    }),
+    []
+  );
+
   // Refs for preventing infinite loops
-  const lastExternalPanels = useRef<string>('')
-  const lastInternalPanels = useRef<string>('')
-  
+  const lastExternalPanels = useRef<string>('');
+  const lastInternalPanels = useRef<string>('');
+
   // Update internal panels ref when panels change
   useEffect(() => {
     lastInternalPanels.current = JSON.stringify(panels.panels);
   }, [panels.panels]);
-  
+
   // CRITICAL DEBUG: Track component lifecycle
   useEffect(() => {
     // Temporarily disabled excessive logging
     // console.log('🚨 [PanelLayout] === COMPONENT MOUNTED ===');
     // console.log('🚨 [PanelLayout] Initial externalPanels:', externalPanels);
     // console.log('🚨 [PanelLayout] Initial panels state:', panels);
-    
+
     return () => {
       // console.log('🚨 [PanelLayout] === COMPONENT UNMOUNTING ===');
       // console.log('🚨 [PanelLayout] Final panels state:', panels);
       // console.log('🚨 [PanelLayout] Final externalPanels:', externalPanels);
     };
   }, []);
-  
+
   // Canvas dimensions - use stable values to prevent circular dependencies
-  const [canvasWidth, setCanvasWidth] = useState(1200) // Start with reasonable defaults
-  const [canvasHeight, setCanvasHeight] = useState(800)
-  
-  const { toast } = useToast()
-  
+  const [canvasWidth, setCanvasWidth] = useState(1200); // Start with reasonable defaults
+  const [canvasHeight, setCanvasHeight] = useState(800);
+
+  const { toast } = useToast();
+
   // Use hooks
-  const { isValidPanel, getPanelValidationErrors, calculatePanelBounds } = usePanelValidation()
-  
+  const { isValidPanel, getPanelValidationErrors, calculatePanelBounds } = usePanelValidation();
+
   // Create a ref to store the getCurrentCanvas function
-  const getCurrentCanvasRef = useRef<(() => HTMLCanvasElement | null)>(() => canvasRef.current)
-  
+  const getCurrentCanvasRef = useRef<() => HTMLCanvasElement | null>(() => canvasRef.current);
+
   // Create a ref to store the renderCanvas function to avoid dependency loops
-  const renderCanvasRef = useRef<(() => void) | null>(null)
-  
+  const renderCanvasRef = useRef<(() => void) | null>(null);
+
   // Removed panelsRef - no longer needed since we pass panels directly to useCanvasRenderer
 
-
-  
   // Memoize canvas state to prevent unnecessary hook recreations
-  const memoizedCanvasState = useMemo(() => ({
-    // Use worldDimensions.worldScale for consistency with rendering
-    worldScale: worldDimensions.worldScale,
-    scale: canvasState.scale,
-    offsetX: canvasState.offsetX,
-    offsetY: canvasState.offsetY,
-    showGrid: canvasState.showGrid,
-    snapEnabled: canvasState.snapToGrid
-  }), [
-    // Use the actual worldDimensions.worldScale to ensure consistency
-    worldDimensions.worldScale,
-    canvasState.scale,
-    canvasState.offsetX,
-    canvasState.offsetY,
-    canvasState.showGrid,
-    canvasState.snapToGrid
-  ]);
+  const memoizedCanvasState = useMemo(
+    () => ({
+      // Use worldDimensions.worldScale for consistency with rendering
+      worldScale: worldDimensions.worldScale,
+      scale: canvasState.scale,
+      offsetX: canvasState.offsetX,
+      offsetY: canvasState.offsetY,
+      showGrid: canvasState.showGrid,
+      snapEnabled: canvasState.snapToGrid,
+    }),
+    [
+      // Use the actual worldDimensions.worldScale to ensure consistency
+      worldDimensions.worldScale,
+      canvasState.scale,
+      canvasState.offsetX,
+      canvasState.offsetY,
+      canvasState.showGrid,
+      canvasState.snapToGrid,
+    ]
+  );
 
   // Use interactive grid hook with stable dependencies
-  const { drawGrid, setupCanvas: setupGridCanvas, getWorldScale } = useInteractiveGrid({
+  const {
+    drawGrid,
+    setupCanvas: setupGridCanvas,
+    getWorldScale,
+  } = useInteractiveGrid({
     worldSize: WORLD_SIZE,
     gridConfig,
     canvasState: {
@@ -302,64 +320,66 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       offsetX: canvasState.offsetX,
       offsetY: canvasState.offsetY,
       showGrid: canvasState.showGrid,
-      snapEnabled: canvasState.snapToGrid
-    }
-  })
-  
+      snapEnabled: canvasState.snapToGrid,
+    },
+  });
 
-  
   // Create a stable reference to canvas state to prevent hook recreation
   const canvasStateRef = useRef(canvasState);
   canvasStateRef.current = canvasState;
-  
+
   // Memoize canvas renderer options to prevent unnecessary hook recreations
-  const canvasRendererOptions = useMemo(() => ({
-    panels: panels.panels,
-    canvasState, // Use the full canvasState
-    canvasWidth,
-    canvasHeight,
-    selectedPanelId: panels.selectedPanelId,
-    getCurrentCanvas: () => getCurrentCanvasRef.current(),
-    isValidPanel,
-    getPanelValidationErrors,
-    drawGrid
-  }), [
-    panels.panels,
-    // Only depend on specific canvasState properties that affect rendering
-    // Use stable references to prevent unnecessary hook recreations
-    // REMOVED worldDimensions.worldScale dependency to prevent hook recreation
-    // Use stable references to prevent hook recreation
-    canvasStateRef.current.scale,
-    canvasStateRef.current.offsetX,
-    canvasStateRef.current.offsetY,
-    canvasStateRef.current.showGrid,
-    canvasStateRef.current.showGuides,
-    canvasStateRef.current.snapToGrid,
-    canvasWidth,
-    canvasHeight,
-    panels.selectedPanelId,
-    isValidPanel,
-    getPanelValidationErrors,
-    drawGrid
-  ]);
+  const canvasRendererOptions = useMemo(
+    () => ({
+      panels: panels.panels,
+      canvasState, // Use the full canvasState
+      canvasWidth,
+      canvasHeight,
+      selectedPanelId: panels.selectedPanelId,
+      getCurrentCanvas: () => getCurrentCanvasRef.current(),
+      isValidPanel,
+      getPanelValidationErrors,
+      drawGrid,
+    }),
+    [
+      panels.panels,
+      // Only depend on specific canvasState properties that affect rendering
+      // Use stable references to prevent unnecessary hook recreations
+      // REMOVED worldDimensions.worldScale dependency to prevent hook recreation
+      // Use stable references to prevent hook recreation
+      canvasStateRef.current.scale,
+      canvasStateRef.current.offsetX,
+      canvasStateRef.current.offsetY,
+      canvasStateRef.current.showGrid,
+      canvasStateRef.current.showGuides,
+      canvasStateRef.current.snapToGrid,
+      canvasWidth,
+      canvasHeight,
+      panels.selectedPanelId,
+      isValidPanel,
+      getPanelValidationErrors,
+      drawGrid,
+    ]
+  );
 
   // Use canvas renderer hook FIRST to get renderCanvas function
-  const { renderCanvas, drawPanel, drawSelectionHandles, worldToScreen, screenToWorld } = useCanvasRenderer({
-    ...canvasRendererOptions,
-    // Pass functions to get current state instead of values to prevent hook recreation
-    getWorldDimensions: () => worldDimensions,
-    getCanvasState: () => canvasStateRef.current
-  })
-  
+  const { renderCanvas, drawPanel, drawSelectionHandles, worldToScreen, screenToWorld } =
+    useCanvasRenderer({
+      ...canvasRendererOptions,
+      // Pass functions to get current state instead of values to prevent hook recreation
+      getWorldDimensions: () => worldDimensions,
+      getCanvasState: () => canvasStateRef.current,
+    });
+
   // Store the renderCanvas function in the ref
   useEffect(() => {
     renderCanvasRef.current = renderCanvas;
-  }, [renderCanvas])
-  
+  }, [renderCanvas]);
+
   // Use fullscreen canvas hook SECOND with the actual renderCanvas function
-  const { 
-      isFullscreen,
-    fullscreenCanvasRef, 
+  const {
+    isFullscreen,
+    fullscreenCanvasRef,
     toggleFullscreen,
     fullscreenCanvasWidth,
     fullscreenCanvasHeight,
@@ -377,13 +397,13 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
     toggleMiniSidebar: fullscreenToggleMiniSidebar,
     expandMiniSidebar: fullscreenExpandMiniSidebar,
     collapseMiniSidebar: fullscreenCollapseMiniSidebar,
-    hideMiniSidebar: fullscreenHideMiniSidebar
+    hideMiniSidebar: fullscreenHideMiniSidebar,
   } = useFullscreenCanvas({
-      canvasWidth,
-      canvasHeight,
-    toast
-  })
-  
+    canvasWidth,
+    canvasHeight,
+    toast,
+  });
+
   // Debug logging for fullscreen state
   useEffect(() => {
     if (isFullscreen) {
@@ -391,18 +411,22 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
         fullscreenMiniSidebarVisible,
         fullscreenMiniSidebarExpanded,
         fullscreenSelectedPanel: fullscreenSelectedPanel?.id,
-        fullscreenSelectedPanelNumber: fullscreenSelectedPanel?.panelNumber
+        fullscreenSelectedPanelNumber: fullscreenSelectedPanel?.panelNumber,
       });
     }
-  }, [isFullscreen, fullscreenMiniSidebarVisible, fullscreenMiniSidebarExpanded, fullscreenSelectedPanel]);
-  
+  }, [
+    isFullscreen,
+    fullscreenMiniSidebarVisible,
+    fullscreenMiniSidebarExpanded,
+    fullscreenSelectedPanel,
+  ]);
 
-  
   // Update the getCurrentCanvas function to use the fullscreen state
   useEffect(() => {
-    getCurrentCanvasRef.current = () => isFullscreen ? fullscreenCanvasRef.current : canvasRef.current
-  }, [isFullscreen])
-  
+    getCurrentCanvasRef.current = () =>
+      isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
+  }, [isFullscreen]);
+
   // Consolidated fullscreen state management
   useEffect(() => {
     if (isFullscreen && fullscreenCanvasRef.current) {
@@ -410,17 +434,17 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       const canvas = fullscreenCanvasRef.current;
       const screenWidth = window.innerWidth;
       const screenHeight = window.innerHeight;
-      
+
       try {
         // Set display size
-        canvas.style.width = screenWidth + 'px';
-        canvas.style.height = screenHeight + 'px';
-        
+        canvas.style.width = `${screenWidth}px`;
+        canvas.style.height = `${screenHeight}px`;
+
         // Set actual size in memory (scaled for HiDPI)
         const dpr = window.devicePixelRatio || 1;
         canvas.width = screenWidth * dpr;
         canvas.height = screenHeight * dpr;
-        
+
         // Get the context and scale for HiDPI
         const ctx = canvas.getContext('2d');
         if (ctx) {
@@ -432,14 +456,14 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
         // Log error but continue - let the hook handle state reset
         return;
       }
-      
+
       // Force render immediately after setup
       if (renderCanvasRef.current && isFullscreen) {
         renderCanvasRef.current();
       }
     }
   }, [isFullscreen]); // Only depend on isFullscreen
-  
+
   // CRITICAL DEBUG: Initialize panels from external source with position persistence
   useEffect(() => {
     // Temporarily disabled excessive logging to restore panels
@@ -447,33 +471,33 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
     // console.log('🚨 [PanelLayout] externalPanels changed, processing...');
     // console.log('🚨 [PanelLayout] externalPanels:', externalPanels);
     // console.log('🚨 [PanelLayout] externalPanels.length:', externalPanels?.length || 0);
-    
+
     const externalPanelsRef = externalPanels || [];
     const externalPanelsString = JSON.stringify(externalPanelsRef);
-    
+
     // Temporarily disabled excessive logging
     // console.log('🚨 [PanelLayout] externalPanelsString:', externalPanelsString);
     // console.log('🚨 [PanelLayout] lastExternalPanels.current:', lastExternalPanels.current);
-    
+
     // Only process if external panels actually changed
     if (lastExternalPanels.current !== externalPanelsString) {
       // console.log('🚨 [PanelLayout] External panels changed, processing update...');
       lastExternalPanels.current = externalPanelsString;
-      
+
       // Check if internal panels are already the same
       const internalPanelsString = lastInternalPanels.current;
       // console.log('🚨 [PanelLayout] internalPanelsString:', internalPanelsString);
       // console.log('🚨 [PanelLayout] externalPanelsString === internalPanelsString:', externalPanelsString === internalPanelsString);
-      
+
       if (externalPanelsString === internalPanelsString) {
         // console.log('🚨 [PanelLayout] No change detected, skipping update');
         return;
       }
-      
+
       // Use sync strategy: backend is source of truth, localStorage is cache
       if (externalPanelsRef.length > 0) {
         console.log('[PanelLayout] Syncing positions with backend and cache');
-        
+
         // Validate panels first
         const validExternalPanels = externalPanelsRef.filter(panel => {
           if (!isValidPanel(panel)) {
@@ -483,7 +507,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
           }
           return true;
         });
-        
+
         if (validExternalPanels.length > 0) {
           // Sync backend positions with cache (backend may have updated_at timestamp)
           const syncedPositions = syncPositions(
@@ -495,7 +519,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
               updated_at: (panel as any).updated_at || (panel as any).updatedAt,
             }))
           );
-          
+
           // Apply synced positions to panels
           const panelsWithSyncedPositions = validExternalPanels.map(panel => {
             const synced = syncedPositions[panel.id];
@@ -517,13 +541,15 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
             }
             return panel;
           });
-          
+
           console.log('[PanelLayout] Synced positions:', {
             backendCount: validExternalPanels.length,
             syncedCount: Object.keys(syncedPositions).length,
-            unsyncedCount: Object.values(syncedPositions).filter((p: any) => p.backendSynced === false).length,
+            unsyncedCount: Object.values(syncedPositions).filter(
+              (p: any) => p.backendSynced === false
+            ).length,
           });
-          
+
           // Set a flag to prevent the notification useEffect from running
           lastInternalPanels.current = externalPanelsString;
           dispatch({ type: 'SET_PANELS', payload: panelsWithSyncedPositions });
@@ -533,20 +559,20 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
         if (internalPanelsString !== '[]') {
           // Set a flag to prevent the notification useEffect from running
           lastInternalPanels.current = '[]';
-          dispatch({ type: 'SET_PANELS', payload: [] })
+          dispatch({ type: 'SET_PANELS', payload: [] });
         }
       }
     }
-  }, [externalPanels, getPanelValidationErrors, isValidPanel]) // Include all dependencies
-  
+  }, [externalPanels, getPanelValidationErrors, isValidPanel]); // Include all dependencies
+
   // Notify parent of panel updates and save positions to localStorage
   const onPanelUpdateRef = useRef(onPanelUpdate);
-  const lastNotifiedPanels = useRef<string>('')
-  
+  const lastNotifiedPanels = useRef<string>('');
+
   useEffect(() => {
     onPanelUpdateRef.current = onPanelUpdate;
   }, [onPanelUpdate]);
-  
+
   useEffect(() => {
     // CRITICAL DEBUG: Track localStorage saving
     // Temporarily disabled excessive logging
@@ -554,21 +580,21 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
     // console.log('🚨 [PanelLayout] panels.panels changed, checking if save needed...');
     // console.log('🚨 [PanelLayout] Current panels:', panels.panels);
     // console.log('🚨 [PanelLayout] panels.panels.length:', panels.panels.length);
-    
+
     // Only notify parent if panels actually changed
     const currentPanelsString = JSON.stringify(panels.panels);
     // Temporarily disabled excessive logging
     // console.log('🚨 [PanelLayout] currentPanelsString:', currentPanelsString);
     // console.log('🚨 [PanelLayout] lastInternalPanels.current:', lastInternalPanels.current);
-    
+
     // Skip if this change was triggered by external panels update
     if (currentPanelsString === lastInternalPanels.current) {
       // console.log('🚨 [PanelLayout] ⚠️ SKIPPING localStorage save - panels unchanged from external update');
       return;
     }
-    
+
     // console.log('🚨 [PanelLayout] ✅ Proceeding with localStorage save...');
-    
+
     // Save current positions to cache using sync utility
     // Note: These positions are saved as unsynced initially
     // They will be marked as synced when successfully saved to backend via updatePanelPosition
@@ -585,34 +611,46 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
           };
         }
       });
-      
+
       saveCachedPositions(positionMap, false); // Don't mark as synced yet
-      console.log('[PanelLayout] Saved', Object.keys(positionMap).length, 'panel positions to cache (unsynced)');
+      console.log(
+        '[PanelLayout] Saved',
+        Object.keys(positionMap).length,
+        'panel positions to cache (unsynced)'
+      );
     } catch (error) {
       console.error('[PanelLayout] Failed to save panel positions to cache:', error);
     }
-    
+
     if (currentPanelsString !== lastNotifiedPanels.current && onPanelUpdateRef.current) {
       // Additional check: only update if the change is meaningful
       const currentPanels = panels.panels;
-      const lastNotifiedPanelsParsed = lastNotifiedPanels.current ? JSON.parse(lastNotifiedPanels.current) : [];
-      
+      const lastNotifiedPanelsParsed = lastNotifiedPanels.current
+        ? JSON.parse(lastNotifiedPanels.current)
+        : [];
+
       // Check if panels are actually different (not just reference changes)
-      const panelsActuallyChanged = currentPanels.length !== lastNotifiedPanelsParsed.length || 
+      const panelsActuallyChanged =
+        currentPanels.length !== lastNotifiedPanelsParsed.length ||
         currentPanels.some((panel, index) => {
           const lastPanel = lastNotifiedPanelsParsed[index];
-          return !lastPanel || panel.id !== lastPanel.id || 
-                 panel.x !== lastPanel.x || panel.y !== lastPanel.y ||
-                 panel.width !== lastPanel.width || panel.height !== lastPanel.height;
+          return (
+            !lastPanel ||
+            panel.id !== lastPanel.id ||
+            panel.x !== lastPanel.x ||
+            panel.y !== lastPanel.y ||
+            panel.width !== lastPanel.width ||
+            panel.height !== lastPanel.height
+          );
         });
-      
+
       if (panelsActuallyChanged) {
         lastNotifiedPanels.current = currentPanelsString;
         onPanelUpdateRef.current(currentPanels);
       }
     }
-  }, [panels.panels]) // Only depend on panels.panels
-  
+  }, [panels.panels]); // Only depend on panels.panels
+
   // Canvas Functions with automatic state persistence
   const saveCanvasState = useCallback((newState: Partial<CanvasState>) => {
     try {
@@ -624,7 +662,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       console.warn('Failed to save canvas state:', error);
     }
   }, []);
-  
+
   const zoomIn = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, scale: clamp(prev.scale * 1.25, 0.1, 10) };
@@ -632,7 +670,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   const zoomOut = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, scale: clamp(prev.scale * 0.8, 0.1, 10) };
@@ -640,7 +678,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   const resetView = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, scale: 1, offsetX: 0, offsetY: 0 };
@@ -648,7 +686,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   const toggleGrid = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, showGrid: !prev.showGrid };
@@ -656,7 +694,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   const toggleGuides = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, showGuides: !prev.showGuides };
@@ -664,7 +702,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   const toggleSnap = useCallback(() => {
     setCanvasState(prev => {
       const newState = { ...prev, snapToGrid: !prev.snapToGrid };
@@ -672,11 +710,13 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return newState;
     });
   }, [saveCanvasState]);
-  
+
   // New zoom functions with automatic state persistence
   const zoomToFitSite = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     const padding = 100;
     const availableWidth = canvas.clientWidth - padding;
@@ -700,15 +740,20 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
 
   const zoomToFitPanels = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas || panels.panels.length === 0) return;
-    
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    
+    if (!canvas || panels.panels.length === 0) {
+      return;
+    }
+
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+
     panels.panels.forEach(panel => {
-        minX = Math.min(minX, panel.x);
-        minY = Math.min(minY, panel.y);
-        maxX = Math.max(maxX, panel.x + panel.width);
-        maxY = Math.max(maxY, panel.y + panel.height);
+      minX = Math.min(minX, panel.x);
+      minY = Math.min(minY, panel.y);
+      maxX = Math.max(maxX, panel.x + panel.width);
+      maxY = Math.max(maxY, panel.y + panel.height);
     });
 
     const boundsWidth = maxX - minX;
@@ -720,7 +765,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
 
     // Use the current worldScale from worldDimensions, don't change it
     const worldScale = worldDimensions.worldScale;
-    
+
     // Calculate the scale factor needed to fit panels within the available space
     const scaleX = availableWidth / (boundsWidth + padding);
     const scaleY = availableHeight / (boundsHeight + padding);
@@ -745,32 +790,32 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
   const autoFitViewport = useCallback(() => {
     if (panels.panels.length > 0 && canvasWidth > 0 && canvasHeight > 0) {
       const bounds = calculatePanelBounds(panels.panels);
-          if (bounds) {
-            const { minX, minY, maxX, maxY } = bounds;
-            
-            // Use worldDimensions.worldScale for consistency with rendering
-            const worldScale = worldDimensions.worldScale;
-            const panelWidth = (maxX - minX) * worldScale;
-            const panelHeight = (maxY - minY) * worldScale;
-            
+      if (bounds) {
+        const { minX, minY, maxX, maxY } = bounds;
+
+        // Use worldDimensions.worldScale for consistency with rendering
+        const worldScale = worldDimensions.worldScale;
+        const panelWidth = (maxX - minX) * worldScale;
+        const panelHeight = (maxY - minY) * worldScale;
+
         const padding = 100;
-            const scaleX = (canvasWidth - padding) / panelWidth;
-            const scaleY = (canvasHeight - padding) / panelHeight;
-            const newScale = Math.min(scaleX, scaleY, 10.0);
-            
-            const offsetX = (canvasWidth - panelWidth * newScale) / 2 - minX * worldScale * newScale;
-            const offsetY = (canvasHeight - panelHeight * newScale) / 2 - minY * worldScale * newScale;
-            
-            setCanvasState(prev => ({
-              ...prev,
-              scale: newScale,
-              offsetX,
-              offsetY
-            }));
-          }
-        }
+        const scaleX = (canvasWidth - padding) / panelWidth;
+        const scaleY = (canvasHeight - padding) / panelHeight;
+        const newScale = Math.min(scaleX, scaleY, 10.0);
+
+        const offsetX = (canvasWidth - panelWidth * newScale) / 2 - minX * worldScale * newScale;
+        const offsetY = (canvasHeight - panelHeight * newScale) / 2 - minY * worldScale * newScale;
+
+        setCanvasState(prev => ({
+          ...prev,
+          scale: newScale,
+          offsetX,
+          offsetY,
+        }));
+      }
+    }
   }, [panels.panels, canvasWidth, canvasHeight, worldDimensions.worldScale, calculatePanelBounds]);
-  
+
   // Auto-fit viewport when panels are loaded (with stable dependencies)
   // Temporarily disabled to prevent infinite loops
   // useEffect(() => {
@@ -779,313 +824,360 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
   //     return () => clearTimeout(timer);
   //   }
   // }, [panelData.panels.length, canvasWidth, canvasHeight, autoFitViewport])
-  
+
   // Local coordinate transformation functions with access to current canvas state
   // Use the EXACT same logic as the canvas renderer for consistency
-  const localScreenToWorld = useCallback((sx: number, sy: number) => {
-    // Match the exact transformation used in use-canvas-renderer.ts
-    // Use worldDimensions.worldScale for consistency with rendering
-    const worldX = (sx - canvasState.offsetX) / (worldDimensions.worldScale * canvasState.scale);
-    const worldY = (sy - canvasState.offsetY) / (worldDimensions.worldScale * canvasState.scale);
-    
-    return { x: worldX, y: worldY };
-  }, [canvasState.offsetX, canvasState.offsetY, canvasState.scale, worldDimensions.worldScale]);
+  const localScreenToWorld = useCallback(
+    (sx: number, sy: number) => {
+      // Match the exact transformation used in use-canvas-renderer.ts
+      // Use worldDimensions.worldScale for consistency with rendering
+      const worldX = (sx - canvasState.offsetX) / (worldDimensions.worldScale * canvasState.scale);
+      const worldY = (sy - canvasState.offsetY) / (worldDimensions.worldScale * canvasState.scale);
 
-  const localWorldToScreen = useCallback((wx: number, wy: number) => {
-    // Use worldDimensions.worldScale for consistency with rendering
-    const totalScale = worldDimensions.worldScale * canvasState.scale;
-    return {
-      x: wx * totalScale + canvasState.offsetX,
-      y: wy * totalScale + canvasState.offsetY
-    };
-  }, [worldDimensions.worldScale, canvasState.scale, canvasState.offsetX, canvasState.offsetY]);
-  
+      return { x: worldX, y: worldY };
+    },
+    [canvasState.offsetX, canvasState.offsetY, canvasState.scale, worldDimensions.worldScale]
+  );
+
+  const localWorldToScreen = useCallback(
+    (wx: number, wy: number) => {
+      // Use worldDimensions.worldScale for consistency with rendering
+      const totalScale = worldDimensions.worldScale * canvasState.scale;
+      return {
+        x: wx * totalScale + canvasState.offsetX,
+        y: wy * totalScale + canvasState.offsetY,
+      };
+    },
+    [worldDimensions.worldScale, canvasState.scale, canvasState.offsetX, canvasState.offsetY]
+  );
+
   // Mouse event handlers
   const toPanelLocal = (panel: Panel, worldX: number, worldY: number) => {
-    const rotationRadians = ((panel.rotation ?? 0) * Math.PI) / 180
-    const centerX = panel.x + panel.width / 2
-    const centerY = panel.y + panel.height / 2
-    const dx = worldX - centerX
-    const dy = worldY - centerY
-    const cosAngle = Math.cos(rotationRadians)
-    const sinAngle = Math.sin(rotationRadians)
+    const rotationRadians = ((panel.rotation ?? 0) * Math.PI) / 180;
+    const centerX = panel.x + panel.width / 2;
+    const centerY = panel.y + panel.height / 2;
+    const dx = worldX - centerX;
+    const dy = worldY - centerY;
+    const cosAngle = Math.cos(rotationRadians);
+    const sinAngle = Math.sin(rotationRadians);
 
-    const localX = dx * cosAngle + dy * sinAngle + panel.width / 2
-    const localY = -dx * sinAngle + dy * cosAngle + panel.height / 2
+    const localX = dx * cosAngle + dy * sinAngle + panel.width / 2;
+    const localY = -dx * sinAngle + dy * cosAngle + panel.height / 2;
 
-    return { x: localX, y: localY }
-  }
+    return { x: localX, y: localY };
+  };
 
   const getRotationHandleScreenPoint = (panel: Panel) => {
-    const centerX = panel.x + panel.width / 2
-    const centerY = panel.y + panel.height / 2
-    const rotationRadians = ((panel.rotation ?? 0) * Math.PI) / 180
-    const cosAngle = Math.cos(rotationRadians)
-    const sinAngle = Math.sin(rotationRadians)
+    const centerX = panel.x + panel.width / 2;
+    const centerY = panel.y + panel.height / 2;
+    const rotationRadians = ((panel.rotation ?? 0) * Math.PI) / 180;
+    const cosAngle = Math.cos(rotationRadians);
+    const sinAngle = Math.sin(rotationRadians);
 
-    const totalScale = worldDimensions.worldScale * canvasState.scale
-    const handleOffsetWorld = 30 / (totalScale || 1)
-    const offsetFromCenterY = -panel.height / 2 - handleOffsetWorld
+    const totalScale = worldDimensions.worldScale * canvasState.scale;
+    const handleOffsetWorld = 30 / (totalScale || 1);
+    const offsetFromCenterY = -panel.height / 2 - handleOffsetWorld;
 
-    const handleWorldX = centerX + (0 * cosAngle - offsetFromCenterY * sinAngle)
-    const handleWorldY = centerY + (0 * sinAngle + offsetFromCenterY * cosAngle)
+    const handleWorldX = centerX + (0 * cosAngle - offsetFromCenterY * sinAngle);
+    const handleWorldY = centerY + (0 * sinAngle + offsetFromCenterY * cosAngle);
 
-    return localWorldToScreen(handleWorldX, handleWorldY)
-  }
+    return localWorldToScreen(handleWorldX, handleWorldY);
+  };
 
-  const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current
-    if (!canvas) return
-    
-    const rect = canvas.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    
-    if (e.button === 1 || (e.button === 0 && spacePressed)) {
-      // Middle click or space + left click for panning
-      setMouseState(prev => ({
-        ...prev,
-        isPanning: true,
-        dragStartX: x,
-        dragStartY: y,
-      }));
-      e.preventDefault();
-    } else if (e.button === 0) {
-      // Left click for selection/dragging
-      
-      // Check panels in reverse order (top to bottom)
-      for (let i = panels.panels.length - 1; i >= 0; i--) {
-        const panel = panels.panels[i];
-        
-        // Convert screen coordinates to world coordinates for hit testing
-        const worldPos = localScreenToWorld(x, y);
-        const localPos = toPanelLocal(panel, worldPos.x, worldPos.y);
-        
-        let isHit = false;
-
-        switch (panel.shape) {
-          case 'patch': {
-            const radius = panel.width / 2;
-            const dx = localPos.x - radius;
-            const dy = localPos.y - radius;
-            isHit = dx * dx + dy * dy <= radius * radius;
-            break;
-          }
-          case 'right-triangle': {
-            const withinBounds = localPos.x >= 0 && localPos.x <= panel.width &&
-              localPos.y >= 0 && localPos.y <= panel.height;
-            if (withinBounds) {
-              const hypotenuseY = (-panel.height / panel.width) * localPos.x + panel.height;
-              isHit = localPos.y <= hypotenuseY + 0.0001;
-            }
-            break;
-          }
-          case 'rectangle':
-          default:
-            isHit = localPos.x >= 0 && localPos.x <= panel.width &&
-                    localPos.y >= 0 && localPos.y <= panel.height;
-            break;
-        }
-        
-        if (isHit) {
-          console.log('🎯 [PanelLayout] Panel hit:', panel);
-          dispatch({ type: 'SELECT_PANEL', payload: panel.id })
-          
-          // Handle panel interaction based on mode
-          if (isFullscreen) {
-            // In fullscreen mode: use fullscreen hook's panel interaction
-            console.log('🎯 [PanelLayout] Panel clicked in fullscreen, calling fullscreenHandlePanelClick');
-            fullscreenHandlePanelClick(panel);
-          } else {
-            console.log('🎯 [PanelLayout] In normal mode, no sidebar');
-            // In normal mode: no sidebar (clean interface)
-            // Could add other interactions here if needed
-          }
-          
-          if (isRotationHandle(x, y, panel)) {
-            setIsRotating(true)
-            initialRotationRef.current = panel.rotation ?? 0
-            const worldPos = localScreenToWorld(x, y);
-            const panelCenterX = panel.x + panel.width / 2;
-            const panelCenterY = panel.y + panel.height / 2;
-            setRotationStart(Math.atan2(worldPos.y - panelCenterY, worldPos.x - panelCenterX));
-            return
-          }
-      
-          // Only set the ref - simplified state management
-          isDraggingRef.current = true;
-          // Convert screen coordinates to world coordinates for drag calculation
-          const worldPos = localScreenToWorld(x, y);
-          setDragStart({ x: worldPos.x - panel.x, y: worldPos.y - panel.y });
-          return
-        }
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
+      if (!canvas) {
+        return;
       }
-      
-      // No panel hit - clear selection
-      dispatch({ type: 'SELECT_PANEL', payload: null })
-    }
-  }, [panels, canvasState, isFullscreen, spacePressed, localScreenToWorld, fullscreenHandlePanelClick])
-  
-  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
-    const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current
-    if (!canvas) return
-    
-    const rect = canvas.getBoundingClientRect()
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-    
-    setMouseState(prev => ({ ...prev, x, y }))
-    
-    if (mouseState.isPanning) {
-      const deltaX = x - mouseState.dragStartX;
-      const deltaY = y - mouseState.dragStartY;
 
-      setCanvasState(prev => {
-        const newState = {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      if (e.button === 1 || (e.button === 0 && spacePressed)) {
+        // Middle click or space + left click for panning
+        setMouseState(prev => ({
           ...prev,
-          offsetX: prev.offsetX + deltaX,
-          offsetY: prev.offsetY + deltaY,
-        };
-        saveCanvasState(newState);
-        return newState;
-      });
+          isPanning: true,
+          dragStartX: x,
+          dragStartY: y,
+        }));
+        e.preventDefault();
+      } else if (e.button === 0) {
+        // Left click for selection/dragging
 
-      setMouseState(prev => ({
-        ...prev,
-        dragStartX: x,
-        dragStartY: y,
-      }));
-    } else if (isDraggingRef.current && selectedPanel) {
-      const worldPos = localScreenToWorld(x, y);
-      
-      // Use the dragStart state that was set when the panel was clicked
-      const newX = worldPos.x - dragStart.x;
-      const newY = worldPos.y - dragStart.y;
+        // Check panels in reverse order (top to bottom)
+        for (let i = panels.panels.length - 1; i >= 0; i--) {
+          const panel = panels.panels[i];
 
-      // Apply snap if enabled
-      let finalX = newX;
-      let finalY = newY;
-      if (canvasState.snapToGrid) {
-        finalX = snapToGrid(newX, SNAP_SIZE);
-        finalY = snapToGrid(newY, SNAP_SIZE);
+          // Convert screen coordinates to world coordinates for hit testing
+          const worldPos = localScreenToWorld(x, y);
+          const localPos = toPanelLocal(panel, worldPos.x, worldPos.y);
+
+          let isHit = false;
+
+          switch (panel.shape) {
+            case 'patch': {
+              const radius = panel.width / 2;
+              const dx = localPos.x - radius;
+              const dy = localPos.y - radius;
+              isHit = dx * dx + dy * dy <= radius * radius;
+              break;
+            }
+            case 'right-triangle': {
+              const withinBounds =
+                localPos.x >= 0 &&
+                localPos.x <= panel.width &&
+                localPos.y >= 0 &&
+                localPos.y <= panel.height;
+              if (withinBounds) {
+                const hypotenuseY = (-panel.height / panel.width) * localPos.x + panel.height;
+                isHit = localPos.y <= hypotenuseY + 0.0001;
+              }
+              break;
+            }
+            case 'rectangle':
+            default:
+              isHit =
+                localPos.x >= 0 &&
+                localPos.x <= panel.width &&
+                localPos.y >= 0 &&
+                localPos.y <= panel.height;
+              break;
+          }
+
+          if (isHit) {
+            console.log('🎯 [PanelLayout] Panel hit:', panel);
+            dispatch({ type: 'SELECT_PANEL', payload: panel.id });
+
+            // Handle panel interaction based on mode
+            if (isFullscreen) {
+              // In fullscreen mode: use fullscreen hook's panel interaction
+              console.log(
+                '🎯 [PanelLayout] Panel clicked in fullscreen, calling fullscreenHandlePanelClick'
+              );
+              fullscreenHandlePanelClick(panel);
+            } else {
+              console.log('🎯 [PanelLayout] In normal mode, no sidebar');
+              // In normal mode: no sidebar (clean interface)
+              // Could add other interactions here if needed
+            }
+
+            if (isRotationHandle(x, y, panel)) {
+              setIsRotating(true);
+              initialRotationRef.current = panel.rotation ?? 0;
+              const worldPos = localScreenToWorld(x, y);
+              const panelCenterX = panel.x + panel.width / 2;
+              const panelCenterY = panel.y + panel.height / 2;
+              setRotationStart(Math.atan2(worldPos.y - panelCenterY, worldPos.x - panelCenterX));
+              return;
+            }
+
+            // Only set the ref - simplified state management
+            isDraggingRef.current = true;
+            // Convert screen coordinates to world coordinates for drag calculation
+            const worldPos = localScreenToWorld(x, y);
+            setDragStart({ x: worldPos.x - panel.x, y: worldPos.y - panel.y });
+            return;
+          }
+        }
+
+        // No panel hit - clear selection
+        dispatch({ type: 'SELECT_PANEL', payload: null });
       }
-      
-      // CRITICAL DEBUG: Track panel dragging
-      // Temporarily disabled excessive logging
-      // console.log('🚨 [PanelLayout] === PANEL DRAGGING ===');
-      // console.log('🚨 [PanelLayout] Dragging panel:', selectedPanel.id);
-      // console.log('🚨 [PanelLayout] Old position:', { x: selectedPanel.x, y: selectedPanel.y });
-      // console.log('🚨 [PanelLayout] New position:', { x: finalX, y: finalY });
-      // console.log('🚨 [PanelLayout] Dispatching UPDATE_PANEL action...');
-      
+    },
+    [
+      panels,
+      canvasState,
+      isFullscreen,
+      spacePressed,
+      localScreenToWorld,
+      fullscreenHandlePanelClick,
+    ]
+  );
+
+  const handleMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
+      const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+
+      setMouseState(prev => ({ ...prev, x, y }));
+
+      if (mouseState.isPanning) {
+        const deltaX = x - mouseState.dragStartX;
+        const deltaY = y - mouseState.dragStartY;
+
+        setCanvasState(prev => {
+          const newState = {
+            ...prev,
+            offsetX: prev.offsetX + deltaX,
+            offsetY: prev.offsetY + deltaY,
+          };
+          saveCanvasState(newState);
+          return newState;
+        });
+
+        setMouseState(prev => ({
+          ...prev,
+          dragStartX: x,
+          dragStartY: y,
+        }));
+      } else if (isDraggingRef.current && selectedPanel) {
+        const worldPos = localScreenToWorld(x, y);
+
+        // Use the dragStart state that was set when the panel was clicked
+        const newX = worldPos.x - dragStart.x;
+        const newY = worldPos.y - dragStart.y;
+
+        // Apply snap if enabled
+        let finalX = newX;
+        let finalY = newY;
+        if (canvasState.snapToGrid) {
+          finalX = snapToGrid(newX, SNAP_SIZE);
+          finalY = snapToGrid(newY, SNAP_SIZE);
+        }
+
+        // CRITICAL DEBUG: Track panel dragging
+        // Temporarily disabled excessive logging
+        // console.log('🚨 [PanelLayout] === PANEL DRAGGING ===');
+        // console.log('🚨 [PanelLayout] Dragging panel:', selectedPanel.id);
+        // console.log('🚨 [PanelLayout] Old position:', { x: selectedPanel.x, y: selectedPanel.y });
+        // console.log('🚨 [PanelLayout] New position:', { x: finalX, y: finalY });
+        // console.log('🚨 [PanelLayout] Dispatching UPDATE_PANEL action...');
+
         dispatch({
           type: 'UPDATE_PANEL',
           payload: {
             id: selectedPanel.id,
-          updates: { x: finalX, y: finalY }
-          }
-        })
-    } else if (isRotating && selectedPanel) {
-      const worldPos = localScreenToWorld(x, y);
-      
-      const panelCenterX = selectedPanel.x + (selectedPanel.width / 2);
-      const panelCenterY = selectedPanel.y + (selectedPanel.height / 2);
-      
-      const angle = Math.atan2(worldPos.y - panelCenterY, worldPos.x - panelCenterX);
-      const rotationDelta = ((angle - rotationStart) * 180) / Math.PI;
-      let newRotation = initialRotationRef.current + rotationDelta;
-      while (newRotation < 0) newRotation += 360;
-      while (newRotation >= 360) newRotation -= 360;
-      
-      dispatch({
-        type: 'UPDATE_PANEL',
-        payload: {
-          id: selectedPanel.id,
-          updates: { rotation: newRotation }
+            updates: { x: finalX, y: finalY },
+          },
+        });
+      } else if (isRotating && selectedPanel) {
+        const worldPos = localScreenToWorld(x, y);
+
+        const panelCenterX = selectedPanel.x + selectedPanel.width / 2;
+        const panelCenterY = selectedPanel.y + selectedPanel.height / 2;
+
+        const angle = Math.atan2(worldPos.y - panelCenterY, worldPos.x - panelCenterX);
+        const rotationDelta = ((angle - rotationStart) * 180) / Math.PI;
+        let newRotation = initialRotationRef.current + rotationDelta;
+        while (newRotation < 0) {
+          newRotation += 360;
         }
-      })
-    }
-  }, [isRotating, selectedPanel, dragStart, rotationStart, canvasState, isFullscreen, mouseState, localScreenToWorld])
-  
+        while (newRotation >= 360) {
+          newRotation -= 360;
+        }
+
+        dispatch({
+          type: 'UPDATE_PANEL',
+          payload: {
+            id: selectedPanel.id,
+            updates: { rotation: newRotation },
+          },
+        });
+      }
+    },
+    [
+      isRotating,
+      selectedPanel,
+      dragStart,
+      rotationStart,
+      canvasState,
+      isFullscreen,
+      mouseState,
+      localScreenToWorld,
+    ]
+  );
+
   const handleMouseUp = useCallback(() => {
-    setIsRotating(false)
+    setIsRotating(false);
     isDraggingRef.current = false; // Reset ref immediately
-    
+
     setMouseState(prev => ({
       ...prev,
       isPanning: false,
       // Remove isDragging since we're only using the ref now
-    }))
-  }, [])
-  
+    }));
+  }, []);
 
-  
   const isRotationHandle = (x: number, y: number, panel: Panel): boolean => {
     if (!isValidPanel(panel)) {
       return false;
     }
-    
-    const handlePos = getRotationHandleScreenPoint(panel);
-    const handleSize = 8
-    
-    return Math.abs(x - handlePos.x) <= handleSize && Math.abs(y - handlePos.y) <= handleSize
-  }
-  
 
-  
+    const handlePos = getRotationHandleScreenPoint(panel);
+    const handleSize = 8;
+
+    return Math.abs(x - handlePos.x) <= handleSize && Math.abs(y - handlePos.y) <= handleSize;
+  };
+
   // Wheel event for zooming
-  const handleWheel = useCallback((e: WheelEvent) => {
-    // Prevent default scrolling behavior
-    e.preventDefault()
-    
-    const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current
-    if (!canvas) return
-    
-    const rect = canvas.getBoundingClientRect()
-    const mouseX = e.clientX - rect.left
-    const mouseY = e.clientY - rect.top
-    
-    const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1
-    const newScale = Math.max(0.1, Math.min(6, canvasState.scale * zoomFactor))
-    
-    // Keep mouse position invariant
-    const sOld = canvasState.worldScale * canvasState.scale;
-    const sNew = canvasState.worldScale * newScale;
-    const wx = (mouseX - canvasState.offsetX) / sOld;
-    const wy = (mouseY - canvasState.offsetY) / sOld;
-    
-    setCanvasState(prev => {
-      const newState = {
-        ...prev,
-        scale: newScale,
-        offsetX: mouseX - wx * sNew,
-        offsetY: mouseY - wy * sNew,
-      };
-      saveCanvasState(newState);
-      return newState;
-    });
-  }, [canvasState, isFullscreen])
+  const handleWheel = useCallback(
+    (e: WheelEvent) => {
+      // Prevent default scrolling behavior
+      e.preventDefault();
+
+      const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const zoomFactor = e.deltaY > 0 ? 0.9 : 1.1;
+      const newScale = Math.max(0.1, Math.min(6, canvasState.scale * zoomFactor));
+
+      // Keep mouse position invariant
+      const sOld = canvasState.worldScale * canvasState.scale;
+      const sNew = canvasState.worldScale * newScale;
+      const wx = (mouseX - canvasState.offsetX) / sOld;
+      const wy = (mouseY - canvasState.offsetY) / sOld;
+
+      setCanvasState(prev => {
+        const newState = {
+          ...prev,
+          scale: newScale,
+          offsetX: mouseX - wx * sNew,
+          offsetY: mouseY - wy * sNew,
+        };
+        saveCanvasState(newState);
+        return newState;
+      });
+    },
+    [canvasState, isFullscreen]
+  );
 
   // Add wheel event listener
   useEffect(() => {
-    const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current
-    if (!canvas) return
-    
+    const canvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
     const wheelHandler = (e: WheelEvent) => {
       try {
-        handleWheel(e)
+        handleWheel(e);
       } catch (error) {
-        console.warn('[PanelLayout] Error in wheel handler:', error)
+        console.warn('[PanelLayout] Error in wheel handler:', error);
       }
-    }
-    
-    canvas.addEventListener('wheel', wheelHandler, { passive: false })
-    
+    };
+
+    canvas.addEventListener('wheel', wheelHandler, { passive: false });
+
     return () => {
-      canvas.removeEventListener('wheel', wheelHandler)
-    }
-  }, [handleWheel, isFullscreen])
-  
+      canvas.removeEventListener('wheel', wheelHandler);
+    };
+  }, [handleWheel, isFullscreen]);
+
   // Keyboard events
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1122,53 +1214,56 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       document.removeEventListener('keyup', handleKeyUp);
     };
   }, [isFullscreen, toggleFullscreen, panels.selectedPanelId, sidebarOpen]);
-  
+
   // Render canvas when dependencies change
   useEffect(() => {
     const currentCanvas = isFullscreen ? fullscreenCanvasRef.current : canvasRef.current;
     if (currentCanvas && renderCanvasRef.current) {
       renderCanvasRef.current();
     }
-  }, [panels.panels, canvasState, canvasWidth, canvasHeight, isFullscreen]) // Changed from panels.panels.length to panels.panels
-  
+  }, [panels.panels, canvasState, canvasWidth, canvasHeight, isFullscreen]); // Changed from panels.panels.length to panels.panels
+
   // Update canvas state when world dimensions change
   useEffect(() => {
     // Only update canvasState if worldScale actually changed significantly
     setCanvasState(prev => {
       const scaleChanged = Math.abs(prev.worldScale - worldDimensions.worldScale) > 0.001;
-      
+
       if (scaleChanged) {
         return {
           ...prev,
           worldWidth: worldDimensions.worldWidth,
           worldHeight: worldDimensions.worldHeight,
-          worldScale: worldDimensions.worldScale
+          worldScale: worldDimensions.worldScale,
         };
       }
-      
+
       // Only update width/height if they changed
-      if (prev.worldWidth !== worldDimensions.worldWidth || prev.worldHeight !== worldDimensions.worldHeight) {
+      if (
+        prev.worldWidth !== worldDimensions.worldWidth ||
+        prev.worldHeight !== worldDimensions.worldHeight
+      ) {
         return {
           ...prev,
           worldWidth: worldDimensions.worldWidth,
-          worldHeight: worldDimensions.worldHeight
+          worldHeight: worldDimensions.worldHeight,
         };
       }
-      
+
       return prev;
     });
-    
+
     // Update canvas dimensions only when worldScale changes significantly
     const newWidth = Math.ceil(worldDimensions.worldWidth * worldDimensions.worldScale);
     const newHeight = Math.ceil(worldDimensions.worldHeight * worldDimensions.worldScale);
-    
+
     setCanvasWidth(prev => {
       if (Math.abs(prev - newWidth) > 1) {
         return newWidth;
       }
       return prev;
     });
-    
+
     setCanvasHeight(prev => {
       if (Math.abs(prev - newHeight) > 1) {
         return newHeight;
@@ -1176,7 +1271,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
       return prev;
     });
   }, [worldDimensions]);
-  
+
   // Handle click-outside to hide mini-sidebar
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -1184,7 +1279,7 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
         // Check if click is outside the mini-sidebar
         const target = e.target as Element;
         const miniSidebar = document.querySelector('[data-mini-sidebar]');
-        
+
         if (miniSidebar && !miniSidebar.contains(target)) {
           fullscreenHideMiniSidebar();
         }
@@ -1193,79 +1288,97 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
 
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isFullscreen, fullscreenMiniSidebarVisible, fullscreenMiniSidebarExpanded, fullscreenHideMiniSidebar]);
+  }, [
+    isFullscreen,
+    fullscreenMiniSidebarVisible,
+    fullscreenMiniSidebarExpanded,
+    fullscreenHideMiniSidebar,
+  ]);
 
   // Update container dimensions when container ref is available
   useEffect(() => {
     const container = containerRef.current;
-        if (container) {
+    if (container) {
       let timeoutId: NodeJS.Timeout;
-      
+
       const updateDimensions = () => {
         const rect = container.getBoundingClientRect();
-        
+
         // Debounce dimension updates to prevent excessive recalculations
         clearTimeout(timeoutId);
         timeoutId = setTimeout(() => {
           setContainerDimensions(prev => {
             const newDimensions = {
               width: rect.width,
-              height: rect.height
+              height: rect.height,
             };
-            
+
             // Only update if dimensions actually changed significantly (more than 1px)
-            if (Math.abs(prev.width - newDimensions.width) > 1 || 
-                Math.abs(prev.height - newDimensions.height) > 1) {
+            if (
+              Math.abs(prev.width - newDimensions.width) > 1 ||
+              Math.abs(prev.height - newDimensions.height) > 1
+            ) {
               return newDimensions;
             }
             return prev;
           });
         }, 100); // 100ms debounce
       };
-      
+
       updateDimensions();
-      
+
       // Create a ResizeObserver to watch for container size changes
       const resizeObserver = new ResizeObserver(updateDimensions);
       resizeObserver.observe(container);
-      
+
       return () => {
         clearTimeout(timeoutId);
         resizeObserver.disconnect();
       };
     }
   }, []);
-  
+
   // Persist zoom state to localStorage
   useEffect(() => {
     if (typeof window !== 'undefined') {
       try {
-        localStorage.setItem('panelLayoutZoomState', JSON.stringify({
-          scale: canvasState.scale,
-          offsetX: canvasState.offsetX,
-          offsetY: canvasState.offsetY,
-          showGrid: canvasState.showGrid,
-          showGuides: canvasState.showGuides,
-          snapToGrid: canvasState.snapToGrid,
-          gridSize: canvasState.gridSize
-        }));
+        localStorage.setItem(
+          'panelLayoutZoomState',
+          JSON.stringify({
+            scale: canvasState.scale,
+            offsetX: canvasState.offsetX,
+            offsetY: canvasState.offsetY,
+            showGrid: canvasState.showGrid,
+            showGuides: canvasState.showGuides,
+            snapToGrid: canvasState.snapToGrid,
+            gridSize: canvasState.gridSize,
+          })
+        );
       } catch (error) {
         console.warn('Failed to save zoom state to localStorage:', error);
       }
     }
-  }, [canvasState.scale, canvasState.offsetX, canvasState.offsetY, canvasState.showGrid, canvasState.showGuides, canvasState.snapToGrid, canvasState.gridSize]);
-  
+  }, [
+    canvasState.scale,
+    canvasState.offsetX,
+    canvasState.offsetY,
+    canvasState.showGrid,
+    canvasState.showGuides,
+    canvasState.snapToGrid,
+    canvasState.gridSize,
+  ]);
+
   // Cleanup fullscreen mode on unmount
   useEffect(() => {
     return () => {
-          if (isFullscreen) {
+      if (isFullscreen) {
         document.body.style.overflow = '';
       }
     };
   }, [isFullscreen]);
 
   // Fullscreen canvas setup is now handled in the consolidated effect above
-  
+
   // Setup canvas with HiDPI support
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -1278,369 +1391,409 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
   // Calculate status values
   const zoomPercentage = Math.round(canvasState.scale * 100);
   const worldPos = screenToWorld ? screenToWorld(mouseState.x, mouseState.y) : { x: 0, y: 0 };
-  
+
   return (
     <>
       {/* Fullscreen Canvas Portal */}
       {isFullscreen && (
         <>
-        <div
-          className="fixed inset-0 w-screen h-screen overflow-hidden"
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            width: '100vw',
-            height: '100vh',
-            zIndex: 50
-          }}
-        >
-          {/* Fullscreen Toolbar */}
-          <div className="bottom-toolbar absolute top-0 left-0 right-0 bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between z-10">
-            <div className="bottom-toolbar-group flex items-center space-x-4">
-              {/* Zoom Controls */}
-              <div className="bottom-toolbar-group flex items-center space-x-2">
-                <button 
-                  onClick={zoomOut}
-                  className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
-                >
-                  Zoom -
-                </button>
-                <button 
-                  onClick={zoomIn}
-                  className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
-                >
-                  Zoom +
-                </button>
+          <div
+            className="fixed inset-0 w-screen h-screen overflow-hidden"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              width: '100vw',
+              height: '100vh',
+              zIndex: 50,
+            }}
+          >
+            {/* Fullscreen Toolbar */}
+            <div className="bottom-toolbar absolute top-0 left-0 right-0 bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between z-10">
+              <div className="bottom-toolbar-group flex items-center space-x-4">
+                {/* Zoom Controls */}
+                <div className="bottom-toolbar-group flex items-center space-x-2">
+                  <button
+                    onClick={zoomOut}
+                    className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
+                  >
+                    Zoom -
+                  </button>
+                  <button
+                    onClick={zoomIn}
+                    className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
+                  >
+                    Zoom +
+                  </button>
+                  <div className="border-l border-gray-600 h-6 mx-2"></div>
+                  <button
+                    onClick={zoomToFitSite}
+                    className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
+                  >
+                    Fit Site
+                  </button>
+                  <button
+                    onClick={zoomToFitPanels}
+                    className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
+                  >
+                    Fit Panels
+                  </button>
+                </div>
+
+                {/* Grid Controls */}
+                <div className="bottom-toolbar-group flex items-center space-x-2">
+                  <div className="border-l border-gray-600 h-6 mx-2"></div>
+                  <button
+                    onClick={() => setCanvasState(prev => ({ ...prev, showGrid: !prev.showGrid }))}
+                    className={`${canvasState.showGrid ? 'bg-green-600 hover:bg-green-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors text-white`}
+                  >
+                    Grid: {canvasState.showGrid ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    onClick={() =>
+                      setCanvasState(prev => ({ ...prev, snapToGrid: !prev.snapToGrid }))
+                    }
+                    className={`${canvasState.snapToGrid ? 'bg-yellow-600 hover:bg-yellow-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors text-white`}
+                  >
+                    Snap: {canvasState.snapToGrid ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Status and Exit */}
+              <div className="bottom-toolbar-group flex items-center space-x-6">
+                <div className="bottom-toolbar-group flex items-center space-x-6 text-sm font-mono text-white">
+                  <div className="text-gray-300">
+                    Zoom: <span className="text-white font-medium">{zoomPercentage}%</span>
+                  </div>
+                  <div className="text-gray-300">
+                    Scale:{' '}
+                    <span className="text-white font-medium">
+                      {worldDimensions.worldScale.toFixed(3)}
+                    </span>{' '}
+                    px/ft
+                  </div>
+                  <div className="text-gray-300">
+                    Panels: <span className="text-white font-medium">{panels.panels.length}</span>
+                  </div>
+                  <div className="text-gray-300">
+                    Cursor:{' '}
+                    <span className="text-white font-medium">
+                      {Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;
+                    </span>
+                  </div>
+                </div>
+
                 <div className="border-l border-gray-600 h-6 mx-2"></div>
-                <button 
-                  onClick={zoomToFitSite}
-                  className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
+
+                <button
+                  onClick={() => toggleFullscreen()}
+                  className="bg-red-600 hover:bg-red-500 px-4 py-2 rounded text-sm font-medium transition-colors text-white flex items-center space-x-2"
                 >
-                  Fit Site
-                </button>
-                <button 
-                  onClick={zoomToFitPanels}
-                  className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors text-white"
-                >
-                  Fit Panels
-                </button>
-              </div>
-              
-              {/* Grid Controls */}
-              <div className="bottom-toolbar-group flex items-center space-x-2">
-                <div className="border-l border-gray-600 h-6 mx-2"></div>
-                <button 
-                  onClick={() => setCanvasState(prev => ({ ...prev, showGrid: !prev.showGrid }))}
-                  className={`${canvasState.showGrid ? 'bg-green-600 hover:bg-green-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors text-white`}
-                >
-                  Grid: {canvasState.showGrid ? 'ON' : 'OFF'}
-                </button>
-                <button 
-                  onClick={() => setCanvasState(prev => ({ ...prev, snapToGrid: !prev.snapToGrid }))}
-                  className={`${canvasState.snapToGrid ? 'bg-yellow-600 hover:bg-yellow-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors text-white`}
-                >
-                  Snap: {canvasState.snapToGrid ? 'ON' : 'OFF'}
+                  <span>Exit Fullscreen</span>
+                  <span className="text-xs">(ESC)</span>
                 </button>
               </div>
             </div>
-            
-            {/* Status and Exit */}
-            <div className="bottom-toolbar-group flex items-center space-x-6">
-              <div className="bottom-toolbar-group flex items-center space-x-6 text-sm font-mono text-white">
-                <div className="text-gray-300">
-                  Zoom: <span className="text-white font-medium">{zoomPercentage}%</span>
+
+            {/* Fullscreen Canvas */}
+            <div className="w-full h-full pt-16 bg-white">
+              {' '}
+              {/* pt-16 accounts for toolbar height, white background */}
+              <canvas
+                ref={fullscreenCanvasRef}
+                data-testid="canvas-main"
+                width={fullscreenCanvasWidth || window.innerWidth}
+                height={fullscreenCanvasHeight || window.innerHeight}
+                className="w-full h-full bg-white"
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+                style={{
+                  cursor: mouseState.isPanning
+                    ? 'grabbing'
+                    : spacePressed
+                      ? 'grab'
+                      : isDraggingRef.current
+                        ? 'grabbing'
+                        : isRotating
+                          ? 'crosshair'
+                          : 'crosshair',
+                  display: 'block',
+                  width: '100%',
+                  height: '100%',
+                }}
+              />
+            </div>
+
+            {/* Selected Panel Indicator - Shows when panel is selected but mini-sidebar is not expanded */}
+            {fullscreenSelectedPanel && !fullscreenMiniSidebarExpanded && (
+              <div className="fixed top-20 right-4 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg z-30 pointer-events-none">
+                <div className="text-sm font-medium">
+                  Panel {fullscreenSelectedPanel.panelNumber || 'Unknown'} Selected
                 </div>
-                <div className="text-gray-300">
-                  Scale: <span className="text-white font-medium">{worldDimensions.worldScale.toFixed(3)}</span> px/ft
-                </div>
-                <div className="text-gray-300">
-                  Panels: <span className="text-white font-medium">{panels.panels.length}</span>
-                </div>
-                <div className="text-gray-300">
-                  Cursor: <span className="text-white font-medium">{Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;</span>
+                <div className="text-xs opacity-90">
+                  Click panel again or press ESC to open sidebar
                 </div>
               </div>
-              
-              <div className="border-l border-gray-600 h-6 mx-2"></div>
-              
-              <button 
-                onClick={() => toggleFullscreen()}
-                className="bg-red-600 hover:bg-red-500 px-4 py-2 rounded text-sm font-medium transition-colors text-white flex items-center space-x-2"
-              >
-                <span>Exit Fullscreen</span>
-                <span className="text-xs">(ESC)</span>
-              </button>
-            </div>
+            )}
+
+            {/* Help Overlay - REMOVED in fullscreen to maximize grid space */}
+            {/* Footer removed in fullscreen mode to maximize grid area */}
           </div>
-          
-          {/* Fullscreen Canvas */}
-          <div className="w-full h-full pt-16 bg-white"> {/* pt-16 accounts for toolbar height, white background */}
-            <canvas
-              ref={fullscreenCanvasRef}
-              data-testid="canvas-main"
-              width={fullscreenCanvasWidth || window.innerWidth}
-              height={fullscreenCanvasHeight || window.innerHeight}
-              className="w-full h-full bg-white"
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              style={{
-                cursor: mouseState.isPanning ? 'grabbing' : 
-                       spacePressed ? 'grab' : 
-                       isDraggingRef.current ? 'grabbing' : 
-                       isRotating ? 'crosshair' : 'crosshair',
-                display: 'block',
-                width: '100%',
-                height: '100%'
-              }}
-            />
-          </div>
-          
-          {/* Selected Panel Indicator - Shows when panel is selected but mini-sidebar is not expanded */}
-          {fullscreenSelectedPanel && !fullscreenMiniSidebarExpanded && (
-            <div className="fixed top-20 right-4 bg-blue-600 text-white px-4 py-2 rounded-lg shadow-lg z-30 pointer-events-none">
-              <div className="text-sm font-medium">
-                Panel {fullscreenSelectedPanel.panelNumber || 'Unknown'} Selected
-              </div>
-              <div className="text-xs opacity-90">
-                Click panel again or press ESC to open sidebar
-              </div>
-            </div>
-          )}
-          
-                                             {/* Help Overlay - REMOVED in fullscreen to maximize grid space */}
-          {/* Footer removed in fullscreen mode to maximize grid area */}
-        </div>
         </>
       )}
-      
-            {/* Mini-Sidebar - Shows when panel is clicked in fullscreen mode */}
+
+      {/* Mini-Sidebar - Shows when panel is clicked in fullscreen mode */}
       {isFullscreen && fullscreenMiniSidebarVisible && (
         <>
           {console.log('🚀 [PanelLayout] Rendering mini-sidebar button. State:', {
             isFullscreen,
             fullscreenMiniSidebarVisible,
             fullscreenMiniSidebarExpanded,
-            fullscreenSelectedPanel: fullscreenSelectedPanel?.id
+            fullscreenSelectedPanel: fullscreenSelectedPanel?.id,
           })}
-          <div 
-          data-mini-sidebar
-          className="fixed left-0 top-1/2 transform -translate-y-1/2 bg-white border-r border-gray-200 shadow-lg z-[9999] rounded-r-lg animate-in slide-in-from-left-mini"
-        >
-          <button 
-            onClick={() => {
-              console.log('🚀 [PanelLayout] Arrow button clicked! Current state:', {
-                fullscreenMiniSidebarVisible,
-                fullscreenMiniSidebarExpanded,
-                fullscreenSelectedPanel: fullscreenSelectedPanel?.id
-              });
-              fullscreenToggleMiniSidebar();
-            }}
-            className="p-3 hover:bg-blue-50 transition-colors rounded-r-lg"
-            title={fullscreenMiniSidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+          <div
+            data-mini-sidebar
+            className="fixed left-0 top-1/2 transform -translate-y-1/2 bg-white border-r border-gray-200 shadow-lg z-[9999] rounded-r-lg animate-in slide-in-from-left-mini"
           >
-            {fullscreenMiniSidebarExpanded ? (
-              <ChevronLeft className="h-6 w-6 text-blue-600" />
-            ) : (
-              <ChevronRight className="h-6 w-6 text-blue-600" />
-            )}
-          </button>
-        </div>
+            <button
+              onClick={() => {
+                console.log('🚀 [PanelLayout] Arrow button clicked! Current state:', {
+                  fullscreenMiniSidebarVisible,
+                  fullscreenMiniSidebarExpanded,
+                  fullscreenSelectedPanel: fullscreenSelectedPanel?.id,
+                });
+                fullscreenToggleMiniSidebar();
+              }}
+              className="p-3 hover:bg-blue-50 transition-colors rounded-r-lg"
+              title={fullscreenMiniSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+            >
+              {fullscreenMiniSidebarExpanded ? (
+                <ChevronLeft className="h-6 w-6 text-blue-600" />
+              ) : (
+                <ChevronRight className="h-6 w-6 text-blue-600" />
+              )}
+            </button>
+          </div>
         </>
       )}
-      
+
       {/* Normal Panel Layout Container - Hidden in fullscreen mode */}
       {!isFullscreen && (
         <div className="h-screen flex flex-col bg-gray-900 text-white">
-        {/* Enhanced Toolbar */}
-        <div className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between flex-shrink-0">
-          <div className="flex items-center space-x-4">
-            {/* Zoom Controls */}
-            <div className="flex items-center space-x-2">
-              <button 
-                onClick={zoomOut}
-                className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
-                data-testid="button-zoom-out"
-              >
-                Zoom -
-              </button>
-              <button 
-                onClick={zoomIn}
-                className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
-                data-testid="button-zoom-in"
-              >
-                Zoom +
-              </button>
-              <div className="border-l border-gray-600 h-6 mx-2"></div>
-              <button 
-                onClick={zoomToFitSite}
-                className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors"
-                data-testid="button-fit-site"
-              >
-                Fit Site
-              </button>
-              <button 
-                onClick={zoomToFitPanels}
-                className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors"
-                data-testid="button-fit-panels"
-              >
-                Fit Panels
-              </button>
-              <button 
-                onClick={resetView}
-                className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Reset
-              </button>
-            </div>
-
-            {/* Toggle Controls */}
-            <div className="flex items-center space-x-2">
-              <div className="border-l border-gray-600 h-6 mx-2"></div>
-              <button 
-                onClick={toggleGrid}
-                className={`${canvasState.showGrid ? 'bg-green-600 hover:bg-green-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
-                data-testid="button-toggle-grid"
-              >
-                <Grid className="h-4 w-4 mr-2" />
-                Grid: {canvasState.showGrid ? 'ON' : 'OFF'}
-              </button>
-              <button 
-                onClick={toggleSnap}
-                className={`${canvasState.snapToGrid ? 'bg-yellow-600 hover:bg-yellow-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
-                data-testid="button-toggle-snap"
-              >
-                <Zap className="h-4 w-4 mr-2" />
-                Snap: {canvasState.snapToGrid ? 'ON' : 'OFF'}
-              </button>
-              <button 
-                onClick={toggleGuides}
-                className={`${canvasState.showGuides ? 'bg-blue-600 hover:bg-blue-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
-              >
-                <Target className="h-4 w-4 mr-2" />
-                Guides: {canvasState.showGuides ? 'ON' : 'OFF'}
-              </button>
-              
-              <button 
-                onClick={() => {
-                  toggleFullscreen();
-                }}
-                className={`${isFullscreen ? 'bg-blue-600 hover:bg-blue-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors ml-2`}
-                title={isFullscreen ? "Exit Fullscreen (ESC)" : "Enter Fullscreen (Ctrl+F)"}
-              >
-                {isFullscreen ? (
-                  <>
-                    <Minimize className="h-4 w-4 mr-2" />
-                    Exit Fullscreen
-                  </>
-                ) : (
-                  <>
-                    <Maximize className="h-4 w-4 mr-2" />
-                    Fullscreen
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {/* Status Readout */}
-          <div className="flex items-center space-x-6 text-sm font-mono">
-            <div className="text-gray-300">
-              Zoom: <span className="text-white font-medium" data-testid="text-zoom-percentage">{zoomPercentage}%</span>
-            </div>
-            <div className="text-gray-300">
-              Scale: <span className="text-white font-medium" data-testid="text-base-scale">{canvasState.worldScale.toFixed(3)}</span> px/ft
-            </div>
-            <div className="text-gray-300">
-              Panels: <span className="text-white font-medium" data-testid="text-panel-count">{panels.panels.length}</span>
-            </div>
-            <div className="text-gray-300">
-              Cursor: <span className="text-white font-medium" data-testid="text-cursor-coords">{Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;</span>
-            </div>
-          </div>
-        </div>
-            
-        {/* Canvas Container */}
-        <div className="flex-1 bg-gray-800 relative overflow-hidden">
-          <div 
-            ref={containerRef}
-            className={`w-full h-full relative ${mouseState.isPanning ? 'cursor-grabbing' : spacePressed ? 'cursor-grab' : 'cursor-crosshair'}`}
-          >
-            {/* Normal Canvas - Only shown when NOT in fullscreen */}
-            {!isFullscreen && (
-        <canvas
-          ref={canvasRef}
-          width={canvasWidth}
-          height={canvasHeight}
-                className="absolute inset-0 bg-white"
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
-                onContextMenu={(e) => e.preventDefault()}
-                data-testid="canvas-main"
-          style={{
-                  cursor: mouseState.isPanning ? 'grabbing' : 
-                         spacePressed ? 'grab' : 
-                         isDraggingRef.current ? 'grabbing' : 
-                         isRotating ? 'crosshair' : 'crosshair',
-                display: 'block',
-                width: '100%',
-                height: '100%',
-                position: 'relative',
-                zIndex: 'auto'
-              }}
-            />
-            )}
-
-            {/* CRITICAL DEBUG OVERLAY */}
-            {DEBUG_POSITION_PERSISTENCE && (
-              <div className="absolute top-4 right-4 bg-red-600 text-white px-3 py-2 rounded text-sm font-mono pointer-events-none max-w-xs">
-                <div className="font-bold mb-1">🚨 DEBUG INFO</div>
-                <div className="text-xs space-y-1">
-                  <div>External Panels: {externalPanels?.length || 0}</div>
-                  <div>Internal Panels: {panels.panels.length}</div>
-                  <div>localStorage: {(() => {
-                    try {
-                      const saved = localStorage.getItem('panelLayoutPositions');
-                      return saved ? `${Object.keys(JSON.parse(saved)).length} saved` : 'None';
-                    } catch { return 'Error'; }
-                  })()}</div>
-                  <div>Last Update: {new Date().toLocaleTimeString()}</div>
-      </div>
+          {/* Enhanced Toolbar */}
+          <div className="bg-gray-800 border-b border-gray-700 px-4 py-3 flex items-center justify-between flex-shrink-0">
+            <div className="flex items-center space-x-4">
+              {/* Zoom Controls */}
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={zoomOut}
+                  className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
+                  data-testid="button-zoom-out"
+                >
+                  Zoom -
+                </button>
+                <button
+                  onClick={zoomIn}
+                  className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
+                  data-testid="button-zoom-in"
+                >
+                  Zoom +
+                </button>
+                <div className="border-l border-gray-600 h-6 mx-2"></div>
+                <button
+                  onClick={zoomToFitSite}
+                  className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors"
+                  data-testid="button-fit-site"
+                >
+                  Fit Site
+                </button>
+                <button
+                  onClick={zoomToFitPanels}
+                  className="bg-blue-600 hover:bg-blue-500 px-3 py-2 rounded text-sm font-medium transition-colors"
+                  data-testid="button-fit-panels"
+                >
+                  Fit Panels
+                </button>
+                <button
+                  onClick={resetView}
+                  className="bg-gray-700 hover:bg-gray-600 px-3 py-2 rounded text-sm font-medium transition-colors"
+                >
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  Reset
+                </button>
               </div>
-            )}
-            
-            {/* Coordinate Display */}
-            <div className="absolute top-4 left-4 bg-black bg-opacity-75 text-white px-3 py-2 rounded text-sm font-mono pointer-events-none">
-              <div data-testid="text-world-coords">World: {Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;</div>
-              <div data-testid="text-screen-coords">Screen: {Math.round(mouseState.x)}, {Math.round(mouseState.y)}</div>
-      </div>
-            
-            {/* Help Overlay */}
-            <div className="absolute bottom-4 right-4 bg-black bg-opacity-75 text-white px-3 py-2 rounded text-sm pointer-events-none">
-              <div className="font-medium mb-1">Controls:</div>
-              <div className="text-xs text-gray-300 space-y-1">
-                <div>Wheel: Zoom</div>
-                <div>Space + Drag: Pan</div>
-                <div>Middle Click + Drag: Pan</div>
-                <div>Click: Select Panel</div>
-                <div>Drag: Move Panel</div>
-                <div>Ctrl+F: Fullscreen</div>
-                <div>Delete: Remove Panel</div>
-    </div>
+
+              {/* Toggle Controls */}
+              <div className="flex items-center space-x-2">
+                <div className="border-l border-gray-600 h-6 mx-2"></div>
+                <button
+                  onClick={toggleGrid}
+                  className={`${canvasState.showGrid ? 'bg-green-600 hover:bg-green-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
+                  data-testid="button-toggle-grid"
+                >
+                  <Grid className="h-4 w-4 mr-2" />
+                  Grid: {canvasState.showGrid ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  onClick={toggleSnap}
+                  className={`${canvasState.snapToGrid ? 'bg-yellow-600 hover:bg-yellow-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
+                  data-testid="button-toggle-snap"
+                >
+                  <Zap className="h-4 w-4 mr-2" />
+                  Snap: {canvasState.snapToGrid ? 'ON' : 'OFF'}
+                </button>
+                <button
+                  onClick={toggleGuides}
+                  className={`${canvasState.showGuides ? 'bg-blue-600 hover:bg-blue-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors`}
+                >
+                  <Target className="h-4 w-4 mr-2" />
+                  Guides: {canvasState.showGuides ? 'ON' : 'OFF'}
+                </button>
+
+                <button
+                  onClick={() => {
+                    toggleFullscreen();
+                  }}
+                  className={`${isFullscreen ? 'bg-blue-600 hover:bg-blue-500' : 'bg-gray-600 hover:bg-gray-500'} px-3 py-2 rounded text-sm font-medium transition-colors ml-2`}
+                  title={isFullscreen ? 'Exit Fullscreen (ESC)' : 'Enter Fullscreen (Ctrl+F)'}
+                >
+                  {isFullscreen ? (
+                    <>
+                      <Minimize className="h-4 w-4 mr-2" />
+                      Exit Fullscreen
+                    </>
+                  ) : (
+                    <>
+                      <Maximize className="h-4 w-4 mr-2" />
+                      Fullscreen
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Status Readout */}
+            <div className="flex items-center space-x-6 text-sm font-mono">
+              <div className="text-gray-300">
+                Zoom:{' '}
+                <span className="text-white font-medium" data-testid="text-zoom-percentage">
+                  {zoomPercentage}%
+                </span>
+              </div>
+              <div className="text-gray-300">
+                Scale:{' '}
+                <span className="text-white font-medium" data-testid="text-base-scale">
+                  {canvasState.worldScale.toFixed(3)}
+                </span>{' '}
+                px/ft
+              </div>
+              <div className="text-gray-300">
+                Panels:{' '}
+                <span className="text-white font-medium" data-testid="text-panel-count">
+                  {panels.panels.length}
+                </span>
+              </div>
+              <div className="text-gray-300">
+                Cursor:{' '}
+                <span className="text-white font-medium" data-testid="text-cursor-coords">
+                  {Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Canvas Container */}
+          <div className="flex-1 bg-gray-800 relative overflow-hidden">
+            <div
+              ref={containerRef}
+              className={`w-full h-full relative ${mouseState.isPanning ? 'cursor-grabbing' : spacePressed ? 'cursor-grab' : 'cursor-crosshair'}`}
+            >
+              {/* Normal Canvas - Only shown when NOT in fullscreen */}
+              {!isFullscreen && (
+                <canvas
+                  ref={canvasRef}
+                  width={canvasWidth}
+                  height={canvasHeight}
+                  className="absolute inset-0 bg-white"
+                  onMouseDown={handleMouseDown}
+                  onMouseMove={handleMouseMove}
+                  onMouseUp={handleMouseUp}
+                  onContextMenu={e => e.preventDefault()}
+                  data-testid="canvas-main"
+                  style={{
+                    cursor: mouseState.isPanning
+                      ? 'grabbing'
+                      : spacePressed
+                        ? 'grab'
+                        : isDraggingRef.current
+                          ? 'grabbing'
+                          : isRotating
+                            ? 'crosshair'
+                            : 'crosshair',
+                    display: 'block',
+                    width: '100%',
+                    height: '100%',
+                    position: 'relative',
+                    zIndex: 'auto',
+                  }}
+                />
+              )}
+
+              {/* CRITICAL DEBUG OVERLAY */}
+              {DEBUG_POSITION_PERSISTENCE && (
+                <div className="absolute top-4 right-4 bg-red-600 text-white px-3 py-2 rounded text-sm font-mono pointer-events-none max-w-xs">
+                  <div className="font-bold mb-1">🚨 DEBUG INFO</div>
+                  <div className="text-xs space-y-1">
+                    <div>External Panels: {externalPanels?.length || 0}</div>
+                    <div>Internal Panels: {panels.panels.length}</div>
+                    <div>
+                      localStorage:{' '}
+                      {(() => {
+                        try {
+                          const saved = localStorage.getItem('panelLayoutPositions');
+                          return saved ? `${Object.keys(JSON.parse(saved)).length} saved` : 'None';
+                        } catch {
+                          return 'Error';
+                        }
+                      })()}
+                    </div>
+                    <div>Last Update: {new Date().toLocaleTimeString()}</div>
+                  </div>
+                </div>
+              )}
+
+              {/* Coordinate Display */}
+              <div className="absolute top-4 left-4 bg-black bg-opacity-75 text-white px-3 py-2 rounded text-sm font-mono pointer-events-none">
+                <div data-testid="text-world-coords">
+                  World: {Math.round(worldPos.x)}&apos;, {Math.round(worldPos.y)}&apos;
+                </div>
+                <div data-testid="text-screen-coords">
+                  Screen: {Math.round(mouseState.x)}, {Math.round(mouseState.y)}
+                </div>
+              </div>
+
+              {/* Help Overlay */}
+              <div className="absolute bottom-4 right-4 bg-black bg-opacity-75 text-white px-3 py-2 rounded text-sm pointer-events-none">
+                <div className="font-medium mb-1">Controls:</div>
+                <div className="text-xs text-gray-300 space-y-1">
+                  <div>Wheel: Zoom</div>
+                  <div>Space + Drag: Pan</div>
+                  <div>Middle Click + Drag: Pan</div>
+                  <div>Click: Select Panel</div>
+                  <div>Drag: Move Panel</div>
+                  <div>Ctrl+F: Fullscreen</div>
+                  <div>Delete: Remove Panel</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-        
-
-
-                </div>
       )}
-      
+
       {/* Panel Sidebar - ONLY in fullscreen mode when mini-sidebar is expanded */}
       {fullscreenMiniSidebarVisible && fullscreenMiniSidebarExpanded && fullscreenSelectedPanel && (
         <>
@@ -1648,9 +1801,9 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
             fullscreenMiniSidebarVisible,
             fullscreenMiniSidebarExpanded,
             fullscreenSelectedPanel: fullscreenSelectedPanel?.id,
-            panelNumber: fullscreenSelectedPanel?.panelNumber
+            panelNumber: fullscreenSelectedPanel?.panelNumber,
           })}
-          
+
           <PanelSidebar
             isOpen={true}
             miniMode={false}
@@ -1663,5 +1816,5 @@ export default function PanelLayout({ mode, projectInfo, externalPanels, onPanel
         </>
       )}
     </>
-  )
+  );
 }

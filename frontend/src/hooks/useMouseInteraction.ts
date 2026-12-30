@@ -62,183 +62,214 @@ export function useMouseInteraction({
   const isMouseDownRef = useRef(false);
   const mouseDownTimeRef = useRef(0);
 
-  const log = useCallback((message: string, data?: any) => {
-    if (enableDebugLogging) {
-      console.log(`[useMouseInteraction] ${message}`, data);
-    }
-  }, [enableDebugLogging]);
+  const log = useCallback(
+    (message: string, data?: any) => {
+      if (enableDebugLogging) {
+        console.log(`[useMouseInteraction] ${message}`, data);
+      }
+    },
+    [enableDebugLogging]
+  );
 
   // Coordinate transformation
-  const getWorldCoordinates = useCallback((screenX: number, screenY: number) => {
-    const x = (screenX - worldOffsetX) / worldScale;
-    const y = (screenY - worldOffsetY) / worldScale;
-    return { x, y };
-  }, [worldOffsetX, worldOffsetY, worldScale]);
+  const getWorldCoordinates = useCallback(
+    (screenX: number, screenY: number) => {
+      const x = (screenX - worldOffsetX) / worldScale;
+      const y = (screenY - worldOffsetY) / worldScale;
+      return { x, y };
+    },
+    [worldOffsetX, worldOffsetY, worldScale]
+  );
 
   // Panel hit detection
-  const getPanelAtPosition = useCallback((worldX: number, worldY: number): Panel | null => {
-    // Check panels in reverse order (top to bottom)
-    for (let i = panels.length - 1; i >= 0; i--) {
-      const panel = panels[i];
-      if (!panel.isValid) continue;
+  const getPanelAtPosition = useCallback(
+    (worldX: number, worldY: number): Panel | null => {
+      // Check panels in reverse order (top to bottom)
+      for (let i = panels.length - 1; i >= 0; i--) {
+        const panel = panels[i];
+        if (!panel.isValid) {
+          continue;
+        }
 
-      const left = panel.x;
-      const right = panel.x + panel.width;
-      const top = panel.y;
-      const bottom = panel.y + panel.height;
+        const left = panel.x;
+        const right = panel.x + panel.width;
+        const top = panel.y;
+        const bottom = panel.y + panel.height;
 
-      if (worldX >= left && worldX <= right && worldY >= top && worldY <= bottom) {
-        return panel;
+        if (worldX >= left && worldX <= right && worldY >= top && worldY <= bottom) {
+          return panel;
+        }
       }
-    }
-    return null;
-  }, [panels]);
+      return null;
+    },
+    [panels]
+  );
 
   // Mouse down handler
-  const handleMouseDown = useCallback((event: MouseEvent) => {
-    if (!canvas) return;
+  const handleMouseDown = useCallback(
+    (event: MouseEvent) => {
+      if (!canvas) {
+        return;
+      }
 
-    event.preventDefault();
-    isMouseDownRef.current = true;
-    mouseDownTimeRef.current = Date.now();
+      event.preventDefault();
+      isMouseDownRef.current = true;
+      mouseDownTimeRef.current = Date.now();
 
-    const rect = canvas.getBoundingClientRect();
-    const screenX = event.clientX - rect.left;
-    const screenY = event.clientY - rect.top;
-    const worldPos = getWorldCoordinates(screenX, screenY);
+      const rect = canvas.getBoundingClientRect();
+      const screenX = event.clientX - rect.left;
+      const screenY = event.clientY - rect.top;
+      const worldPos = getWorldCoordinates(screenX, screenY);
 
-    const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
+      const clickedPanel = getPanelAtPosition(worldPos.x, worldPos.y);
 
-    if (clickedPanel) {
-      // Start dragging panel - store offset from panel's top-left corner
-      mouseStateRef.current = {
-        isDragging: true,
-        isPanning: false,
-        selectedPanelId: clickedPanel.id,
-        dragStartX: worldPos.x - clickedPanel.x, // Offset from panel's left edge
-        dragStartY: worldPos.y - clickedPanel.y, // Offset from panel's top edge
-        lastMouseX: screenX,
-        lastMouseY: screenY,
-      };
-      
-      onPanelSelect(clickedPanel.id);
-      onDragStart?.(clickedPanel.id, worldPos);
-      log('Started dragging panel', { panelId: clickedPanel.id, worldPos });
-    } else {
-      // Start panning canvas
-      mouseStateRef.current = {
-        isDragging: false,
-        isPanning: true,
-        selectedPanelId: null,
-        dragStartX: 0,
-        dragStartY: 0,
-        lastMouseX: screenX,
-        lastMouseY: screenY,
-      };
-      
-      onPanelSelect(null);
-      log('Started panning canvas', { screenX, screenY });
-    }
-  }, [canvas, getWorldCoordinates, getPanelAtPosition, onPanelSelect, log]);
+      if (clickedPanel) {
+        // Start dragging panel - store offset from panel's top-left corner
+        mouseStateRef.current = {
+          isDragging: true,
+          isPanning: false,
+          selectedPanelId: clickedPanel.id,
+          dragStartX: worldPos.x - clickedPanel.x, // Offset from panel's left edge
+          dragStartY: worldPos.y - clickedPanel.y, // Offset from panel's top edge
+          lastMouseX: screenX,
+          lastMouseY: screenY,
+        };
+
+        onPanelSelect(clickedPanel.id);
+        onDragStart?.(clickedPanel.id, worldPos);
+        log('Started dragging panel', { panelId: clickedPanel.id, worldPos });
+      } else {
+        // Start panning canvas
+        mouseStateRef.current = {
+          isDragging: false,
+          isPanning: true,
+          selectedPanelId: null,
+          dragStartX: 0,
+          dragStartY: 0,
+          lastMouseX: screenX,
+          lastMouseY: screenY,
+        };
+
+        onPanelSelect(null);
+        log('Started panning canvas', { screenX, screenY });
+      }
+    },
+    [canvas, getWorldCoordinates, getPanelAtPosition, onPanelSelect, log]
+  );
 
   // Mouse move handler
-  const handleMouseMove = useCallback((event: MouseEvent) => {
-    if (!canvas || !isMouseDownRef.current) return;
+  const handleMouseMove = useCallback(
+    (event: MouseEvent) => {
+      if (!canvas || !isMouseDownRef.current) {
+        return;
+      }
 
-    event.preventDefault();
-    const rect = canvas.getBoundingClientRect();
-    const screenX = event.clientX - rect.left;
-    const screenY = event.clientY - rect.top;
-    const worldPos = getWorldCoordinates(screenX, screenY);
+      event.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const screenX = event.clientX - rect.left;
+      const screenY = event.clientY - rect.top;
+      const worldPos = getWorldCoordinates(screenX, screenY);
 
-    const currentState = mouseStateRef.current;
+      const currentState = mouseStateRef.current;
 
-    if (currentState.isDragging && currentState.selectedPanelId) {
-      // Update panel position - maintain the offset from where the user clicked
-      onPanelUpdate(currentState.selectedPanelId, {
-        x: worldPos.x - currentState.dragStartX,
-        y: worldPos.y - currentState.dragStartY,
-      });
+      if (currentState.isDragging && currentState.selectedPanelId) {
+        // Update panel position - maintain the offset from where the user clicked
+        onPanelUpdate(currentState.selectedPanelId, {
+          x: worldPos.x - currentState.dragStartX,
+          y: worldPos.y - currentState.dragStartY,
+        });
 
-      log('Dragging panel', { 
-        panelId: currentState.selectedPanelId, 
-        worldPos: { x: worldPos.x, y: worldPos.y },
-        dragStart: { x: currentState.dragStartX, y: currentState.dragStartY }
-      });
-    } else if (currentState.isPanning) {
-      // Update canvas pan
-      const deltaX = screenX - currentState.lastMouseX;
-      const deltaY = screenY - currentState.lastMouseY;
+        log('Dragging panel', {
+          panelId: currentState.selectedPanelId,
+          worldPos: { x: worldPos.x, y: worldPos.y },
+          dragStart: { x: currentState.dragStartX, y: currentState.dragStartY },
+        });
+      } else if (currentState.isPanning) {
+        // Update canvas pan
+        const deltaX = screenX - currentState.lastMouseX;
+        const deltaY = screenY - currentState.lastMouseY;
 
-      onCanvasPan(deltaX, deltaY);
+        onCanvasPan(deltaX, deltaY);
 
-      mouseStateRef.current = {
-        ...currentState,
-        lastMouseX: screenX,
-        lastMouseY: screenY,
-      };
+        mouseStateRef.current = {
+          ...currentState,
+          lastMouseX: screenX,
+          lastMouseY: screenY,
+        };
 
-      log('Panning canvas', { deltaX, deltaY });
-    }
-  }, [canvas, getWorldCoordinates, onPanelUpdate, onCanvasPan, log]);
+        log('Panning canvas', { deltaX, deltaY });
+      }
+    },
+    [canvas, getWorldCoordinates, onPanelUpdate, onCanvasPan, log]
+  );
 
   // Mouse up handler
-  const handleMouseUp = useCallback((event: MouseEvent) => {
-    if (!canvas) return;
+  const handleMouseUp = useCallback(
+    (event: MouseEvent) => {
+      if (!canvas) {
+        return;
+      }
 
-    event.preventDefault();
-    isMouseDownRef.current = false;
+      event.preventDefault();
+      isMouseDownRef.current = false;
 
-    const currentState = mouseStateRef.current;
-    const clickDuration = Date.now() - mouseDownTimeRef.current;
+      const currentState = mouseStateRef.current;
+      const clickDuration = Date.now() - mouseDownTimeRef.current;
 
-    if (currentState.isDragging) {
-      onDragEnd?.();
-      log('Finished dragging panel', { 
-        panelId: currentState.selectedPanelId,
-        duration: clickDuration 
-      });
-    } else if (currentState.isPanning) {
-      log('Finished panning canvas', { duration: clickDuration });
-    }
+      if (currentState.isDragging) {
+        onDragEnd?.();
+        log('Finished dragging panel', {
+          panelId: currentState.selectedPanelId,
+          duration: clickDuration,
+        });
+      } else if (currentState.isPanning) {
+        log('Finished panning canvas', { duration: clickDuration });
+      }
 
-    // Reset mouse state
-    mouseStateRef.current = initialMouseState;
-  }, [canvas, log]);
+      // Reset mouse state
+      mouseStateRef.current = initialMouseState;
+    },
+    [canvas, log]
+  );
 
   // Mouse wheel handler for zooming
-  const handleWheel = useCallback((event: WheelEvent) => {
-    if (!canvas) return;
+  const handleWheel = useCallback(
+    (event: WheelEvent) => {
+      if (!canvas) {
+        return;
+      }
 
-    event.preventDefault();
-    
-    // Zoom in/out based on wheel direction
-    const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
-    const rect = canvas.getBoundingClientRect();
-    const mouseX = event.clientX - rect.left;
-    const mouseY = event.clientY - rect.top;
+      event.preventDefault();
 
-    // Get world coordinates before zoom
-    const worldPos = getWorldCoordinates(mouseX, mouseY);
+      // Zoom in/out based on wheel direction
+      const zoomFactor = event.deltaY > 0 ? 0.9 : 1.1;
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = event.clientX - rect.left;
+      const mouseY = event.clientY - rect.top;
 
-    // Apply zoom
-    const newScale = Math.max(0.1, Math.min(10, worldScale * zoomFactor));
-    const scaleChange = newScale / worldScale;
+      // Get world coordinates before zoom
+      const worldPos = getWorldCoordinates(mouseX, mouseY);
 
-    // Adjust offset to zoom towards mouse position
-    const newOffsetX = mouseX - worldPos.x * newScale;
-    const newOffsetY = mouseY - worldPos.y * newScale;
+      // Apply zoom
+      const newScale = Math.max(0.1, Math.min(10, worldScale * zoomFactor));
+      const scaleChange = newScale / worldScale;
 
-    onCanvasPan(newOffsetX - worldOffsetX, newOffsetY - worldOffsetY);
+      // Adjust offset to zoom towards mouse position
+      const newOffsetX = mouseX - worldPos.x * newScale;
+      const newOffsetY = mouseY - worldPos.y * newScale;
 
-    log('Zoomed canvas', { 
-      oldScale: worldScale, 
-      newScale, 
-      scaleChange,
-      mousePos: { x: mouseX, y: mouseY },
-      worldPos 
-    });
-  }, [canvas, worldScale, worldOffsetX, worldOffsetY, getWorldCoordinates, onCanvasPan, log]);
+      onCanvasPan(newOffsetX - worldOffsetX, newOffsetY - worldOffsetY);
+
+      log('Zoomed canvas', {
+        oldScale: worldScale,
+        newScale,
+        scaleChange,
+        mousePos: { x: mouseX, y: mouseY },
+        worldPos,
+      });
+    },
+    [canvas, worldScale, worldOffsetX, worldOffsetY, getWorldCoordinates, onCanvasPan, log]
+  );
 
   // Context menu handler
   const handleContextMenu = useCallback((event: MouseEvent) => {
@@ -247,7 +278,9 @@ export function useMouseInteraction({
 
   // Setup event listeners
   useEffect(() => {
-    if (!canvas) return;
+    if (!canvas) {
+      return;
+    }
 
     const handlers = {
       mousedown: handleMouseDown,

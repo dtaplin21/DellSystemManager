@@ -5,13 +5,13 @@ import { X, Download, Eye, FileSpreadsheet, FileText, Image, AlertCircle } from 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogDescription, 
-  DialogFooter, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import { FileMetadata } from '@/contexts/AsbuiltDataContext';
 import { AsbuiltDomain } from '@/types/asbuilt';
@@ -31,7 +31,7 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   file,
   showDataMapping = false,
   panelId,
-  domain
+  domain,
 }) => {
   const [fileContent, setFileContent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
@@ -46,7 +46,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   }, [isOpen, file]);
 
   const loadFileContent = async () => {
-    if (!file) return;
+    if (!file) {
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -54,7 +56,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
     try {
       // For now, we'll simulate loading different file types
       // In production, this would make actual API calls to load file content
-      await new Promise(resolve => setTimeout(resolve, 1000)); // Simulate loading
+      await new Promise(resolve => {
+        setTimeout(resolve, 1000);
+      }); // Simulate loading
 
       // Simulate different content based on file type
       if (file.fileType === 'excel') {
@@ -65,19 +69,19 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
             ['Panel ID', 'Domain', 'Value', 'Confidence'],
             ['P-001', 'panel_placement', 'Row 1, Col 2', '0.95'],
             ['P-002', 'panel_seaming', 'Row 2, Col 3', '0.87'],
-            ['P-003', 'non_destructive', 'Row 3, Col 4', '0.92']
-          ]
+            ['P-003', 'non_destructive', 'Row 3, Col 4', '0.92'],
+          ],
         });
       } else if (file.fileType === 'pdf') {
         setFileContent({
           type: 'pdf',
           pages: 3,
-          content: 'PDF content preview...'
+          content: 'PDF content preview...',
         });
       } else if (file.fileType === 'image') {
         setFileContent({
           type: 'image',
-          url: file.previewUrl || '/placeholder-image.jpg'
+          url: file.previewUrl || '/placeholder-image.jpg',
         });
       }
     } catch (err) {
@@ -109,25 +113,27 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   };
 
   const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes';
+    if (bytes === 0) {
+      return '0 Bytes';
+    }
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
   };
 
   const renderExcelContent = () => {
-    if (!fileContent || fileContent.type !== 'excel') return null;
+    if (!fileContent || fileContent.type !== 'excel') {
+      return null;
+    }
 
     return (
       <div className="space-y-4">
         <div className="flex items-center gap-2">
           <Badge variant="outline">Excel File</Badge>
-          <span className="text-sm text-gray-600">
-            {fileContent.sheets.length} sheet(s)
-          </span>
+          <span className="text-sm text-gray-600">{fileContent.sheets.length} sheet(s)</span>
         </div>
-        
+
         <div className="border rounded-lg overflow-hidden">
           <table className="w-full">
             <thead className="bg-gray-50">
@@ -157,7 +163,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   };
 
   const renderDataMapping = () => {
-    if (!showDataMapping || !file) return null;
+    if (!showDataMapping || !file) {
+      return null;
+    }
 
     return (
       <div className="space-y-4">
@@ -178,7 +186,7 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
             </div>
           </div>
         </div>
-        
+
         <div className="text-sm text-gray-600">
           <p>This file has been processed and mapped to the following data structure:</p>
           <ul className="list-disc list-inside mt-2 space-y-1">
@@ -193,7 +201,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
   };
 
   const renderMetadata = () => {
-    if (!file) return null;
+    if (!file) {
+      return null;
+    }
 
     return (
       <div className="space-y-4">
@@ -230,7 +240,9 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
     );
   };
 
-  if (!file) return null;
+  if (!file) {
+    return null;
+  }
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -320,8 +332,8 @@ const FileViewerModal: React.FC<FileViewerModalProps> = ({
                     )}
                     {file.fileType === 'image' && (
                       <div className="text-center">
-                        <img 
-                          src={fileContent?.url || '/placeholder-image.jpg'} 
+                        <img
+                          src={fileContent?.url || '/placeholder-image.jpg'}
                           alt={file.fileName}
                           className="max-w-full h-auto rounded-lg shadow-sm"
                         />

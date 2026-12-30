@@ -13,7 +13,11 @@ interface ProjectSelectorProps {
   onClose: () => void;
 }
 
-export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: ProjectSelectorProps) {
+export default function ProjectSelector({
+  onProjectSelect,
+  isOpen,
+  onClose,
+}: ProjectSelectorProps) {
   const { user, isAuthenticated } = useSupabaseAuth();
   const { projects, selectProject, isLoading, error } = useProjects();
   const [newProjectName, setNewProjectName] = useState('');
@@ -21,7 +25,9 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
   const [creatingProject, setCreatingProject] = useState(false);
 
   const handleProjectSelect = async (project: any) => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) {
+      return;
+    }
 
     try {
       await selectProject(project.id);
@@ -33,7 +39,9 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
   };
 
   const handleCreateProject = async () => {
-    if (!isAuthenticated || !newProjectName.trim()) return;
+    if (!isAuthenticated || !newProjectName.trim()) {
+      return;
+    }
 
     setCreatingProject(true);
 
@@ -43,12 +51,12 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
         name: newProjectName.trim(),
         description: '',
         location: '',
-        status: 'active'
+        status: 'active',
       });
 
       setNewProjectName('');
       setShowCreateForm(false);
-      
+
       // Automatically select the new project
       await handleProjectSelect(newProject);
     } catch (err) {
@@ -105,12 +113,14 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
                       <div className="text-center py-8">
                         <FolderOpen className="w-12 h-12 text-gray-400 mx-auto mb-2" />
                         <p className="text-sm text-gray-500">No projects found</p>
-                        <p className="text-xs text-gray-400">Create your first project to get started</p>
+                        <p className="text-xs text-gray-400">
+                          Create your first project to get started
+                        </p>
                       </div>
                     ) : (
                       projects
                         .filter(project => project.status?.toLowerCase() === 'active')
-                        .map((project) => (
+                        .map(project => (
                           <button
                             key={project.id}
                             onClick={() => handleProjectSelect(project)}
@@ -141,14 +151,17 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
               ) : (
                 <div className="space-y-4">
                   <div>
-                    <label htmlFor="project-name" className="block text-sm font-medium text-gray-700 mb-1">
+                    <label
+                      htmlFor="project-name"
+                      className="block text-sm font-medium text-gray-700 mb-1"
+                    >
                       Project Name
                     </label>
                     <input
                       type="text"
                       id="project-name"
                       value={newProjectName}
-                      onChange={(e) => setNewProjectName(e.target.value)}
+                      onChange={e => setNewProjectName(e.target.value)}
                       placeholder="Enter project name"
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                       disabled={creatingProject}
@@ -188,4 +201,4 @@ export default function ProjectSelector({ onProjectSelect, isOpen, onClose }: Pr
       </Dialog.Portal>
     </Dialog.Root>
   );
-} 
+}

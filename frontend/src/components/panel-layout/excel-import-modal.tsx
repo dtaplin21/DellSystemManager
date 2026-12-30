@@ -7,34 +7,30 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogDescription, 
-  DialogFooter, 
-  DialogHeader, 
-  DialogTitle 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from '@/components/ui/dialog';
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@/components/ui/select';
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@/components/ui/table';
-import { 
-  AsbuiltDomain, 
-  AsbuiltImportResult, 
-  AsbuiltFieldMapping 
-} from '@/types/asbuilt';
+import { AsbuiltDomain, AsbuiltImportResult, AsbuiltFieldMapping } from '@/types/asbuilt';
 
 interface ExcelImportModalProps {
   isOpen: boolean;
@@ -56,7 +52,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
   onClose,
   projectId,
   panelId,
-  onImportComplete
+  onImportComplete,
 }) => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [importStep, setImportStep] = useState<string>('pending');
@@ -73,20 +69,20 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       id: 'upload',
       title: 'Upload Excel File',
       description: 'Select and upload your Excel file',
-      status: 'pending'
+      status: 'pending',
     },
     {
       id: 'analysis',
       title: 'AI Analysis',
       description: 'AI analyzes file and detects panels',
-      status: 'pending'
+      status: 'pending',
     },
     {
       id: 'import',
       title: 'Import Complete',
       description: 'Data imported to panel sidebars',
-      status: 'pending'
-    }
+      status: 'pending',
+    },
   ];
 
   // Handle file selection
@@ -97,9 +93,9 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       const validTypes = [
         'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
         'application/vnd.ms-excel', // .xls
-        'application/vnd.ms-excel.sheet.macroEnabled.12' // .xlsm
+        'application/vnd.ms-excel.sheet.macroEnabled.12', // .xlsm
       ];
-      
+
       if (!validTypes.includes(file.type) && !file.name.match(/\.(xlsx|xls)$/i)) {
         setError('Please select a valid Excel file (.xlsx or .xls)');
         return;
@@ -113,7 +109,9 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
   // Handle file upload and AI mapping
   const handleUpload = useCallback(async () => {
-    if (!selectedFile || !projectId || !panelId) return;
+    if (!selectedFile || !projectId || !panelId) {
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -137,11 +135,14 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         throw new Error('Authentication required. Please log in.');
       }
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/asbuilt/import`, {
-        method: 'POST',
-        body: formData,
-        headers
-      });
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003'}/api/asbuilt/import`,
+        {
+          method: 'POST',
+          body: formData,
+          headers,
+        }
+      );
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -149,12 +150,12 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         throw new Error(`Import failed: ${response.statusText}`);
       }
 
-      const result = await response.json() as AsbuiltImportResult & {
+      const result = (await response.json()) as AsbuiltImportResult & {
         detectedPanels?: string[];
         detectedDomains?: string[];
       };
       setImportResult(result);
-      
+
       // Extract detected panels and domains from result
       if (result.detectedPanels) {
         setDetectedPanels(result.detectedPanels);
@@ -162,7 +163,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
       if (result.detectedDomains) {
         setDetectedDomains(result.detectedDomains);
       }
-      
+
       setImportProgress(100);
       setImportStep('completed');
 
@@ -209,21 +210,31 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
         <div className="space-y-3">
           {importSteps.map((step, index) => (
             <div key={step.id} className="flex items-center gap-3">
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
-                step.status === 'completed' ? 'bg-green-100 text-green-800' :
-                step.status === 'active' ? 'bg-blue-100 text-blue-800' :
-                step.status === 'error' ? 'bg-red-100 text-red-800' :
-                'bg-gray-100 text-gray-600'
-              }`}>
+              <div
+                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-medium ${
+                  step.status === 'completed'
+                    ? 'bg-green-100 text-green-800'
+                    : step.status === 'active'
+                      ? 'bg-blue-100 text-blue-800'
+                      : step.status === 'error'
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-gray-100 text-gray-600'
+                }`}
+              >
                 {step.status === 'completed' ? '✓' : index + 1}
               </div>
               <div className="flex-1">
-                <p className={`text-sm font-medium ${
-                  step.status === 'completed' ? 'text-green-800' :
-                  step.status === 'active' ? 'text-blue-800' :
-                  step.status === 'error' ? 'text-red-800' :
-                  'text-gray-600'
-                }`}>
+                <p
+                  className={`text-sm font-medium ${
+                    step.status === 'completed'
+                      ? 'text-green-800'
+                      : step.status === 'active'
+                        ? 'text-blue-800'
+                        : step.status === 'error'
+                          ? 'text-red-800'
+                          : 'text-gray-600'
+                  }`}
+                >
                   {step.title}
                 </p>
                 <p className="text-xs text-gray-500">{step.description}</p>
@@ -231,9 +242,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             </div>
           ))}
         </div>
-        {importStep === 'active' && (
-          <Progress value={importProgress} className="w-full" />
-        )}
+        {importStep === 'active' && <Progress value={importProgress} className="w-full" />}
       </div>
     );
   };
@@ -252,11 +261,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
                   {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedFile(null)}
-              >
+              <Button variant="outline" size="sm" onClick={() => setSelectedFile(null)}>
                 Remove File
               </Button>
             </div>
@@ -265,9 +270,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
               <Upload className="h-12 w-12 text-gray-400 mx-auto" />
               <div>
                 <p className="font-medium text-gray-900">Upload Excel File</p>
-                <p className="text-sm text-gray-500">
-                  Drag and drop or click to select
-                </p>
+                <p className="text-sm text-gray-500">Drag and drop or click to select</p>
               </div>
               <Input
                 type="file"
@@ -287,27 +290,18 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
           <p className="text-sm text-blue-800">
-            <strong>AI Auto-Detection:</strong> The AI will automatically detect which panels and data types are in your Excel file.
+            <strong>AI Auto-Detection:</strong> The AI will automatically detect which panels and
+            data types are in your Excel file.
           </p>
         </div>
 
         <div className="flex gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={downloadTemplate}
-            className="flex-1"
-          >
+          <Button variant="outline" size="sm" onClick={downloadTemplate} className="flex-1">
             <Download className="h-4 w-4 mr-2" />
             Download Template
           </Button>
           {selectedFile && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={previewData}
-              className="flex-1"
-            >
+            <Button variant="outline" size="sm" onClick={previewData} className="flex-1">
               <Eye className="h-4 w-4 mr-2" />
               Preview Data
             </Button>
@@ -319,7 +313,9 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 
   // Render import results
   const renderImportResults = () => {
-    if (!importResult) return null;
+    if (!importResult) {
+      return null;
+    }
 
     return (
       <div className="space-y-4">
@@ -331,9 +327,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           </div>
           <div className="text-center p-4 bg-blue-50 rounded-lg">
             <div className="h-8 w-8 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-2">
-              <span className="text-sm font-medium text-blue-800">
-                {detectedPanels.length}
-              </span>
+              <span className="text-sm font-medium text-blue-800">{detectedPanels.length}</span>
             </div>
             <p className="text-sm text-blue-600">Panels Detected</p>
           </div>
@@ -343,7 +337,7 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
           <div className="p-4 bg-green-50 rounded-lg">
             <h4 className="font-medium text-green-800 mb-2">Data Imported to Panels:</h4>
             <div className="flex flex-wrap gap-2">
-              {detectedPanels.map((panel) => (
+              {detectedPanels.map(panel => (
                 <Badge key={panel} variant="outline" className="text-green-700">
                   {panel}
                 </Badge>
@@ -354,7 +348,6 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             </p>
           </div>
         )}
-
       </div>
     );
   };
@@ -368,33 +361,28 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
             Import Excel Data
           </DialogTitle>
           <DialogDescription>
-            {panelId === 'project-wide' 
+            {panelId === 'project-wide'
               ? 'Upload an Excel file to import as-built information for all panels in this project'
-              : `Upload an Excel file to import as-built information for panel P-${panelId}`
-            }
+              : `Upload an Excel file to import as-built information for panel P-${panelId}`}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-6">
           {renderImportSteps()}
-          
+
           {importStep === 'pending' && renderFileUpload()}
-          
+
           {importStep === 'active' && (
             <div className="space-y-4">
               {renderFileUpload()}
-              <Button 
-                onClick={handleUpload} 
-                disabled={!selectedFile || loading}
-                className="w-full"
-              >
+              <Button onClick={handleUpload} disabled={!selectedFile || loading} className="w-full">
                 {loading ? 'Importing...' : 'Start Import'}
               </Button>
             </div>
           )}
-          
+
           {importStep === 'completed' && renderImportResults()}
-          
+
           {error && (
             <div className="p-4 bg-red-50 rounded-lg">
               <AlertCircle className="h-5 w-5 text-red-600 inline mr-2" />
@@ -427,4 +415,3 @@ const ExcelImportModal: React.FC<ExcelImportModalProps> = ({
 };
 
 export default ExcelImportModal;
-

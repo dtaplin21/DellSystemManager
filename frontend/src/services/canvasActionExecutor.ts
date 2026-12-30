@@ -23,7 +23,9 @@ export class CanvasActionExecutor {
 
   executeAction(actionId: string): boolean {
     const action = this.actions.find(a => a.id === actionId);
-    if (!action) return false;
+    if (!action) {
+      return false;
+    }
 
     // Execute the action based on type
     switch (action.type) {

@@ -6,11 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  FileSpreadsheet, 
-  Upload, 
-  Plus, 
-  Search, 
+import {
+  FileSpreadsheet,
+  Upload,
+  Plus,
+  Search,
   Filter,
   Download,
   RefreshCw,
@@ -22,7 +22,7 @@ import {
   Image,
   Trash2,
   Repeat,
-  FileDown
+  FileDown,
 } from 'lucide-react';
 import { AsbuiltRecord, AsbuiltSummary, ASBUILT_DOMAINS } from '@/types/asbuilt';
 import { safeAPI } from '@/lib/safe-api';
@@ -38,7 +38,7 @@ import { getAsbuiltRecordDetails } from '@/lib/safe-api';
 export default function AsbuiltPageContent() {
   const searchParams = useSearchParams();
   const urlProjectId = searchParams.get('projectId') || '';
-  
+
   // Use shared contexts
   const {
     projectSummary,
@@ -51,21 +51,21 @@ export default function AsbuiltPageContent() {
     deleteRecord,
     deleteFile,
     getFilesForPanel,
-    getFilesForDomain
+    getFilesForDomain,
   } = useAsbuiltData();
-  
+
   const {
     projects,
     selectedProject: contextSelectedProject,
     isLoading: projectsLoading,
     error: projectsError,
     selectProject,
-    clearSelection
+    clearSelection,
   } = useProjects();
-  
+
   // Use URL projectId if available, otherwise fall back to contextSelectedProject
   const projectId = urlProjectId || contextSelectedProject?.id || '';
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDomain, setSelectedDomain] = useState<string>('all');
   const [showImportModal, setShowImportModal] = useState(false);
@@ -77,7 +77,6 @@ export default function AsbuiltPageContent() {
   const [activeTab, setActiveTab] = useState<'records' | 'files'>('records');
   const [syncing, setSyncing] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
-  
 
   // Handle URL-based project selection
   useEffect(() => {
@@ -99,7 +98,6 @@ export default function AsbuiltPageContent() {
     }
   }, [contextSelectedProject, projectId, refreshAllData]);
 
-
   const handleFileView = (file: FileMetadata) => {
     setSelectedFile(file);
     setShowFileViewer(true);
@@ -120,7 +118,11 @@ export default function AsbuiltPageContent() {
   };
 
   const handleDeleteRecord = async (recordId: string, panelNumber: string) => {
-    if (!confirm(`Are you sure you want to delete record for panel ${panelNumber}? This action cannot be undone.`)) {
+    if (
+      !confirm(
+        `Are you sure you want to delete record for panel ${panelNumber}? This action cannot be undone.`
+      )
+    ) {
       return;
     }
 
@@ -134,7 +136,11 @@ export default function AsbuiltPageContent() {
   };
 
   const handleDeleteFile = async (fileId: string, fileName: string) => {
-    if (!confirm(`Are you sure you want to delete file "${fileName}"? This will also delete all associated records. This action cannot be undone.`)) {
+    if (
+      !confirm(
+        `Are you sure you want to delete file "${fileName}"? This will also delete all associated records. This action cannot be undone.`
+      )
+    ) {
       return;
     }
 
@@ -163,7 +169,7 @@ export default function AsbuiltPageContent() {
     setSyncing(true);
     try {
       const response = await makeAuthenticatedRequest(`/api/panels/sync-from-forms/${projectId}`, {
-        method: 'POST'
+        method: 'POST',
       });
 
       type SyncResponse = {
@@ -191,9 +197,9 @@ export default function AsbuiltPageContent() {
         const summary = data.summary || {};
         alert(
           `Sync completed successfully!\n\n` +
-          `Panels created: ${summary.panelsCreated || 0}\n` +
-          `Repairs added: ${summary.repairsAdded || 0}\n` +
-          `Seaming updated: ${summary.seamingUpdated || 0}`
+            `Panels created: ${summary.panelsCreated || 0}\n` +
+            `Repairs added: ${summary.repairsAdded || 0}\n` +
+            `Seaming updated: ${summary.seamingUpdated || 0}`
         );
         // Refresh data after sync
         refreshAllData(projectId);
@@ -209,17 +215,24 @@ export default function AsbuiltPageContent() {
   };
 
   const handleExportForm = async (recordId: string, format: 'excel' | 'pdf') => {
-    if (!projectId) return;
+    if (!projectId) {
+      return;
+    }
 
     setExporting(`${recordId}-${format}`);
     try {
-      const response = await makeAuthenticatedRequest(`/api/asbuilt/records/${recordId}/export/${format}`, {
-        method: 'GET'
-      });
+      const response = await makeAuthenticatedRequest(
+        `/api/asbuilt/records/${recordId}/export/${format}`,
+        {
+          method: 'GET',
+        }
+      );
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || errorData.error || `Export failed: ${response.status}`);
+        throw new Error(
+          errorData.message || errorData.error || `Export failed: ${response.status}`
+        );
       }
 
       const blob = await response.blob();
@@ -247,13 +260,18 @@ export default function AsbuiltPageContent() {
 
     setExporting(`project-${format}`);
     try {
-      const response = await makeAuthenticatedRequest(`/api/asbuilt/${projectId}/export/${format}`, {
-        method: 'GET'
-      });
+      const response = await makeAuthenticatedRequest(
+        `/api/asbuilt/${projectId}/export/${format}`,
+        {
+          method: 'GET',
+        }
+      );
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || errorData.error || `Export failed: ${response.status}`);
+        throw new Error(
+          errorData.message || errorData.error || `Export failed: ${response.status}`
+        );
       }
 
       const blob = await response.blob();
@@ -273,29 +291,29 @@ export default function AsbuiltPageContent() {
     }
   };
 
-
   const filteredRecords = projectRecords.filter(record => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch =
+      !searchQuery ||
       record.panelId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       record.domain.toLowerCase().includes(searchQuery.toLowerCase()) ||
       JSON.stringify(record.mappedData).toLowerCase().includes(searchQuery.toLowerCase());
-    
+
     const matchesDomain = selectedDomain === 'all' || record.domain === selectedDomain;
-    
+
     return matchesSearch && matchesDomain;
   });
-
 
   // Get all files from the shared context
   const allFiles = Array.from(fileMetadata.values());
   const filteredFiles = allFiles.filter(file => {
-    const matchesSearch = !searchQuery || 
+    const matchesSearch =
+      !searchQuery ||
       file.fileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
       file.panelId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       file.domain.toLowerCase().includes(searchQuery.toLowerCase());
-    
+
     const matchesDomain = selectedDomain === 'all' || file.domain === selectedDomain;
-    
+
     return matchesSearch && matchesDomain;
   });
 
@@ -304,14 +322,22 @@ export default function AsbuiltPageContent() {
   };
 
   const getConfidenceColor = (confidence: number) => {
-    if (confidence >= 0.8) return 'text-green-600';
-    if (confidence >= 0.6) return 'text-yellow-600';
+    if (confidence >= 0.8) {
+      return 'text-green-600';
+    }
+    if (confidence >= 0.6) {
+      return 'text-yellow-600';
+    }
     return 'text-red-600';
   };
 
   const getConfidenceBadge = (confidence: number) => {
-    if (confidence >= 0.8) return <Badge className="bg-green-100 text-green-800">High</Badge>;
-    if (confidence >= 0.6) return <Badge className="bg-yellow-100 text-yellow-800">Medium</Badge>;
+    if (confidence >= 0.8) {
+      return <Badge className="bg-green-100 text-green-800">High</Badge>;
+    }
+    if (confidence >= 0.6) {
+      return <Badge className="bg-yellow-100 text-yellow-800">Medium</Badge>;
+    }
     return <Badge className="bg-red-100 text-red-800">Low</Badge>;
   };
 
@@ -323,7 +349,7 @@ export default function AsbuiltPageContent() {
           <h3 className="text-lg font-medium text-gray-900 mb-2">No Projects Available</h3>
           <p className="text-gray-500 mb-4">No projects found. Please create a project first.</p>
           <Button
-            onClick={() => window.location.href = '/dashboard/projects'}
+            onClick={() => (window.location.href = '/dashboard/projects')}
             className="bg-blue-600 hover:bg-blue-700"
           >
             Go to Projects
@@ -360,7 +386,7 @@ export default function AsbuiltPageContent() {
             <p className="text-gray-600 mt-1">Select a project to view as-built records.</p>
           </div>
         </div>
-        
+
         <Card>
           <CardHeader>
             <CardTitle>Select Project ({projects.length} available)</CardTitle>
@@ -372,7 +398,7 @@ export default function AsbuiltPageContent() {
                   <p className="text-gray-500">No projects available</p>
                 </div>
               ) : (
-                projects.map((project) => {
+                projects.map(project => {
                   return (
                     <div
                       key={project.id}
@@ -394,7 +420,7 @@ export default function AsbuiltPageContent() {
       </div>
     );
   }
-  
+
   return (
     <div className="space-y-6 p-8 pl-10">
       {/* Header */}
@@ -411,14 +437,14 @@ export default function AsbuiltPageContent() {
           </p>
         </div>
         <div className="flex items-center gap-3 px-4 py-3 bg-gray-50 rounded-lg border border-gray-200">
-        <Button
-          variant="outline"
-          onClick={() => clearSelection()}
-          className="text-gray-600 hover:text-gray-800"
-          data-testid="change-project-button"
-        >
-          Change Project
-        </Button>
+          <Button
+            variant="outline"
+            onClick={() => clearSelection()}
+            className="text-gray-600 hover:text-gray-800"
+            data-testid="change-project-button"
+          >
+            Change Project
+          </Button>
           <Button
             variant="outline"
             onClick={() => refreshAllData(projectId)}
@@ -470,7 +496,7 @@ export default function AsbuiltPageContent() {
       </div>
 
       {/* Tabs */}
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'records' | 'files')}>
+      <Tabs value={activeTab} onValueChange={value => setActiveTab(value as 'records' | 'files')}>
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="records">Records ({filteredRecords.length})</TabsTrigger>
           <TabsTrigger value="files">Files ({filteredFiles.length})</TabsTrigger>
@@ -485,12 +511,14 @@ export default function AsbuiltPageContent() {
                   <FileSpreadsheet className="h-8 w-8 text-blue-600" />
                   <div className="ml-4">
                     <p className="text-sm font-medium text-gray-600">Total Records</p>
-                    <p className="text-2xl font-bold text-gray-900">{projectSummary.totalRecords}</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {projectSummary.totalRecords}
+                    </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
-            
+
             <Card>
               <CardContent className="p-6">
                 <div className="flex items-center">
@@ -504,19 +532,21 @@ export default function AsbuiltPageContent() {
                 </div>
               </CardContent>
             </Card>
-            
+
             <Card>
               <CardContent className="p-6">
                 <div className="flex items-center">
                   <Clock className="h-8 w-8 text-yellow-600" />
                   <div className="ml-4">
                     <p className="text-sm font-medium text-gray-600">Review Required</p>
-                    <p className="text-2xl font-bold text-gray-900">{projectSummary.reviewRequired}</p>
+                    <p className="text-2xl font-bold text-gray-900">
+                      {projectSummary.reviewRequired}
+                    </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
-            
+
             <Card>
               <CardContent className="p-6">
                 <div className="flex items-center">
@@ -542,7 +572,7 @@ export default function AsbuiltPageContent() {
                     type="text"
                     placeholder="Search records..."
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
+                    onChange={e => setSearchQuery(e.target.value)}
                     className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   />
                 </div>
@@ -550,13 +580,13 @@ export default function AsbuiltPageContent() {
               <div className="sm:w-48">
                 <select
                   value={selectedDomain}
-                  onChange={(e) => {
+                  onChange={e => {
                     setSelectedDomain(e.target.value);
                   }}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 >
                   <option value="all">All Domains</option>
-                  {ASBUILT_DOMAINS.map((domain) => (
+                  {ASBUILT_DOMAINS.map(domain => (
                     <option key={domain.domain} value={domain.domain}>
                       {domain.displayName}
                     </option>
@@ -587,10 +617,9 @@ export default function AsbuiltPageContent() {
                   <FileSpreadsheet className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <h3 className="text-lg font-medium text-gray-900 mb-2">No Records Found</h3>
                   <p className="text-gray-500 mb-4">
-                    {projectRecords.length === 0 
-                      ? "No as-built data has been imported yet."
-                      : "No records match your current filters."
-                    }
+                    {projectRecords.length === 0
+                      ? 'No as-built data has been imported yet.'
+                      : 'No records match your current filters.'}
                   </p>
                   <Button
                     onClick={() => setShowImportModal(true)}
@@ -607,14 +636,16 @@ export default function AsbuiltPageContent() {
                       <tr className="border-b border-gray-200">
                         <th className="text-left py-3 px-4 font-medium text-gray-600">Panel</th>
                         <th className="text-left py-3 px-4 font-medium text-gray-600">Domain</th>
-                        <th className="text-left py-3 px-4 font-medium text-gray-600">Confidence</th>
+                        <th className="text-left py-3 px-4 font-medium text-gray-600">
+                          Confidence
+                        </th>
                         <th className="text-left py-3 px-4 font-medium text-gray-600">Status</th>
                         <th className="text-left py-3 px-4 font-medium text-gray-600">Created</th>
                         <th className="text-left py-3 px-4 font-medium text-gray-600">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredRecords.map((record) => {
+                      {filteredRecords.map(record => {
                         const domainConfig = getDomainConfig(record.domain);
                         return (
                           <tr key={record.id} className="border-b border-gray-100 hover:bg-gray-50">
@@ -633,7 +664,9 @@ export default function AsbuiltPageContent() {
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex items-center gap-2">
-                                <span className={`font-medium ${getConfidenceColor(record.aiConfidence)}`}>
+                                <span
+                                  className={`font-medium ${getConfidenceColor(record.aiConfidence)}`}
+                                >
                                   {Math.round(record.aiConfidence * 100)}%
                                 </span>
                                 {getConfidenceBadge(record.aiConfidence)}
@@ -641,7 +674,9 @@ export default function AsbuiltPageContent() {
                             </td>
                             <td className="py-3 px-4">
                               {record.requiresReview ? (
-                                <Badge className="bg-yellow-100 text-yellow-800">Review Required</Badge>
+                                <Badge className="bg-yellow-100 text-yellow-800">
+                                  Review Required
+                                </Badge>
                               ) : (
                                 <Badge className="bg-green-100 text-green-800">Approved</Badge>
                               )}
@@ -680,7 +715,12 @@ export default function AsbuiltPageContent() {
                                 <Button
                                   variant="outline"
                                   size="sm"
-                                  onClick={() => handleDeleteRecord(record.id, record.mappedData.panelNumber || record.panelId)}
+                                  onClick={() =>
+                                    handleDeleteRecord(
+                                      record.id,
+                                      record.mappedData.panelNumber || record.panelId
+                                    )
+                                  }
                                   className="text-red-600 hover:text-red-700 hover:bg-red-50"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -712,10 +752,9 @@ export default function AsbuiltPageContent() {
                   <FileText className="h-12 w-12 text-gray-400 mx-auto mb-4" />
                   <h3 className="text-lg font-medium text-gray-900 mb-2">No Files Found</h3>
                   <p className="text-gray-500 mb-4">
-                    {allFiles.length === 0 
-                      ? "No files have been imported yet."
-                      : "No files match your current filters."
-                    }
+                    {allFiles.length === 0
+                      ? 'No files have been imported yet.'
+                      : 'No files match your current filters.'}
                   </p>
                   <Button
                     onClick={() => setShowImportModal(true)}
@@ -727,7 +766,7 @@ export default function AsbuiltPageContent() {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredFiles.map((file) => {
+                  {filteredFiles.map(file => {
                     const getFileIcon = (fileType: string) => {
                       switch (fileType) {
                         case 'excel':
@@ -742,15 +781,20 @@ export default function AsbuiltPageContent() {
                     };
 
                     const formatFileSize = (bytes: number): string => {
-                      if (bytes === 0) return '0 Bytes';
+                      if (bytes === 0) {
+                        return '0 Bytes';
+                      }
                       const k = 1024;
                       const sizes = ['Bytes', 'KB', 'MB', 'GB'];
                       const i = Math.floor(Math.log(bytes) / Math.log(k));
-                      return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+                      return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
                     };
 
                     return (
-                      <div key={file.id} className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow">
+                      <div
+                        key={file.id}
+                        className="border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
+                      >
                         <div className="flex items-start gap-3">
                           {getFileIcon(file.fileType)}
                           <div className="flex-1 min-w-0">
@@ -841,7 +885,6 @@ export default function AsbuiltPageContent() {
         record={selectedRecord}
         loading={loadingRecord}
       />
-
     </div>
   );
 }

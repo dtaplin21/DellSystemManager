@@ -31,85 +31,94 @@ export function usePanelSync({
 
   const { positions, updatePanelPosition, clearPositions } = usePanelPositions();
 
-  const log = useCallback((message: string, data?: any) => {
-    if (enableDebugLogging) {
-      console.log(`[usePanelSync] ${message}`, data);
-    }
-  }, [enableDebugLogging]);
+  const log = useCallback(
+    (message: string, data?: any) => {
+      if (enableDebugLogging) {
+        console.log(`[usePanelSync] ${message}`, data);
+      }
+    },
+    [enableDebugLogging]
+  );
 
   // Apply localStorage positions to panels
-  const applyStoredPositions = useCallback((panelsToProcess: Panel[]): Panel[] => {
-    if (!panelsToProcess || panelsToProcess.length === 0) {
-      log('No panels to process');
-      return [];
-    }
-
-    const validPanels = panelsToProcess.filter(validatePanel);
-    log('Valid panels after filtering', { 
-      original: panelsToProcess.length, 
-      valid: validPanels.length 
-    });
-
-    if (validPanels.length === 0) {
-      log('No valid panels found');
-      return [];
-    }
-
-    // Apply localStorage positions
-    const panelsWithPositions = validPanels.map(panel => {
-      const storedPosition = positions[panel.id];
-      if (storedPosition) {
-        log(`Applying stored position for panel ${panel.id}`, storedPosition);
-        return {
-          ...panel,
-          x: storedPosition.x,
-          y: storedPosition.y,
-          rotation: storedPosition.rotation ?? panel.rotation,
-          isValid: true,
-        };
+  const applyStoredPositions = useCallback(
+    (panelsToProcess: Panel[]): Panel[] => {
+      if (!panelsToProcess || panelsToProcess.length === 0) {
+        log('No panels to process');
+        return [];
       }
-      return panel;
-    });
 
-    log('Panels with positions applied', { 
-      total: panelsWithPositions.length,
-      withStoredPositions: panelsWithPositions.filter(p => positions[p.id]).length
-    });
+      const validPanels = panelsToProcess.filter(validatePanel);
+      log('Valid panels after filtering', {
+        original: panelsToProcess.length,
+        valid: validPanels.length,
+      });
 
-    return panelsWithPositions;
-  }, [positions, log]);
+      if (validPanels.length === 0) {
+        log('No valid panels found');
+        return [];
+      }
+
+      // Apply localStorage positions
+      const panelsWithPositions = validPanels.map(panel => {
+        const storedPosition = positions[panel.id];
+        if (storedPosition) {
+          log(`Applying stored position for panel ${panel.id}`, storedPosition);
+          return {
+            ...panel,
+            x: storedPosition.x,
+            y: storedPosition.y,
+            rotation: storedPosition.rotation ?? panel.rotation,
+            isValid: true,
+          };
+        }
+        return panel;
+      });
+
+      log('Panels with positions applied', {
+        total: panelsWithPositions.length,
+        withStoredPositions: panelsWithPositions.filter(p => positions[p.id]).length,
+      });
+
+      return panelsWithPositions;
+    },
+    [positions, log]
+  );
 
   // Sync with external panels
-  const syncWithExternal = useCallback((newPanels: Panel[]) => {
-    log('Syncing with external panels', { count: newPanels?.length || 0 });
-    
-    setIsLoading(true);
-    setError(null);
+  const syncWithExternal = useCallback(
+    (newPanels: Panel[]) => {
+      log('Syncing with external panels', { count: newPanels?.length || 0 });
 
-    try {
-      if (!newPanels || !Array.isArray(newPanels)) {
-        log('Invalid external panels data', newPanels);
-        setPanels([]);
-        onPanelUpdate?.([]);
-        return;
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        if (!newPanels || !Array.isArray(newPanels)) {
+          log('Invalid external panels data', newPanels);
+          setPanels([]);
+          onPanelUpdate?.([]);
+          return;
+        }
+
+        const processedPanels = applyStoredPositions(newPanels);
+        setPanels(processedPanels);
+        onPanelUpdate?.(processedPanels);
+
+        log('Sync completed successfully', {
+          external: newPanels.length,
+          processed: processedPanels.length,
+        });
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Unknown sync error';
+        log('Sync error', err);
+        setError(errorMessage);
+      } finally {
+        setIsLoading(false);
       }
-
-      const processedPanels = applyStoredPositions(newPanels);
-      setPanels(processedPanels);
-      onPanelUpdate?.(processedPanels);
-      
-      log('Sync completed successfully', { 
-        external: newPanels.length, 
-        processed: processedPanels.length 
-      });
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Unknown sync error';
-      log('Sync error', err);
-      setError(errorMessage);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [applyStoredPositions, onPanelUpdate, log]);
+    },
+    [applyStoredPositions, onPanelUpdate, log]
+  );
 
   // Auto-sync when external panels change
   useEffect(() => {
@@ -129,7 +138,7 @@ export function usePanelSync({
       total: panels.length,
       valid: panels.filter(p => p.isValid).length,
       withStoredPositions: panels.filter(p => positions[p.id]).length,
-      hasError: !!error,
+      hasError: Boolean(error),
       isLoading,
     };
   }, [panels, positions, error, isLoading]);
@@ -158,15 +167,20 @@ export function usePanelPersistence(panels: Panel[], enableDebugLogging = false)
   const { updatePanelPosition, clearPositions } = usePanelPositions();
   const lastSavedRef = useRef<string>('');
 
-  const log = useCallback((message: string, data?: any) => {
-    if (enableDebugLogging) {
-      console.log(`[usePanelPersistence] ${message}`, data);
-    }
-  }, [enableDebugLogging]);
+  const log = useCallback(
+    (message: string, data?: any) => {
+      if (enableDebugLogging) {
+        console.log(`[usePanelPersistence] ${message}`, data);
+      }
+    },
+    [enableDebugLogging]
+  );
 
   // Save panel positions when they change
   useEffect(() => {
-    if (!panels || panels.length === 0) return;
+    if (!panels || panels.length === 0) {
+      return;
+    }
 
     // Create a hash of current panel positions
     const positionHash = panels
@@ -192,9 +206,9 @@ export function usePanelPersistence(panels: Panel[], enableDebugLogging = false)
       });
 
       lastSavedRef.current = positionHash;
-      log('Saved panel positions', { 
+      log('Saved panel positions', {
         panelCount: panels.length,
-        hash: positionHash.substring(0, 50) + '...'
+        hash: `${positionHash.substring(0, 50)}...`,
       });
     } catch (error) {
       log('Error saving panel positions', error);

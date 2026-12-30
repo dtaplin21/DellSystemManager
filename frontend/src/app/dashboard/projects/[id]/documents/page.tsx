@@ -42,21 +42,23 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         console.error('Failed to resolve params:', error);
       }
     };
-    
+
     loadParams();
   }, [params]);
 
   useEffect(() => {
-    if (!projectId) return;
-    
+    if (!projectId) {
+      return;
+    }
+
     const loadProjectAndDocuments = async () => {
       try {
         setIsLoading(true);
-        
+
         // Load project details
         const projectData = await fetchProjectById(projectId);
         setProject(projectData);
-        
+
         // Load documents
         const documentsData = await fetchDocuments(projectId);
         setDocuments(documentsData);
@@ -75,7 +77,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   }, [projectId, toast]);
 
   const handleDocumentUpload = (newDocuments: Document[]) => {
-    setDocuments((prev) => [...newDocuments, ...prev]);
+    setDocuments(prev => [...newDocuments, ...prev]);
     toast({
       title: 'Documents Uploaded',
       description: `${newDocuments.length} document(s) uploaded successfully.`,
@@ -83,7 +85,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   };
 
   const handleDocumentDelete = (documentId: string) => {
-    setDocuments((prev) => prev.filter((doc) => doc.id !== documentId));
+    setDocuments(prev => prev.filter(doc => doc.id !== documentId));
     toast({
       title: 'Document Deleted',
       description: 'Document has been deleted successfully.',
@@ -105,9 +107,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         <p className="text-gray-500 mb-4">
           The project you&apos;re looking for does not exist or you don&apos;t have access to it.
         </p>
-        <Button onClick={() => router.push('/dashboard/projects')}>
-          Back to Projects
-        </Button>
+        <Button onClick={() => router.push('/dashboard/projects')}>Back to Projects</Button>
       </div>
     );
   }
@@ -130,45 +130,36 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
           <TabsTrigger value="documents">All Documents</TabsTrigger>
           <TabsTrigger value="analysis">AI Analysis</TabsTrigger>
         </TabsList>
-        
+
         <TabsContent value="upload" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>Upload Documents</CardTitle>
             </CardHeader>
             <CardContent>
-              <DocumentUploader 
-                projectId={projectId} 
-                onUploadComplete={handleDocumentUpload}
-              />
+              <DocumentUploader projectId={projectId} onUploadComplete={handleDocumentUpload} />
             </CardContent>
           </Card>
         </TabsContent>
-        
+
         <TabsContent value="documents" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>All Documents</CardTitle>
             </CardHeader>
             <CardContent>
-              <DocumentList 
-                documents={documents} 
-                onDelete={handleDocumentDelete}
-              />
+              <DocumentList documents={documents} onDelete={handleDocumentDelete} />
             </CardContent>
           </Card>
         </TabsContent>
-        
+
         <TabsContent value="analysis" className="pt-4">
           <Card>
             <CardHeader>
               <CardTitle>AI Document Analysis</CardTitle>
             </CardHeader>
             <CardContent>
-              <AIAnalysis 
-                projectId={projectId} 
-                documents={documents} 
-              />
+              <AIAnalysis projectId={projectId} documents={documents} />
             </CardContent>
           </Card>
         </TabsContent>

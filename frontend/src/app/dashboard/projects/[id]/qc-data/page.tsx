@@ -43,21 +43,23 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
         console.error('Failed to resolve params:', error);
       }
     };
-    
+
     loadParams();
   }, [params]);
 
   useEffect(() => {
-    if (!projectId) return;
-    
+    if (!projectId) {
+      return;
+    }
+
     const loadProjectAndQCData = async () => {
       try {
         setIsLoading(true);
-        
+
         // Load project details
         const projectData = await fetchProjectById(projectId);
         setProject(projectData);
-        
+
         // Load QC data
         const qcDataResult = await fetchQCData(projectId);
         setQCData(qcDataResult);
@@ -77,13 +79,13 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
 
   const handleQCDataAdded = (newData: QCData | QCData[]) => {
     if (Array.isArray(newData)) {
-      setQCData((prev) => [...newData, ...prev]);
+      setQCData(prev => [...newData, ...prev]);
       toast({
         title: 'QC Data Imported',
         description: `${newData.length} QC records imported successfully.`,
       });
     } else {
-      setQCData((prev) => [newData, ...prev]);
+      setQCData(prev => [newData, ...prev]);
       toast({
         title: 'QC Data Added',
         description: 'QC record added successfully.',
@@ -106,9 +108,7 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
         <p className="text-gray-500 mb-4">
           The project you&apos;re looking for does not exist or you don&apos;t have access to it.
         </p>
-        <Button onClick={() => router.push('/dashboard/projects')}>
-          Back to Projects
-        </Button>
+        <Button onClick={() => router.push('/dashboard/projects')}>Back to Projects</Button>
       </div>
     );
   }
@@ -131,7 +131,7 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
           <TabsTrigger value="import">Excel Import</TabsTrigger>
           <TabsTrigger value="visualize">Visualize Data</TabsTrigger>
         </TabsList>
-        
+
         <TabsContent value="form" className="pt-4">
           <Card>
             <CardHeader>
@@ -142,7 +142,7 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
             </CardContent>
           </Card>
         </TabsContent>
-        
+
         <TabsContent value="import" className="pt-4">
           <Card>
             <CardHeader>
@@ -153,7 +153,7 @@ export default function QCDataPage({ params }: { params: Promise<{ id: string }>
             </CardContent>
           </Card>
         </TabsContent>
-        
+
         <TabsContent value="visualize" className="pt-4">
           <Card>
             <CardHeader>

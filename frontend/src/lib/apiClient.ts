@@ -30,7 +30,7 @@ class ApiClient {
       body,
       requireAuth = true,
       retryCount = 0,
-      timeout = this.defaultTimeout
+      timeout = this.defaultTimeout,
     } = options;
 
     const controller = new AbortController();
@@ -38,7 +38,7 @@ class ApiClient {
 
     try {
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
       };
 
       // Add authentication if required
@@ -48,7 +48,7 @@ class ApiClient {
           headers['Authorization'] = `Bearer ${token}`;
           console.log('🔐 [API CLIENT] Auth token added to request:', {
             hasToken: true,
-            endpoint: endpoint
+            endpoint: endpoint,
           });
         } catch (authError) {
           console.error('🔐 [API CLIENT] Auth token failed:', authError);
@@ -64,14 +64,14 @@ class ApiClient {
       console.log(`API Request: ${method} ${this.baseUrl}${endpoint}`);
       console.log('🔐 [API CLIENT] Request headers:', {
         contentType: headers['Content-Type'],
-        authorization: headers['Authorization'] ? 'Present' : 'Missing'
+        authorization: headers['Authorization'] ? 'Present' : 'Missing',
       });
-      
+
       const response = await fetch(`${this.baseUrl}${endpoint}`, {
         method,
         headers,
         body: body ? JSON.stringify(body) : undefined,
-        signal: controller.signal
+        signal: controller.signal,
       });
 
       clearTimeout(timeoutId);
@@ -97,10 +97,9 @@ class ApiClient {
         console.error('Failed to parse response:', parseError);
         throw new Error('Invalid response format from server');
       }
-
     } catch (error) {
       clearTimeout(timeoutId);
-      
+
       // Handle fetch errors (network issues, timeouts)
       if (error instanceof Error && error.name === 'AbortError') {
         const timeoutError = new Error('Request timeout') as ApiError;
@@ -114,9 +113,11 @@ class ApiClient {
       }
 
       // Handle network errors
-      const networkError = new Error(`Network error: ${error instanceof Error ? error.message : 'Unknown error'}`) as ApiError;
+      const networkError = new Error(
+        `Network error: ${error instanceof Error ? error.message : 'Unknown error'}`
+      ) as ApiError;
       networkError.isRetryable = true;
-      
+
       // Retry network errors
       if (retryCount < this.maxRetries) {
         console.log(`Retrying request ${retryCount + 1}/${this.maxRetries} after network error`);
@@ -136,11 +137,11 @@ class ApiClient {
   ): Promise<never> {
     let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
     let errorCode = 'HTTP_ERROR';
-    
+
     // CRITICAL FIX: Clone the response before reading the body
     // This prevents "body already read" errors
     const responseClone = response.clone();
-    
+
     try {
       const errorText = await responseClone.text();
       if (errorText) {
@@ -168,7 +169,7 @@ class ApiClient {
       statusText: response.statusText,
       message: errorMessage,
       code: errorCode,
-      url: response.url
+      url: response.url,
     });
 
     switch (response.status) {
@@ -176,11 +177,11 @@ class ApiClient {
         error.isAuthError = true;
         console.error('Authentication failed:', errorMessage);
         throw error;
-      
+
       case 403:
         error.isAuthError = true;
         throw error;
-      
+
       case 429:
         // Rate limited - retry with exponential backoff
         if (retryCount < this.maxRetries) {
@@ -190,7 +191,7 @@ class ApiClient {
           return this.request(endpoint, { ...options, retryCount: retryCount + 1 });
         }
         throw error;
-      
+
       case 500:
       case 502:
       case 503:
@@ -203,14 +204,16 @@ class ApiClient {
         }
         error.isRetryable = true;
         throw error;
-      
+
       default:
         throw error;
     }
   }
 
   private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise(resolve => {
+      setTimeout(resolve, ms);
+    });
   }
 
   // Health check method
@@ -227,7 +230,7 @@ class ApiClient {
   async debugRequest(endpoint: string, options: ApiRequestOptions = {}): Promise<void> {
     try {
       console.group(`🔍 Debug API Request: ${options.method || 'GET'} ${endpoint}`);
-      
+
       // Test without auth first
       console.log('Testing without auth...');
       try {
@@ -236,7 +239,7 @@ class ApiClient {
       } catch (error) {
         console.log('❌ Request fails without auth:', error);
       }
-      
+
       // Test with auth
       console.log('Testing with auth...');
       try {
@@ -245,7 +248,6 @@ class ApiClient {
       } catch (error) {
         console.log('❌ Request fails with auth:', error);
       }
-      
     } finally {
       console.groupEnd();
     }

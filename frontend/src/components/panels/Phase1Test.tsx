@@ -13,7 +13,7 @@ import { WORLD_CONSTANTS } from '@/lib/world-coordinates';
 export function Phase1Test() {
   const [viewportSize, setViewportSize] = useState({ width: 800, height: 600 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  
+
   // Performance monitoring
   const { metrics, startRenderTiming, endRenderTiming } = usePerformanceMonitoring({
     enabled: true,
@@ -34,7 +34,7 @@ export function Phase1Test() {
     onDragMove,
     onDragEnd,
     fitToExtent,
-    performanceMetrics
+    performanceMetrics,
   } = useZoomPan({
     worldWidth: WORLD_CONSTANTS.WIDTH_FT,
     worldHeight: WORLD_CONSTANTS.HEIGHT_FT,
@@ -42,9 +42,9 @@ export function Phase1Test() {
     viewportHeight: viewportSize.height,
     initialFit: 'extent',
     enablePerformanceMonitoring: true,
-    onTransformChange: (transform) => {
+    onTransformChange: transform => {
       console.log('Transform changed:', transform);
-    }
+    },
   });
 
   // Create transform object
@@ -55,15 +55,15 @@ export function Phase1Test() {
     const testScreenPos = { x: 400, y: 300 };
     const worldPos = toWorld(testScreenPos);
     const backToScreen = toScreen(worldPos);
-    
+
     console.log('Coordinate conversion test:', {
       original: testScreenPos,
       toWorld: worldPos,
       backToScreen: backToScreen,
       difference: {
         x: Math.abs(testScreenPos.x - backToScreen.x),
-        y: Math.abs(testScreenPos.y - backToScreen.y)
-      }
+        y: Math.abs(testScreenPos.y - backToScreen.y),
+      },
     });
   }, [toWorld, toScreen]);
 
@@ -73,53 +73,67 @@ export function Phase1Test() {
       visibleRect: visibleWorldRect,
       gridLinesCount: gridLines.length,
       verticalLines: gridLines.filter(l => l.type === 'vertical').length,
-      horizontalLines: gridLines.filter(l => l.type === 'horizontal').length
+      horizontalLines: gridLines.filter(l => l.type === 'horizontal').length,
     });
   }, [visibleWorldRect, gridLines]);
 
   // Render test
   const render = useCallback(() => {
     const start = performance.now();
-    
+
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    
+    if (!canvas) {
+      return;
+    }
+
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
+    if (!ctx) {
+      return;
+    }
+
     // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
+
     // Apply transform
     ctx.save();
     ctx.translate(transform.x, transform.y);
     ctx.scale(transform.scale, transform.scale);
-    
+
     // Draw grid
     ctx.strokeStyle = '#e5e7eb';
     ctx.lineWidth = 1 / transform.scale;
-    
+
     gridLines.forEach(line => {
       ctx.beginPath();
-      if (line.type === 'vertical' && line.x !== undefined && line.startY !== undefined && line.endY !== undefined) {
+      if (
+        line.type === 'vertical' &&
+        line.x !== undefined &&
+        line.startY !== undefined &&
+        line.endY !== undefined
+      ) {
         ctx.moveTo(line.x, line.startY);
         ctx.lineTo(line.x, line.endY);
-      } else if (line.type === 'horizontal' && line.y !== undefined && line.startX !== undefined && line.endX !== undefined) {
+      } else if (
+        line.type === 'horizontal' &&
+        line.y !== undefined &&
+        line.startX !== undefined &&
+        line.endX !== undefined
+      ) {
         ctx.moveTo(line.startX, line.y);
         ctx.lineTo(line.endX, line.y);
       }
       ctx.stroke();
     });
-    
+
     // Draw test panel
     ctx.fillStyle = '#3b82f6';
     ctx.fillRect(100, 100, 50, 50);
     ctx.fillStyle = 'white';
     ctx.font = `${12 / transform.scale}px Arial`;
     ctx.fillText('Test Panel', 105, 125);
-    
+
     ctx.restore();
-    
+
     const duration = performance.now() - start;
     // Performance tracking handled by usePerformanceMonitoring hook
   }, [transform, gridLines]);
@@ -152,7 +166,7 @@ export function Phase1Test() {
         {/* Controls */}
         <div className="bg-gray-100 p-4 border-b">
           <h2 className="text-lg font-semibold mb-2">Phase 1 Test - Foundation & Safety</h2>
-          
+
           <div className="flex space-x-4 mb-4">
             <button
               onClick={fitToExtent}
@@ -160,14 +174,14 @@ export function Phase1Test() {
             >
               Fit to Extent
             </button>
-            
+
             <button
               onClick={testCoordinateConversion}
               className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
             >
               Test Coordinates
             </button>
-            
+
             <button
               onClick={testGridCalculation}
               className="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
@@ -175,7 +189,7 @@ export function Phase1Test() {
               Test Grid
             </button>
           </div>
-          
+
           {/* Performance Metrics */}
           <div className="grid grid-cols-3 gap-4 text-sm">
             <div>
@@ -185,25 +199,32 @@ export function Phase1Test() {
               <strong>Memory:</strong> {metrics.memoryUsage.toFixed(1)}MB
             </div>
             <div>
-              <strong>Status:</strong> 
-              <span className={`ml-1 ${
-                metrics.renderTime > 16 ? 'text-red-600' : 
-                metrics.renderTime > 8 ? 'text-yellow-600' : 
-                'text-green-600'
-              }`}>
-                {metrics.renderTime > 16 ? 'Low Performance' : 
-                 metrics.renderTime > 8 ? 'Slow Render' : 
-                 'Good'}
+              <strong>Status:</strong>
+              <span
+                className={`ml-1 ${
+                  metrics.renderTime > 16
+                    ? 'text-red-600'
+                    : metrics.renderTime > 8
+                      ? 'text-yellow-600'
+                      : 'text-green-600'
+                }`}
+              >
+                {metrics.renderTime > 16
+                  ? 'Low Performance'
+                  : metrics.renderTime > 8
+                    ? 'Slow Render'
+                    : 'Good'}
               </span>
             </div>
           </div>
-          
+
           {/* Transform Info */}
           <div className="mt-2 text-sm text-gray-600">
-            <strong>Transform:</strong> x={transform.x.toFixed(1)}, y={transform.y.toFixed(1)}, scale={transform.scale.toFixed(3)}
+            <strong>Transform:</strong> x={transform.x.toFixed(1)}, y={transform.y.toFixed(1)},
+            scale={transform.scale.toFixed(3)}
           </div>
         </div>
-        
+
         {/* Canvas */}
         <div className="flex-1 relative">
           <canvas
@@ -218,10 +239,12 @@ export function Phase1Test() {
             onWheel={handleCanvasWheel}
             style={{ touchAction: 'none' }}
           />
-          
+
           {/* Instructions */}
           <div className="absolute top-4 left-4 bg-black bg-opacity-75 text-white p-3 rounded text-sm">
-            <div><strong>Instructions:</strong></div>
+            <div>
+              <strong>Instructions:</strong>
+            </div>
             <div>• Mouse wheel: Zoom in/out</div>
             <div>• Mouse drag: Pan around</div>
             <div>• Click buttons to test functionality</div>

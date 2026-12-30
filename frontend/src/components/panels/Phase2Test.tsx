@@ -1,7 +1,12 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { PanelProvider, useCanvasState, usePanelState, useSelectedPanel } from '@/contexts/PanelContextV2';
+import {
+  PanelProvider,
+  useCanvasState,
+  usePanelState,
+  useSelectedPanel,
+} from '@/contexts/PanelContextV2';
 import { usePanelData } from '@/hooks/usePanelDataV2';
 import { useZoomPan } from '@/hooks/useZoomPan';
 import { usePerformanceMonitoring } from '@/hooks/usePerformanceMonitoring';
@@ -15,7 +20,7 @@ import { WORLD_CONSTANTS } from '@/lib/world-coordinates';
 function Phase2TestContent() {
   const [viewportSize, setViewportSize] = useState({ width: 800, height: 600 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  
+
   // Performance monitoring
   const { metrics, startRenderTiming, endRenderTiming } = usePerformanceMonitoring({
     enabled: true,
@@ -25,15 +30,15 @@ function Phase2TestContent() {
   // Panel data (world units)
   const { dataState, updatePanel, addTestPanel, clearStorage, loadData, saveData } = usePanelData({
     projectId: 'test-project',
-    featureFlags: { ENABLE_DEBUG_LOGGING: true }
+    featureFlags: { ENABLE_DEBUG_LOGGING: true },
   });
 
   // Canvas state
   const { canvas, selectPanel, startDrag, endDrag } = useCanvasState();
-  
+
   // Panel state
   const { panels, batchUpdatePanels } = usePanelState();
-  
+
   // Selected panel
   const selectedPanel = useSelectedPanel();
 
@@ -51,7 +56,7 @@ function Phase2TestContent() {
     onDragMove,
     onDragEnd,
     fitToExtent,
-    performanceMetrics
+    performanceMetrics,
   } = useZoomPan({
     worldWidth: WORLD_CONSTANTS.WIDTH_FT,
     worldHeight: WORLD_CONSTANTS.HEIGHT_FT,
@@ -59,9 +64,9 @@ function Phase2TestContent() {
     viewportHeight: viewportSize.height,
     initialFit: 'extent',
     enablePerformanceMonitoring: true,
-    onTransformChange: (transform) => {
+    onTransformChange: transform => {
       console.log('Transform changed:', transform);
-    }
+    },
   });
 
   // Create transform object
@@ -72,15 +77,15 @@ function Phase2TestContent() {
     const testScreenPos = { x: 400, y: 300 };
     const worldPos = toWorld(testScreenPos);
     const backToScreen = toScreen(worldPos);
-    
+
     console.log('Phase 2 Coordinate conversion test:', {
       original: testScreenPos,
       toWorld: worldPos,
       backToScreen: backToScreen,
       difference: {
         x: Math.abs(testScreenPos.x - backToScreen.x),
-        y: Math.abs(testScreenPos.y - backToScreen.y)
-      }
+        y: Math.abs(testScreenPos.y - backToScreen.y),
+      },
     });
   };
 
@@ -90,7 +95,7 @@ function Phase2TestContent() {
       dataStatePanels: dataState.panels.length,
       contextPanels: panels.panels.length,
       selectedPanel: selectedPanel?.id,
-      canvasState: canvas
+      canvasState: canvas,
     });
   };
 
@@ -100,12 +105,12 @@ function Phase2TestContent() {
       const panel = dataState.panels[0];
       const newX = panel.x + 10; // Move 10 feet
       const newY = panel.y + 10; // Move 10 feet
-      
+
       updatePanel(panel.id, { x: newX, y: newY });
       console.log('Updated panel position in world units:', {
         panelId: panel.id,
         oldPos: { x: panel.x, y: panel.y },
-        newPos: { x: newX, y: newY }
+        newPos: { x: newX, y: newY },
       });
     }
   };
@@ -113,14 +118,14 @@ function Phase2TestContent() {
   // Test batch updates
   const testBatchUpdate = () => {
     const updates: Record<string, Partial<any>> = {};
-    
+
     dataState.panels.slice(0, 3).forEach(panel => {
       updates[panel.id] = {
         x: panel.x + 5, // Move 5 feet
-        y: panel.y + 5  // Move 5 feet
+        y: panel.y + 5, // Move 5 feet
       };
     });
-    
+
     batchUpdatePanels(updates);
     console.log('Batch updated panels:', Object.keys(updates));
   };
@@ -128,66 +133,82 @@ function Phase2TestContent() {
   // Render function
   const render = useCallback(() => {
     const start = performance.now();
-    
+
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    
+    if (!canvas) {
+      return;
+    }
+
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
+    if (!ctx) {
+      return;
+    }
+
     // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    
+
     // Apply transform
     ctx.save();
     ctx.translate(transform.x, transform.y);
     ctx.scale(transform.scale, transform.scale);
-    
+
     // Draw grid
     ctx.strokeStyle = '#e5e7eb';
     ctx.lineWidth = 1 / transform.scale;
-    
+
     gridLines.forEach(line => {
       ctx.beginPath();
-      if (line.type === 'vertical' && line.x !== undefined && line.startY !== undefined && line.endY !== undefined) {
+      if (
+        line.type === 'vertical' &&
+        line.x !== undefined &&
+        line.startY !== undefined &&
+        line.endY !== undefined
+      ) {
         ctx.moveTo(line.x, line.startY);
         ctx.lineTo(line.x, line.endY);
-      } else if (line.type === 'horizontal' && line.y !== undefined && line.startX !== undefined && line.endX !== undefined) {
+      } else if (
+        line.type === 'horizontal' &&
+        line.y !== undefined &&
+        line.startX !== undefined &&
+        line.endX !== undefined
+      ) {
         ctx.moveTo(line.startX, line.y);
         ctx.lineTo(line.endX, line.y);
       }
       ctx.stroke();
     });
-    
+
     // Draw panels (world coordinates)
     dataState.panels.forEach(panel => {
-      if (!panel.isValid) return;
-      
+      if (!panel.isValid) {
+        return;
+      }
+
       const isSelected = selectedPanel?.id === panel.id;
-      
+
       // Panel background
       ctx.fillStyle = isSelected ? '#ef4444' : '#3b82f6';
       ctx.fillRect(panel.x, panel.y, panel.width, panel.height);
-      
+
       // Panel border
       ctx.strokeStyle = isSelected ? '#dc2626' : '#1e40af';
       ctx.lineWidth = 2 / transform.scale;
       ctx.strokeRect(panel.x, panel.y, panel.width, panel.height);
-      
+
       // Panel label
       ctx.fillStyle = 'white';
       ctx.font = `${Math.max(8, Math.min(panel.width, panel.height) * 0.3)}px Arial`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(
-        panel.panelNumber || panel.id, 
-        panel.x + panel.width / 2, 
+        panel.panelNumber || panel.id,
+        panel.x + panel.width / 2,
         panel.y + panel.height / 2
       );
     });
-    
+
     ctx.restore();
-    
+
     const duration = performance.now() - start;
     // Performance tracking handled by usePerformanceMonitoring hook
   }, [transform, gridLines, dataState.panels, selectedPanel]);
@@ -200,20 +221,24 @@ function Phase2TestContent() {
   // Handle canvas events
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
     const rect = canvasRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    
+    if (!rect) {
+      return;
+    }
+
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
     const worldPos = toWorld({ x: screenX, y: screenY });
-    
+
     // Find clicked panel
     const clickedPanel = dataState.panels.find(panel => {
-      return worldPos.x >= panel.x && 
-             worldPos.x <= panel.x + panel.width &&
-             worldPos.y >= panel.y && 
-             worldPos.y <= panel.y + panel.height;
+      return (
+        worldPos.x >= panel.x &&
+        worldPos.x <= panel.x + panel.width &&
+        worldPos.y >= panel.y &&
+        worldPos.y <= panel.y + panel.height
+      );
     });
-    
+
     if (clickedPanel) {
       selectPanel(clickedPanel.id);
       startDrag(clickedPanel.id, worldPos.x, worldPos.y);
@@ -221,7 +246,7 @@ function Phase2TestContent() {
     } else {
       selectPanel(null);
     }
-    
+
     onDragStart(e.nativeEvent);
   };
 
@@ -236,12 +261,12 @@ function Phase2TestContent() {
         const screenX = e.clientX - rect.left;
         const screenY = e.clientY - rect.top;
         const worldPos = toWorld({ x: screenX, y: screenY });
-        
+
         updatePanel(selectedPanel.id, { x: worldPos.x, y: worldPos.y });
         console.log('Updated panel position:', { panelId: selectedPanel.id, worldPos });
       }
     }
-    
+
     endDrag();
     onDragEnd(e.nativeEvent);
   };
@@ -255,7 +280,7 @@ function Phase2TestContent() {
       {/* Controls */}
       <div className="bg-gray-100 p-4 border-b">
         <h2 className="text-lg font-semibold mb-2">Phase 2 Test - State Management Integration</h2>
-        
+
         <div className="flex space-x-4 mb-4">
           <button
             onClick={fitToExtent}
@@ -263,42 +288,42 @@ function Phase2TestContent() {
           >
             Fit to Extent
           </button>
-          
+
           <button
             onClick={testCoordinateConversion}
             className="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
           >
             Test Coordinates
           </button>
-          
+
           <button
             onClick={testPanelOperations}
             className="px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700"
           >
             Test Panel Ops
           </button>
-          
+
           <button
             onClick={testWorldPanelUpdate}
             className="px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700"
           >
             Test World Update
           </button>
-          
+
           <button
             onClick={testBatchUpdate}
             className="px-4 py-2 bg-pink-600 text-white rounded hover:bg-pink-700"
           >
             Test Batch Update
           </button>
-          
+
           <button
             onClick={addTestPanel}
             className="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
           >
             Add Test Panel
           </button>
-          
+
           <button
             onClick={clearStorage}
             className="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
@@ -306,7 +331,7 @@ function Phase2TestContent() {
             Clear Storage
           </button>
         </div>
-        
+
         {/* Performance Metrics */}
         <div className="grid grid-cols-3 gap-4 text-sm">
           <div>
@@ -316,28 +341,33 @@ function Phase2TestContent() {
             <strong>Memory:</strong> {metrics.memoryUsage.toFixed(1)}MB
           </div>
           <div>
-            <strong>Status:</strong> 
-            <span className={`ml-1 ${
-              metrics.renderTime > 16 ? 'text-red-600' : 
-              metrics.renderTime > 8 ? 'text-yellow-600' : 
-              'text-green-600'
-            }`}>
-              {metrics.renderTime > 16 ? 'Low Performance' : 
-               metrics.renderTime > 8 ? 'Slow Render' : 
-               'Good'}
+            <strong>Status:</strong>
+            <span
+              className={`ml-1 ${
+                metrics.renderTime > 16
+                  ? 'text-red-600'
+                  : metrics.renderTime > 8
+                    ? 'text-yellow-600'
+                    : 'text-green-600'
+              }`}
+            >
+              {metrics.renderTime > 16
+                ? 'Low Performance'
+                : metrics.renderTime > 8
+                  ? 'Slow Render'
+                  : 'Good'}
             </span>
           </div>
         </div>
-        
+
         {/* State Info */}
         <div className="mt-2 text-sm text-gray-600">
-          <strong>Data State:</strong> {dataState.state} | 
-          <strong> Panels:</strong> {dataState.panels.length} | 
-          <strong> Selected:</strong> {selectedPanel?.id || 'None'} | 
+          <strong>Data State:</strong> {dataState.state} |<strong> Panels:</strong>{' '}
+          {dataState.panels.length} |<strong> Selected:</strong> {selectedPanel?.id || 'None'} |
           <strong> Transform:</strong> scale={transform.scale.toFixed(3)}
         </div>
       </div>
-      
+
       {/* Canvas */}
       <div className="flex-1 relative">
         <canvas
@@ -352,10 +382,12 @@ function Phase2TestContent() {
           onWheel={handleCanvasWheel}
           style={{ touchAction: 'none' }}
         />
-        
+
         {/* Instructions */}
         <div className="absolute top-4 left-4 bg-black bg-opacity-75 text-white p-3 rounded text-sm">
-          <div><strong>Phase 2 Instructions:</strong></div>
+          <div>
+            <strong>Phase 2 Instructions:</strong>
+          </div>
           <div>• Mouse wheel: Zoom in/out</div>
           <div>• Mouse drag: Pan around</div>
           <div>• Click panels: Select them</div>

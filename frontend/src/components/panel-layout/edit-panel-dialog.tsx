@@ -5,7 +5,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 
 interface Panel {
@@ -33,12 +39,12 @@ interface EditPanelDialogProps {
 
 const PIXELS_PER_FOOT = 200; // 200 pixels = 1ft
 
-export default function EditPanelDialog({ 
-  open, 
-  onOpenChange, 
-  panel, 
-  onSave, 
-  onDelete 
+export default function EditPanelDialog({
+  open,
+  onOpenChange,
+  panel,
+  onSave,
+  onDelete,
 }: EditPanelDialogProps) {
   const [formData, setFormData] = useState({
     rollNumber: '',
@@ -47,7 +53,7 @@ export default function EditPanelDialog({
     length: '',
     fill: '#3b82f6',
     stroke: '#1d4ed8',
-    strokeWidth: '2'
+    strokeWidth: '2',
   });
   const { toast } = useToast();
 
@@ -61,7 +67,7 @@ export default function EditPanelDialog({
         length: (panel.length / PIXELS_PER_FOOT).toString(),
         fill: panel.fill || '#3b82f6',
         stroke: panel.stroke || '#1d4ed8',
-        strokeWidth: panel.strokeWidth ? panel.strokeWidth.toString() : '2'
+        strokeWidth: panel.strokeWidth ? panel.strokeWidth.toString() : '2',
       });
     }
   }, [panel]);
@@ -72,7 +78,9 @@ export default function EditPanelDialog({
   };
 
   const handleSave = () => {
-    if (!panel) return;
+    if (!panel) {
+      return;
+    }
 
     // Validate form
     if (!formData.rollNumber || !formData.panelNumber) {
@@ -120,7 +128,7 @@ export default function EditPanelDialog({
 
     onSave(updatedPanel);
     onOpenChange(false);
-    
+
     toast({
       title: 'Success',
       description: 'Panel updated successfully',
@@ -132,12 +140,14 @@ export default function EditPanelDialog({
   };
 
   const handleDelete = () => {
-    if (!panel) return;
-    
+    if (!panel) {
+      return;
+    }
+
     if (confirm('Are you sure you want to delete this panel? This action cannot be undone.')) {
       onDelete(panel.id);
       onOpenChange(false);
-      
+
       toast({
         title: 'Success',
         description: 'Panel deleted successfully',
@@ -145,7 +155,9 @@ export default function EditPanelDialog({
     }
   };
 
-  if (!panel) return null;
+  if (!panel) {
+    return null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -153,7 +165,7 @@ export default function EditPanelDialog({
         <DialogHeader>
           <DialogTitle>Edit Panel</DialogTitle>
         </DialogHeader>
-        
+
         <div className="grid gap-4 py-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
@@ -247,34 +259,35 @@ export default function EditPanelDialog({
 
           <div className="space-y-2">
             <Label>Panel Type</Label>
-            <div className="text-sm text-gray-500 capitalize">
-              {panel.shape}
-            </div>
+            <div className="text-sm text-gray-500 capitalize">{panel.shape}</div>
           </div>
         </div>
 
         <div className="flex justify-between">
-          <Button 
-            variant="destructive" 
+          <Button
+            variant="destructive"
             onClick={handleDelete}
             className="flex items-center space-x-2"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+              />
             </svg>
             <span>Delete Panel</span>
           </Button>
-          
+
           <div className="flex space-x-2">
             <Button variant="outline" onClick={handleCancel}>
               Cancel
             </Button>
-            <Button onClick={handleSave}>
-              Save Changes
-            </Button>
+            <Button onClick={handleSave}>Save Changes</Button>
           </div>
         </div>
       </DialogContent>
     </Dialog>
   );
-} 
+}

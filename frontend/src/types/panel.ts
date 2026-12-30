@@ -71,6 +71,8 @@ export interface PanelPosition {
   y: number;
   rotation: number; // Make rotation required
   shape?: 'rectangle' | 'right-triangle' | 'patch';
+  timestamp?: number;
+  backendSynced?: boolean;
 }
 
 export interface PanelPositionMap {
@@ -132,8 +134,10 @@ export function validatePanelPosition(position: any): position is PanelPosition 
 }
 
 export function validatePanelPositionMap(positionMap: any): positionMap is PanelPositionMap {
-  if (!positionMap || typeof positionMap !== 'object') return false;
-  
+  if (!positionMap || typeof positionMap !== 'object') {
+    return false;
+  }
+
   return Object.values(positionMap).every(validatePanelPosition);
 }
 
@@ -147,14 +151,20 @@ export function createEmptyPanel(id: string): Panel {
     y: 0,
     rotation: 0,
     isValid: true,
-    shape: 'rectangle'
+    shape: 'rectangle',
   };
 }
 
 // Note: Patch-related utilities have been moved to frontend/src/types/patch.ts
 
 // Utility function to create a right triangle panel
-export function createRightTrianglePanel(id: string, x: number, y: number, width: number, height: number): Panel {
+export function createRightTrianglePanel(
+  id: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): Panel {
   return {
     id,
     width,
@@ -163,12 +173,18 @@ export function createRightTrianglePanel(id: string, x: number, y: number, width
     y,
     rotation: 0,
     isValid: true,
-    shape: 'right-triangle'
+    shape: 'right-triangle',
   };
 }
 
 // Utility function to create a rectangle panel
-export function createRectanglePanel(id: string, x: number, y: number, width: number, height: number): Panel {
+export function createRectanglePanel(
+  id: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): Panel {
   return {
     id,
     width,
@@ -177,7 +193,7 @@ export function createRectanglePanel(id: string, x: number, y: number, width: nu
     y,
     rotation: 0,
     isValid: true,
-    shape: 'rectangle'
+    shape: 'rectangle',
   };
 }
 
@@ -185,7 +201,7 @@ export function createEmptyLayout(projectId: string): PanelLayout {
   return {
     id: `layout-${Date.now()}`,
     projectId,
-    panels: []
+    panels: [],
   };
 }
 
@@ -195,5 +211,5 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
   ENABLE_DRAGGING: true,
   ENABLE_LOCAL_STORAGE: true,
   ENABLE_DEBUG_LOGGING: process.env.NODE_ENV === 'development',
-  ENABLE_WEBSOCKET_UPDATES: true
+  ENABLE_WEBSOCKET_UPDATES: true,
 };

@@ -1,7 +1,12 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { fetchProjects as fetchProjectsAPI, fetchProjectById, fetchPanelLayout, fetchDocuments } from '../lib/api';
+import {
+  fetchProjects as fetchProjectsAPI,
+  fetchProjectById,
+  fetchPanelLayout,
+  fetchDocuments,
+} from '../lib/api';
 import { useSupabaseAuth } from '../hooks/use-supabase-auth';
 import type { Panel as CanonicalPanel } from '../types/panel';
 
@@ -64,9 +69,16 @@ interface ProjectsProviderProps {
 }
 
 function mapBackendPanelToFrontend(panel: any): CanonicalPanel | null {
-  if (!panel) return null;
+  if (!panel) {
+    return null;
+  }
   // Type guard: ensure required fields exist
-  if (!panel.id || (!panel.panel_number && !panel.panelNumber) || (panel.width === undefined) || (panel.height === undefined && panel.length === undefined)) {
+  if (
+    !panel.id ||
+    (!panel.panel_number && !panel.panelNumber) ||
+    panel.width === undefined ||
+    (panel.height === undefined && panel.length === undefined)
+  ) {
     return null;
   }
   return {
@@ -88,8 +100,8 @@ function mapBackendPanelToFrontend(panel: any): CanonicalPanel | null {
     color: panel.color || panel.fill || '#87CEEB',
     meta: {
       repairs: [],
-      airTest: { result: 'pending' }
-    }
+      airTest: { result: 'pending' },
+    },
   };
 }
 
@@ -111,33 +123,43 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
 
     setIsLoading(true);
     setError(null);
-    
+
     // CRITICAL: Wait for session to be accessible before making API calls
     // This prevents race conditions where isAuthenticated is true but session isn't ready
     let sessionReady = false;
     let retries = 0;
     const maxRetries = 5;
-    
+
     while (!sessionReady && retries < maxRetries) {
       try {
         const { getSupabaseClient } = await import('../lib/supabase');
-        const { data: { session } } = await getSupabaseClient().auth.getSession();
-        
+        const {
+          data: { session },
+        } = await getSupabaseClient().auth.getSession();
+
         if (session?.access_token) {
           sessionReady = true;
           console.log('✅ ProjectsProvider: Session is ready, proceeding with fetch');
         } else {
           retries++;
           if (retries < maxRetries) {
-            console.log(`⏳ ProjectsProvider: Session not ready yet, waiting... (attempt ${retries}/${maxRetries})`);
-            await new Promise(resolve => setTimeout(resolve, 500)); // Wait 500ms before retry
+            console.log(
+              `⏳ ProjectsProvider: Session not ready yet, waiting... (attempt ${retries}/${maxRetries})`
+            );
+            await new Promise(resolve => {
+              setTimeout(resolve, 500);
+            }); // Wait 500ms before retry
           }
         }
       } catch (error) {
         retries++;
         if (retries < maxRetries) {
-          console.warn(`⚠️ ProjectsProvider: Error checking session, retrying... (attempt ${retries}/${maxRetries})`);
-          await new Promise(resolve => setTimeout(resolve, 500));
+          console.warn(
+            `⚠️ ProjectsProvider: Error checking session, retrying... (attempt ${retries}/${maxRetries})`
+          );
+          await new Promise(resolve => {
+            setTimeout(resolve, 500);
+          });
         } else {
           console.error('❌ ProjectsProvider: Failed to verify session after retries');
           setError('Session not ready. Please refresh the page.');
@@ -146,14 +168,14 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         }
       }
     }
-    
+
     if (!sessionReady) {
       console.error('❌ ProjectsProvider: Session never became ready');
       setError('Session timeout. Please refresh the page.');
       setIsLoading(false);
       return;
     }
-    
+
     try {
       console.log('ProjectsProvider: Fetching projects using API helper...');
       const data = await fetchProjectsAPI();
@@ -172,10 +194,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     try {
       console.log('ProjectsProvider: Selecting project:', id);
       setSelectedProjectId(id);
-      
+
       // Fetch project details using API helper
       const projectData = await fetchProjectById(id);
-      
+
       // Fetch panel layout using API helper. Failures must surface; do not invent a layout.
       let panelLayout = null;
       let panels: CanonicalPanel[] = [];
@@ -189,7 +211,10 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
           try {
             rawPanels = JSON.parse(panelLayout.panels);
           } catch (panelParseErr) {
-            console.warn('ProjectsProvider: Could not parse panel layout panels JSON string:', panelParseErr);
+            console.warn(
+              'ProjectsProvider: Could not parse panel layout panels JSON string:',
+              panelParseErr
+            );
             rawPanels = [];
           }
         } else if (Array.isArray(panelLayout.panels)) {
@@ -203,7 +228,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       } else {
         panels = [];
       }
-      
+
       // Fetch documents using API helper
       let documents: Document[] = [];
       try {
@@ -213,17 +238,16 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         console.warn('ProjectsProvider: Could not fetch documents:', docErr);
         documents = [];
       }
-      
+
       const projectDetail: ProjectDetail = {
         ...projectData,
         panels,
         documents,
         panelLayout: panelLayout || undefined,
       };
-      
+
       console.log('ProjectsProvider: Project details loaded:', projectDetail);
       setSelectedProject(projectDetail);
-      
     } catch (err) {
       console.error('ProjectsProvider: Error selecting project:', err);
       setError(err instanceof Error ? err.message : 'Unable to load project data');
@@ -262,11 +286,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     clearSelection,
   };
 
-  return (
-    <ProjectsContext.Provider value={value}>
-      {children}
-    </ProjectsContext.Provider>
-  );
+  return <ProjectsContext.Provider value={value}>{children}</ProjectsContext.Provider>;
 }
 
 export function useProjects() {
@@ -275,4 +295,4 @@ export function useProjects() {
     throw new Error('useProjects must be used within a ProjectsProvider');
   }
   return context;
-} 
+}

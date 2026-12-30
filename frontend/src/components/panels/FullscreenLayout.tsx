@@ -94,7 +94,9 @@ export function FullscreenLayout({
       // Clear selection after deletion
       dispatchFullscreen({ type: 'SET_SELECTED_PANEL', payload: null });
     } else {
-      console.log('🗑️ [FullscreenLayout] Cannot delete - missing panelToDelete or onPanelDelete function');
+      console.log(
+        '🗑️ [FullscreenLayout] Cannot delete - missing panelToDelete or onPanelDelete function'
+      );
     }
     setShowDeleteConfirm(false);
     setPanelToDelete(null);
@@ -128,9 +130,9 @@ export function FullscreenLayout({
         } else if (event.key === 'd' || event.key === 'D') {
           event.preventDefault();
           if (fullscreen.selectedPanel) {
-            dispatchFullscreen({ 
-              type: 'TOGGLE_FULL_SIDEBAR', 
-              payload: { panelId: fullscreen.selectedPanel.id } 
+            dispatchFullscreen({
+              type: 'TOGGLE_FULL_SIDEBAR',
+              payload: { panelId: fullscreen.selectedPanel.id },
             });
           }
         } else if (event.key === 'Delete' && fullscreen.selectedPanel) {
@@ -152,16 +154,21 @@ export function FullscreenLayout({
 
   // Memoize panel bounds calculation for performance
   const panelBounds = useMemo(() => {
-    if (panels.length === 0) return null;
-    
-    return panels.reduce((acc, panel) => {
-      return {
-        minX: Math.min(acc.minX, panel.x),
-        minY: Math.min(acc.minY, panel.y),
-        maxX: Math.max(acc.maxX, panel.x + panel.width),
-        maxY: Math.max(acc.maxY, panel.y + panel.height),
-      };
-    }, { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+    if (panels.length === 0) {
+      return null;
+    }
+
+    return panels.reduce(
+      (acc, panel) => {
+        return {
+          minX: Math.min(acc.minX, panel.x),
+          minY: Math.min(acc.minY, panel.y),
+          maxX: Math.max(acc.maxX, panel.x + panel.width),
+          maxY: Math.max(acc.maxY, panel.y + panel.height),
+        };
+      },
+      { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity }
+    );
   }, [panels]);
 
   // Memoize panel count for performance
@@ -184,15 +191,21 @@ export function FullscreenLayout({
   }, [dispatchCanvas]);
 
   const handleFitToScreen = useCallback(() => {
-    if (!panelBounds) return;
-    
+    if (!panelBounds) {
+      return;
+    }
+
     const panelWidth = panelBounds.maxX - panelBounds.minX;
     const panelHeight = panelBounds.maxY - panelBounds.minY;
-    
-    if (panelWidth === 0 || panelHeight === 0) return;
+
+    if (panelWidth === 0 || panelHeight === 0) {
+      return;
+    }
 
     const container = containerRef.current;
-    if (!container) return;
+    if (!container) {
+      return;
+    }
 
     const containerRect = container.getBoundingClientRect();
     const scaleX = (containerRect.width * 0.9) / panelWidth;
@@ -200,7 +213,7 @@ export function FullscreenLayout({
     const scale = Math.min(scaleX, scaleY, 2); // Cap at 2x zoom
 
     dispatchCanvas({ type: 'SET_WORLD_SCALE', payload: scale });
-    
+
     // Center the panels
     const centerX = (containerRect.width - panelWidth * scale) / 2;
     const centerY = (containerRect.height - panelHeight * scale) / 2;
@@ -222,10 +235,10 @@ export function FullscreenLayout({
   }
 
   return (
-    <div 
+    <div
       ref={containerRef}
       className="fixed inset-0 z-50 bg-gray-900 flex flex-col transition-all duration-300 ease-in-out"
-      style={{ 
+      style={{
         position: 'fixed',
         top: 0,
         left: 0,
@@ -241,9 +254,7 @@ export function FullscreenLayout({
         <div className="flex items-center space-x-4">
           <h2 className="text-white text-lg font-semibold">Panel Layout - Fullscreen</h2>
           <div className="flex items-center space-x-2">
-            <span className="text-gray-400 text-sm">
-              {panelCount} panels
-            </span>
+            <span className="text-gray-400 text-sm">{panelCount} panels</span>
             {panelCount > 100 && (
               <span className="text-yellow-400 text-xs bg-yellow-900 bg-opacity-50 px-2 py-1 rounded">
                 Large Dataset
@@ -255,7 +266,7 @@ export function FullscreenLayout({
               </span>
             )}
           </div>
-          
+
           {/* Add buttons */}
           <div className="flex items-center space-x-2 ml-4">
             {onAddPanel && (
@@ -296,7 +307,7 @@ export function FullscreenLayout({
             )}
           </div>
         </div>
-        
+
         <div className="flex items-center space-x-2">
           {/* Zoom controls */}
           <div className="flex items-center space-x-1">
@@ -340,9 +351,9 @@ export function FullscreenLayout({
               <Minimize2 className="h-4 w-4 group-hover:text-green-300" />
             </Button>
           </div>
-          
+
           <div className="w-px h-6 bg-gray-600" />
-          
+
           {/* Delete panel button */}
           {fullscreen.selectedPanel && (
             <Button
@@ -355,9 +366,9 @@ export function FullscreenLayout({
               <Trash2 className="h-4 w-4 group-hover:text-red-200" />
             </Button>
           )}
-          
+
           <div className="w-px h-6 bg-gray-600" />
-          
+
           {/* Exit fullscreen */}
           <Button
             variant="outline"
@@ -378,19 +389,19 @@ export function FullscreenLayout({
           patches={patches}
           destructiveTests={destructiveTests}
           visibleTypes={visibleTypes}
-          onPanelClick={(panel) => {
+          onPanelClick={panel => {
             // Set selected panel for mini-sidebar (automatically shows mini-sidebar)
             dispatchFullscreen({ type: 'SET_SELECTED_PANEL', payload: panel });
             onPanelClick?.(panel);
           }}
           onPanelDoubleClick={onPanelDoubleClick}
           onPanelUpdate={onPanelUpdate}
-          onPatchClick={(patch) => {
+          onPatchClick={patch => {
             // Set selected patch for mini-sidebar (automatically shows mini-sidebar)
             dispatchFullscreen({ type: 'SET_SELECTED_PATCH', payload: patch });
             onPatchClick?.(patch);
           }}
-          onDestructiveTestClick={(test) => {
+          onDestructiveTestClick={test => {
             // Set selected destructive test for mini-sidebar (automatically shows mini-sidebar)
             dispatchFullscreen({ type: 'SET_SELECTED_DESTRUCTIVE_TEST', payload: test });
             onDestructiveTestClick?.(test);
@@ -399,7 +410,7 @@ export function FullscreenLayout({
           onDestructiveTestUpdate={onDestructiveTestUpdate}
           enableDebugLogging={enableDebugLogging}
         />
-        
+
         {/* Enhanced Mini Sidebar for Panels */}
         {fullscreen.miniSidebarVisible && fullscreen.selectedPanel && (
           <div className="absolute top-4 right-4 bg-white rounded-lg shadow-xl p-4 max-w-sm border border-gray-200 transition-all duration-300 ease-in-out transform animate-in slide-in-from-right-5 fade-in-0 z-[10000]">
@@ -416,7 +427,7 @@ export function FullscreenLayout({
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            
+
             <div className="space-y-3 text-sm">
               {/* Basic Info */}
               <div className="grid grid-cols-2 gap-2">
@@ -442,7 +453,8 @@ export function FullscreenLayout({
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Position</div>
                 <div className="font-medium">
-                  X: {Math.round(fullscreen.selectedPanel.x)}, Y: {Math.round(fullscreen.selectedPanel.y)}
+                  X: {Math.round(fullscreen.selectedPanel.x)}, Y:{' '}
+                  {Math.round(fullscreen.selectedPanel.y)}
                 </div>
               </div>
 
@@ -466,14 +478,16 @@ export function FullscreenLayout({
                       className="flex-1 text-xs transition-all duration-150 ease-in-out hover:scale-105 hover:bg-blue-50 hover:border-blue-300"
                       onClick={() => {
                         // Center view on this panel
-                        const centerX = fullscreen.selectedPanel!.x + fullscreen.selectedPanel!.width / 2;
-                        const centerY = fullscreen.selectedPanel!.y + fullscreen.selectedPanel!.height / 2;
-                        dispatchCanvas({ 
-                          type: 'SET_WORLD_OFFSET', 
-                          payload: { 
-                            x: -centerX * canvas.worldScale + window.innerWidth / 2, 
-                            y: -centerY * canvas.worldScale + window.innerHeight / 2 
-                          } 
+                        const centerX =
+                          fullscreen.selectedPanel!.x + fullscreen.selectedPanel!.width / 2;
+                        const centerY =
+                          fullscreen.selectedPanel!.y + fullscreen.selectedPanel!.height / 2;
+                        dispatchCanvas({
+                          type: 'SET_WORLD_OFFSET',
+                          payload: {
+                            x: -centerX * canvas.worldScale + window.innerWidth / 2,
+                            y: -centerY * canvas.worldScale + window.innerHeight / 2,
+                          },
                         });
                       }}
                     >
@@ -485,22 +499,28 @@ export function FullscreenLayout({
                       className="flex-1 text-xs transition-all duration-150 ease-in-out hover:scale-105 hover:bg-green-50 hover:border-green-300"
                       onClick={() => {
                         // Zoom to fit this panel
-                        const scale = Math.min(2, Math.min(window.innerWidth / fullscreen.selectedPanel!.width, window.innerHeight / fullscreen.selectedPanel!.height));
+                        const scale = Math.min(
+                          2,
+                          Math.min(
+                            window.innerWidth / fullscreen.selectedPanel!.width,
+                            window.innerHeight / fullscreen.selectedPanel!.height
+                          )
+                        );
                         dispatchCanvas({ type: 'SET_WORLD_SCALE', payload: scale });
                       }}
                     >
                       Zoom to Fit
                     </Button>
                   </div>
-                  
+
                   <Button
                     variant="default"
                     size="sm"
                     className="w-full text-xs bg-blue-600 hover:bg-blue-700 text-white transition-all duration-150 ease-in-out hover:scale-105"
                     onClick={() => {
-                      dispatchFullscreen({ 
-                        type: 'TOGGLE_FULL_SIDEBAR', 
-                        payload: { panelId: fullscreen.selectedPanel?.id } 
+                      dispatchFullscreen({
+                        type: 'TOGGLE_FULL_SIDEBAR',
+                        payload: { panelId: fullscreen.selectedPanel?.id },
                       });
                     }}
                   >
@@ -515,7 +535,7 @@ export function FullscreenLayout({
         {/* Mini Sidebar for Patches */}
         {fullscreen.miniSidebarVisible && fullscreen.selectedPatch && (
           <div className="absolute top-4 right-4 bg-white rounded-lg shadow-xl p-4 max-w-sm border border-gray-200 transition-all duration-300 ease-in-out transform animate-in slide-in-from-right-5 fade-in-0 z-[10000]">
-            <PatchMiniSidebarContent 
+            <PatchMiniSidebarContent
               patch={fullscreen.selectedPatch}
               projectId={projectId}
               onClose={() => dispatchFullscreen({ type: 'SET_SELECTED_PATCH', payload: null })}
@@ -531,10 +551,12 @@ export function FullscreenLayout({
         {/* Mini Sidebar for Destructive Tests */}
         {fullscreen.miniSidebarVisible && fullscreen.selectedDestructiveTest && (
           <div className="absolute top-4 right-4 bg-white rounded-lg shadow-xl p-4 max-w-sm border border-gray-200 transition-all duration-300 ease-in-out transform animate-in slide-in-from-right-5 fade-in-0 z-[10000]">
-            <DestructiveTestMiniSidebarContent 
+            <DestructiveTestMiniSidebarContent
               destructiveTest={fullscreen.selectedDestructiveTest}
               projectId={projectId}
-              onClose={() => dispatchFullscreen({ type: 'SET_SELECTED_DESTRUCTIVE_TEST', payload: null })}
+              onClose={() =>
+                dispatchFullscreen({ type: 'SET_SELECTED_DESTRUCTIVE_TEST', payload: null })
+              }
               onDelete={async () => {
                 if (onDestructiveTestDelete) {
                   await onDestructiveTestDelete(fullscreen.selectedDestructiveTest!.id);
@@ -549,13 +571,27 @@ export function FullscreenLayout({
       <div className="absolute bottom-4 left-4 bg-black bg-opacity-75 text-white p-3 rounded text-xs max-w-xs">
         <div className="font-semibold mb-2">Keyboard Shortcuts</div>
         <div className="space-y-1">
-          <div><kbd className="bg-gray-700 px-1 rounded">ESC</kbd> Exit fullscreen</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">+</kbd> Zoom in</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">-</kbd> Zoom out</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">0</kbd> Reset zoom</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">F</kbd> Fit to screen</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">D</kbd> View full details</div>
-          <div><kbd className="bg-gray-700 px-1 rounded">Delete</kbd> Delete selected panel</div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">ESC</kbd> Exit fullscreen
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">+</kbd> Zoom in
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">-</kbd> Zoom out
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">0</kbd> Reset zoom
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">F</kbd> Fit to screen
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">D</kbd> View full details
+          </div>
+          <div>
+            <kbd className="bg-gray-700 px-1 rounded">Delete</kbd> Delete selected panel
+          </div>
         </div>
       </div>
 
@@ -576,7 +612,7 @@ export function FullscreenLayout({
         onClose={() => {
           dispatchFullscreen({ type: 'SET_FULL_SIDEBAR', payload: false });
         }}
-        onError={(error) => {
+        onError={error => {
           console.error('Full sidebar error:', error);
         }}
       />
@@ -585,7 +621,7 @@ export function FullscreenLayout({
       {showCreatePanelModal && onCreatePanel && (
         <CreatePanelModal
           onClose={() => setShowCreatePanelModal(false)}
-          onCreatePanel={async (panelData) => {
+          onCreatePanel={async panelData => {
             try {
               await onCreatePanel(panelData);
               setShowCreatePanelModal(false);
@@ -600,7 +636,7 @@ export function FullscreenLayout({
       {showCreatePatchModal && onAddPatch && (
         <CreatePatchModal
           onClose={() => setShowCreatePatchModal(false)}
-          onCreatePatch={async (patchData) => {
+          onCreatePatch={async patchData => {
             try {
               await onAddPatch({
                 ...patchData,
@@ -608,7 +644,7 @@ export function FullscreenLayout({
                 rotation: 0,
                 isValid: true,
                 fill: '#ef4444',
-                color: '#b91c1c'
+                color: '#b91c1c',
               });
               setShowCreatePatchModal(false);
             } catch (error) {
@@ -622,14 +658,14 @@ export function FullscreenLayout({
       {showCreateDestructiveTestModal && onAddDestructiveTest && (
         <CreateDestructiveTestModal
           onClose={() => setShowCreateDestructiveTestModal(false)}
-          onCreateTest={async (testData) => {
+          onCreateTest={async testData => {
             try {
               await onAddDestructiveTest({
                 ...testData,
                 rotation: 0,
                 isValid: true,
                 fill: '#f59e0b',
-                color: '#d97706'
+                color: '#d97706',
               });
               setShowCreateDestructiveTestModal(false);
             } catch (error) {
@@ -648,11 +684,7 @@ export function FullscreenLayout({
               Are you sure you want to delete this panel? This action cannot be undone.
             </p>
             <div className="flex justify-end space-x-3">
-              <Button
-                variant="outline"
-                onClick={cancelDelete}
-                className="px-4 py-2"
-              >
+              <Button variant="outline" onClick={cancelDelete} className="px-4 py-2">
                 Cancel
               </Button>
               <Button
