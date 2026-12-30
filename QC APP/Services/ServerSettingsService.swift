@@ -7,9 +7,9 @@ class ServerSettingsService {
     
     private init() {}
     
-    /// Documented production backend. The AI host is not a valid API fallback.
+    /// Production backend used by the live web app. The AI host is not a valid API fallback.
     private let documentedBackendURL = "https://geosyntec-backend-ugea.onrender.com"
-    private let aiServiceHost = "https://geosyntec-backend.onrender.com"
+    private let aiServiceHost = "https://quality-control-quality-assurance.onrender.com"
 
     /// Get the configured server URL, with fallback priority:
     /// 1. User-configured URL (from UserDefaults)

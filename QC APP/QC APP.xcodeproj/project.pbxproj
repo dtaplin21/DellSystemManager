@@ -7,6 +7,13 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		89D27B64248047159CE042EC /* AsbuiltForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D638F1878423EA06E97C4 /* AsbuiltForm.swift */; };
+		A1B2C3D4E5F6A7B8C9D0E1F2 /* TelemetryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F3 /* TelemetryService.swift */; };
+		B2C3D4E5F6A7B8C9D0E1F2A3 /* FormExtractionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7B8C9D0E1F2A4 /* FormExtractionService.swift */; };
+		C3D4E5F6A7B8C9D0E1F2A3B4 /* ServerSettingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6A7B8C9D0E1F2A3B5 /* ServerSettingsService.swift */; };
+		C932AFBBEC4E4AE6B91EBDC5 /* AsbuiltFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EDC8A1319324DF79D08C1C1 /* AsbuiltFormView.swift */; };
+		D4E5F6A7B8C9D0E1F2A3B4C5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A7B8C9D0E1F2A3B4C6 /* SettingsView.swift */; };
+		E54A19B744DA42B991CEA1BD /* FormTypeSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6B63C66026C4ECBADFFBD52 /* FormTypeSelectionView.swift */; };
 		FED3969C2EDBBDB60026C657 /* Project.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED396992EDBBDB60026C657 /* Project.swift */; };
 		FED3969D2EDBBDB60026C657 /* DefectUpload.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED396982EDBBDB60026C657 /* DefectUpload.swift */; };
 		FED3969E2EDBBDB60026C657 /* User.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED3969A2EDBBDB60026C657 /* User.swift */; };
@@ -26,13 +33,6 @@
 		FED396BD2EDBBE4E0026C657 /* MetadataFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED396AF2EDBBE4E0026C657 /* MetadataFormView.swift */; };
 		FED396C12EDBCCE60026C657 /* UploadQueueItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED396C02EDBCCE50026C657 /* UploadQueueItem.swift */; };
 		FED396C32EDBCE240026C657 /* OfflineQueueService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED396C22EDBCE240026C657 /* OfflineQueueService.swift */; };
-		89D27B64248047159CE042EC /* AsbuiltForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20D638F1878423EA06E97C4 /* AsbuiltForm.swift */; };
-		E54A19B744DA42B991CEA1BD /* FormTypeSelectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6B63C66026C4ECBADFFBD52 /* FormTypeSelectionView.swift */; };
-		C932AFBBEC4E4AE6B91EBDC5 /* AsbuiltFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EDC8A1319324DF79D08C1C1 /* AsbuiltFormView.swift */; };
-		A1B2C3D4E5F6A7B8C9D0E1F2 /* TelemetryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6A7B8C9D0E1F3 /* TelemetryService.swift */; };
-		B2C3D4E5F6A7B8C9D0E1F2A3 /* FormExtractionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F6A7B8C9D0E1F2A4 /* FormExtractionService.swift */; };
-		C3D4E5F6A7B8C9D0E1F2A3B4 /* ServerSettingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F6A7B8C9D0E1F2A3B5 /* ServerSettingsService.swift */; };
-		D4E5F6A7B8C9D0E1F2A3B4C5 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A7B8C9D0E1F2A3B4C6 /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,6 +53,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		2EDC8A1319324DF79D08C1C1 /* AsbuiltFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsbuiltFormView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F6A7B8C9D0E1F3 /* TelemetryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryService.swift; sourceTree = "<group>"; };
+		B2C3D4E5F6A7B8C9D0E1F2A4 /* FormExtractionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormExtractionService.swift; sourceTree = "<group>"; };
+		C3D4E5F6A7B8C9D0E1F2A3B5 /* ServerSettingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSettingsService.swift; sourceTree = "<group>"; };
+		D4E5F6A7B8C9D0E1F2A3B4C6 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		D6B63C66026C4ECBADFFBD52 /* FormTypeSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormTypeSelectionView.swift; sourceTree = "<group>"; };
+		F20D638F1878423EA06E97C4 /* AsbuiltForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsbuiltForm.swift; sourceTree = "<group>"; };
 		FED396692EDBBB520026C657 /* QC APP.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QC APP.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FED3967B2EDBBB540026C657 /* QC APPTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "QC APPTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 		FED396852EDBBB540026C657 /* QC APPUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "QC APPUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -75,13 +82,6 @@
 		FED396B32EDBBE4E0026C657 /* UploadResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadResultsView.swift; sourceTree = "<group>"; };
 		FED396C02EDBCCE50026C657 /* UploadQueueItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UploadQueueItem.swift; sourceTree = "<group>"; };
 		FED396C22EDBCE240026C657 /* OfflineQueueService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineQueueService.swift; sourceTree = "<group>"; };
-		F20D638F1878423EA06E97C4 /* AsbuiltForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsbuiltForm.swift; sourceTree = "<group>"; };
-		D6B63C66026C4ECBADFFBD52 /* FormTypeSelectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormTypeSelectionView.swift; sourceTree = "<group>"; };
-		2EDC8A1319324DF79D08C1C1 /* AsbuiltFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsbuiltFormView.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F6A7B8C9D0E1F3 /* TelemetryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryService.swift; sourceTree = "<group>"; };
-		B2C3D4E5F6A7B8C9D0E1F2A4 /* FormExtractionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormExtractionService.swift; sourceTree = "<group>"; };
-		C3D4E5F6A7B8C9D0E1F2A3B5 /* ServerSettingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSettingsService.swift; sourceTree = "<group>"; };
-		D4E5F6A7B8C9D0E1F2A3B4C6 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -284,7 +284,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = 1;
 				LastSwiftUpdateCheck = 2610;
-				LastUpgradeCheck = 2610;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					FED396682EDBBB520026C657 = {
 						CreatedOnToolsVersion = 26.1;
@@ -442,6 +442,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 9MZD8PJFTB;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -465,6 +466,7 @@
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -504,6 +506,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = 9MZD8PJFTB;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -520,6 +523,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 			};
 			name = Release;

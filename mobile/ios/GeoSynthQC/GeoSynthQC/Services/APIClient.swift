@@ -23,7 +23,7 @@ class APIClient {
     /// Documented production backend. Never silently fall back to the AI host.
     private static func resolveAPIBaseURL() -> String {
         let documentedBackendURL = "https://geosyntec-backend-ugea.onrender.com"
-        let aiServiceHost = "https://geosyntec-backend.onrender.com"
+        let aiServiceHost = "https://quality-control-quality-assurance.onrender.com"
 
         if let apiURL = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String {
             let trimmed = apiURL.trimmingCharacters(in: .whitespacesAndNewlines)
