@@ -1,5 +1,5 @@
 'use client';
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -17,49 +17,131 @@ import './dashboard.css';
 interface Project {
   id: string;
   name: string;
-  client: string;
-  location: string;
-  lastUpdated: string;
-  progress: number;
+  location?: string;
   status?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+interface DashboardStats {
+  qualityTestsThisMonth: number;
+  panelLayouts: number;
+  documents: number;
+}
+
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function panelCount(layout: unknown): number {
+  if (!layout || typeof layout !== 'object') {
+    return 0;
+  }
+  const panels = (layout as { panels?: unknown }).panels;
+  if (Array.isArray(panels)) {
+    return panels.length;
+  }
+  if (typeof panels === 'string') {
+    try {
+      const parsed = JSON.parse(panels);
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+function isCurrentMonth(value: unknown): boolean {
+  if (value === null || value === undefined || value === '') {
+    return false;
+  }
+  const date = new Date(String(value));
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+  const now = new Date();
+  return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+}
+
+async function readJson(response: Response): Promise<unknown> {
+  if (!response.ok) {
+    return null;
+  }
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
 }
 
 export default function Dashboard() {
   const router = useRouter();
   const [projects, setProjects] = useState<Project[]>([]);
+  const [stats, setStats] = useState<DashboardStats>({
+    qualityTestsThisMonth: 0,
+    panelLayouts: 0,
+    documents: 0,
+  });
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const fetchProjects = async () => {
+    const fetchDashboard = async () => {
       try {
         setIsLoading(true);
         const response = await makeAuthenticatedRequest('/api/projects');
-        if (response.ok) {
-          const data = await response.json();
-          console.log('✅ Projects fetched successfully:', data);
-          setProjects(data);
-        } else {
+        if (!response.ok) {
           console.error('Failed to fetch projects:', response.status, response.statusText);
           setProjects([]);
+          setStats({ qualityTestsThisMonth: 0, panelLayouts: 0, documents: 0 });
+          return;
         }
+
+        const data = await response.json();
+        const nextProjects = Array.isArray(data) ? (data as Project[]) : [];
+        setProjects(nextProjects);
+
+        const projectStats = await Promise.all(
+          nextProjects.map(async project => {
+            const [qcResponse, documentsResponse, layoutResponse] = await Promise.all([
+              makeAuthenticatedRequest(`/api/qc-data/${project.id}`),
+              makeAuthenticatedRequest(`/api/documents/${project.id}`),
+              makeAuthenticatedRequest(`/api/panels/layout/${project.id}`),
+            ]);
+            const qcRows = asArray(await readJson(qcResponse));
+            const documentRows = asArray(await readJson(documentsResponse));
+            const layout = await readJson(layoutResponse);
+            return {
+              qualityTestsThisMonth: qcRows.filter(row =>
+                isCurrentMonth((row as { date?: unknown }).date)
+              ).length,
+              documents: documentRows.length,
+              panelLayouts: panelCount(layout) > 0 ? 1 : 0,
+            };
+          })
+        );
+
+        setStats(
+          projectStats.reduce(
+            (totals, item) => ({
+              qualityTestsThisMonth: totals.qualityTestsThisMonth + item.qualityTestsThisMonth,
+              panelLayouts: totals.panelLayouts + item.panelLayouts,
+              documents: totals.documents + item.documents,
+            }),
+            { qualityTestsThisMonth: 0, panelLayouts: 0, documents: 0 }
+          )
+        );
       } catch (error) {
-        // Log the full error details for debugging
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-        console.error('Error fetching projects:', errorMessage, error);
-        
-        // The error should already have a user-friendly message from makeAuthenticatedRequest
-        // but we can add additional context here if needed
-        if (errorMessage.includes('Cannot connect to backend')) {
-          console.warn('⚠️ Backend server appears to be offline. Please start the backend server.');
-        }
-        
+        console.error('Error fetching dashboard data:', errorMessage, error);
         setProjects([]);
+        setStats({ qualityTestsThisMonth: 0, panelLayouts: 0, documents: 0 });
       } finally {
         setIsLoading(false);
       }
     };
 
-    fetchProjects();
+    fetchDashboard();
   }, []);
 
   return (
@@ -69,7 +151,8 @@ export default function Dashboard() {
         <main>
           <h1 className="dashboard-title">Quality Control Dashboard</h1>
           <p className="dashboard-subtitle">
-            Monitor your geosynthetic projects, track quality control metrics, and manage panel layouts efficiently.
+            Monitor your geosynthetic projects, track quality control metrics, and manage panel
+            layouts efficiently.
           </p>
 
           {/* Stats Grid */}
@@ -98,10 +181,7 @@ export default function Dashboard() {
                   <p className="card-description">Completed this month</p>
                 </div>
               </div>
-              <div className="card-value">127</div>
-              <div className="card-progress">
-                <div className="card-progress-bar" style={{width: '78%'}}></div>
-              </div>
+              <div className="card-value">{stats.qualityTestsThisMonth}</div>
               <div className="card-actions">
                 <Link href="/dashboard/qc-data" className="btn btn-secondary">
                   View Data
@@ -117,7 +197,7 @@ export default function Dashboard() {
                   <p className="card-description">Optimized designs created</p>
                 </div>
               </div>
-              <div className="card-value">23</div>
+              <div className="card-value">{stats.panelLayouts}</div>
               <div className="card-actions">
                 <Link href="/dashboard/projects" className="btn btn-orange">
                   View Projects
@@ -130,7 +210,9 @@ export default function Dashboard() {
                 <div className="card-icon ai">💬</div>
                 <div>
                   <h3 className="card-title">AI Panel Workspace</h3>
-                  <p className="card-description">Unified workspace for document analysis, panel generation, and AI chat</p>
+                  <p className="card-description">
+                    Unified workspace for document analysis, panel generation, and AI chat
+                  </p>
                 </div>
               </div>
               <div className="card-value">Ready</div>
@@ -144,16 +226,20 @@ export default function Dashboard() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-64 max-h-96 overflow-y-auto">
-                      {projects.map((project) => (
+                      {projects.map(project => (
                         <DropdownMenuItem
                           key={project.id}
-                          onClick={() => router.push(`/dashboard/projects/${project.id}/ai-workspace`)}
+                          onClick={() =>
+                            router.push(`/dashboard/projects/${project.id}/ai-workspace`)
+                          }
                           className="cursor-pointer"
                         >
                           <div className="flex flex-col">
                             <span className="font-medium">{project.name}</span>
                             {project.location && (
-                              <span className="text-xs text-muted-foreground">{project.location}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {project.location}
+                              </span>
                             )}
                           </div>
                         </DropdownMenuItem>
@@ -176,7 +262,7 @@ export default function Dashboard() {
                   <p className="card-description">Reports and specifications</p>
                 </div>
               </div>
-              <div className="card-value">89</div>
+              <div className="card-value">{stats.documents}</div>
               <div className="card-actions">
                 <Link href="/dashboard/documents" className="btn btn-secondary">
                   Browse Files
@@ -203,16 +289,20 @@ export default function Dashboard() {
                     </div>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-64 max-h-96 overflow-y-auto">
-                    {projects.map((project) => (
+                    {projects.map(project => (
                       <DropdownMenuItem
                         key={project.id}
-                        onClick={() => router.push(`/dashboard/projects/${project.id}/ai-workspace`)}
+                        onClick={() =>
+                          router.push(`/dashboard/projects/${project.id}/ai-workspace`)
+                        }
                         className="cursor-pointer"
                       >
                         <div className="flex flex-col">
                           <span className="font-medium">{project.name}</span>
                           {project.location && (
-                            <span className="text-xs text-muted-foreground">{project.location}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {project.location}
+                            </span>
                           )}
                         </div>
                       </DropdownMenuItem>
@@ -225,12 +315,12 @@ export default function Dashboard() {
                   <span className="action-text">AI Panel Workspace</span>
                 </Link>
               )}
-              
+
               <Link href="/dashboard/qc-data" className="action-item">
                 <div className="action-icon success">📈</div>
                 <span className="action-text">Upload QC Data</span>
               </Link>
-              
+
               <Link href="/dashboard/documents" className="action-item">
                 <div className="action-icon purple">📋</div>
                 <span className="action-text">Generate Report</span>
@@ -247,27 +337,32 @@ export default function Dashboard() {
               </div>
             ) : (
               <div>
-                {projects.map((project) => (
-                  <div key={project.id} className="project-item">
-                    <div className="project-info">
-                      <h3>{project.name}</h3>
-                      <div className="project-meta">
-                        {project.client} • {project.location} • Updated {new Date(project.lastUpdated).toLocaleDateString()}
+                {projects.length === 0 ? (
+                  <p className="dashboard-subtitle">
+                    No projects yet. Create a project to start tracking QC data.
+                  </p>
+                ) : (
+                  projects.map(project => (
+                    <div key={project.id} className="project-item">
+                      <div className="project-info">
+                        <h3>{project.name}</h3>
+                        <div className="project-meta">
+                          {[
+                            project.location,
+                            project.status,
+                            project.updated_at
+                              ? `Updated ${new Date(project.updated_at).toLocaleDateString()}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </div>
                       </div>
                     </div>
-                    <div className="project-progress">
-                      <div className="progress-label">{project.progress}% Complete</div>
-                      <div className="progress-bar-container">
-                        <div 
-                          className="progress-bar" 
-                          style={{ width: `${project.progress}%` }}
-                        ></div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                
-                <div className="card-actions" style={{marginTop: '1.5rem'}}>
+                  ))
+                )}
+
+                <div className="card-actions" style={{ marginTop: '1.5rem' }}>
                   <Link href="/dashboard/projects" className="btn btn-primary">
                     View All Projects
                   </Link>

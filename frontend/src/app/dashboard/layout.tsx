@@ -65,13 +65,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     });
     return (
       <div className="p-4">
-        <div className="bg-yellow-100 p-4 rounded">
-          <h3 className="font-bold">Debug Loading State:</h3>
-          <p>loading: {loading ? 'true' : 'false'}</p>
-          <p>isRefreshing: {isRefreshing.current ? 'true' : 'false'}</p>
-          <p>user: {user ? 'present' : 'null'}</p>
-          <p>isAuthenticated: {isAuthenticated ? 'true' : 'false'}</p>
-        </div>
         <div className="mt-4">Loading...</div>
       </div>
     );

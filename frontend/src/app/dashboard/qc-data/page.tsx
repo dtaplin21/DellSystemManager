@@ -32,7 +32,7 @@ export default function QCDataPage() {
   const [qcData, setQcData] = useState<QCData[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedTestType, setSelectedTestType] = useState('All');
-  const [projectId, setProjectId] = useState<string>('69fc302b-166d-4543-9990-89c4b1e0ed59'); // Default project ID
+  const [projectId, setProjectId] = useState<string>('');
   const [projects, setProjects] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showAddTestModal, setShowAddTestModal] = useState(false);
@@ -44,7 +44,14 @@ export default function QCDataPage() {
         const response = await makeAuthenticatedRequest('/api/projects');
         if (response.ok) {
           const data = await response.json();
-          setProjects(data);
+          const nextProjects = Array.isArray(data) ? data : [];
+          setProjects(nextProjects);
+          setProjectId(current => {
+            if (current && nextProjects.some((project: { id: string }) => project.id === current)) {
+              return current;
+            }
+            return nextProjects[0]?.id || '';
+          });
         }
       } catch (error) {
         console.error('Error fetching projects:', error);
@@ -56,6 +63,8 @@ export default function QCDataPage() {
   useEffect(() => {
     const fetchQCData = async () => {
       if (!projectId) {
+        setQcData([]);
+        setIsLoading(false);
         return;
       }
 
