@@ -70,6 +70,8 @@ class AuthService: ObservableObject {
             }
             return
         }
+
+        apiClient.setAuthToken(token)
         
         // Verify token by calling backend
         do {

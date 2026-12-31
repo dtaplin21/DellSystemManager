@@ -37,7 +37,7 @@ struct UploadResultsView: View {
                     }
                     
                     // Automation Status
-                    if let status = result.automationStatus {
+                    if result.automationStatus != nil {
                         HStack {
                             Image(systemName: "checkmark.circle")
                                 .foregroundColor(.green)
