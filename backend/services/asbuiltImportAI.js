@@ -55,7 +55,7 @@ class AsbuiltImportAI {
 
     this.schedulePatternRefresh();
 
-    // Canonical field definitions per domain
+    // Canonical field definitions per domain for the file
     this.canonicalFields = {
       panel_placement: [
         'panelNumber',
