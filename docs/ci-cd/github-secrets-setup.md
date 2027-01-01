@@ -55,6 +55,34 @@ These are required for E2E tests to authenticate:
 - **Required**: No (has default)
 - **Used by**: Keep-alive workflow
 
+### 4. GitHub Actions email
+
+These match the Procore as-built notification setup. Actions mail goes to `GMAIL_NOTIFY_TO`.
+
+#### `GMAIL_ADDRESS`
+
+- **Description**: Gmail account used as the SMTP sender
+- **Required**: Yes for notify-test and autofix email
+- **Used by**: Notify test, CI Autofix
+
+#### `GMAIL_APP_PASSWORD`
+
+- **Description**: Google app password for that Gmail account
+- **Required**: Yes for notify-test and autofix email
+- **Used by**: Notify test, CI Autofix
+
+#### `GMAIL_NOTIFY_TO`
+
+- **Description**: Inbox that receives GitHub Actions notification mail
+- **Required**: Yes for notify-test and autofix email
+- **Used by**: Notify test, CI Autofix
+
+#### `DELLSYSTEMMANAGER_CI_AUTOFIX`
+
+- **Description**: xAI API key used by the CI Autofix agent. The workflow exports this secret as `XAI_API_KEY` for the Grok CLI.
+- **Required**: Yes for autofix to run; if missing, autofix skips the agent
+- **Used by**: CI Autofix
+
 ## How to Set Secrets
 
 ### Method 1: GitHub Web Interface (Recommended)
@@ -166,8 +194,11 @@ Create a test workflow or check existing workflow runs:
 - [ ] Set `PLAYWRIGHT_BACKEND_URL` to the staging backend
 - [ ] Set `PLAYWRIGHT_AI_SERVICE_URL` to the staging AI service
 - [ ] (Optional) Set `RUN_LIVE_AI_TESTS` to `true` if needed
+- [ ] Set `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, and `GMAIL_NOTIFY_TO`
+- [ ] Set `DELLSYSTEMMANAGER_CI_AUTOFIX` if CI Autofix should run
 - [ ] Verify secrets are set correctly
 - [ ] Test workflow runs successfully
+- [ ] Run the **Notify test** workflow and confirm the message arrives
 
 ## Example: Complete Setup
 
