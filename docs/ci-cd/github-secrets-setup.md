@@ -79,7 +79,7 @@ These match the Procore as-built notification setup. Actions mail goes to `GMAIL
 
 #### `DELLSYSTEMMANAGER_CI_AUTOFIX`
 
-- **Description**: xAI API key used by the CI Autofix agent. The workflow exports this secret as `XAI_API_KEY` for the Grok CLI.
+- **Description**: API key used by the CI Autofix agent. The GitHub secret name is `DELLSYSTEMMANAGER_CI_AUTOFIX`.
 - **Required**: Yes for autofix to run; if missing, autofix skips the agent
 - **Used by**: CI Autofix
 
