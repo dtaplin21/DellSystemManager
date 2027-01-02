@@ -8,6 +8,8 @@ process.env.SUPABASE_URL = process.env.SUPABASE_URL || 'https://phase8-ci.exampl
 process.env.SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'phase8-anon-key';
 process.env.SUPABASE_KEY = process.env.SUPABASE_KEY || 'phase8-anon-key';
 
+const fs = require('fs');
+const path = require('path');
 const { Pool } = require('pg');
 const { startDisposablePostgres } = require('../phase7-access/helpers/disposable-postgres');
 
@@ -81,5 +83,44 @@ describe('Phase 8 empty database builds from repo migrations', () => {
         WHERE conname = 'panel_layouts_project_id_key'`
     );
     expect(unique.rowCount).toBe(1);
+  });
+
+  test('applyMigrations can replay after schema exists and tracking is empty', async () => {
+    const emptyUrl = cluster.databaseUrl.replace(/\/[^/]+$/, `/${dbName}`);
+    process.env.DATABASE_URL = emptyUrl;
+
+    const { applyMigrations, pool } = require('../../backend/db');
+    await applyMigrations();
+
+    const migrationFiles = fs
+      .readdirSync(path.join(__dirname, '../../backend/db/migrations'))
+      .filter(name => name.endsWith('.sql'));
+
+    await pool.query('DELETE FROM schema_migrations');
+    await applyMigrations();
+
+    const tables = await pool.query(
+      `SELECT table_name
+         FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_name = ANY($1::text[])
+        ORDER BY table_name`,
+      [CORE_TABLES]
+    );
+    expect(tables.rows.map(row => row.table_name).sort()).toEqual([...CORE_TABLES].sort());
+
+    const tracked = await pool.query(
+      `SELECT migration_name
+         FROM schema_migrations
+        WHERE success = true`
+    );
+    expect(tracked.rowCount).toBe(migrationFiles.length);
+
+    const sourceFk = await pool.query(
+      `SELECT 1
+         FROM pg_constraint
+        WHERE conname = 'fk_asbuilt_source_file'`
+    );
+    expect(sourceFk.rowCount).toBe(1);
   });
 });

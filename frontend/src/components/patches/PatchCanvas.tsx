@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { Patch } from '@/types/patch';
+import { Patch, getPatchVisualRadius } from '@/types/patch';
 
 interface PatchCanvasProps {
   patches: Patch[];
@@ -55,7 +55,7 @@ export default function PatchCanvas({ patches, onPatchClick, onPatchUpdate }: Pa
 
       const centerX = patch.x;
       const centerY = patch.y;
-      const radius = patch.radius;
+      const radius = getPatchVisualRadius();
 
       // Draw circle
       ctx.fillStyle = patch.fill || '#ef4444';
@@ -97,7 +97,7 @@ export default function PatchCanvas({ patches, onPatchClick, onPatchUpdate }: Pa
             const dx = x - patch.x;
             const dy = y - patch.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
-            return distance <= patch.radius;
+            return distance <= getPatchVisualRadius();
           });
 
           if (clickedPatch) {

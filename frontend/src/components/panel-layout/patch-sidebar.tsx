@@ -20,7 +20,7 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import { AsbuiltRecord, AsbuiltDomain } from '@/types/asbuilt';
-import { Patch } from '@/types/patch';
+import { Patch, getPatchReportedDiameter, getPatchReportedRadius } from '@/types/patch';
 import { useFormData } from '@/hooks/useFormData';
 
 interface PatchSidebarProps {
@@ -30,6 +30,7 @@ interface PatchSidebarProps {
   projectId: string;
   patch: Patch;
   onClose: () => void;
+  onUpdate?: (patchId: string, updates: Partial<Patch>) => Promise<void>;
 }
 
 interface DomainConfig {
@@ -47,7 +48,16 @@ const PatchSidebar: React.FC<PatchSidebarProps> = ({
   projectId,
   patch,
   onClose,
+  onUpdate,
 }) => {
+  const [diameter, setDiameter] = useState(getPatchReportedDiameter(patch).toFixed(2));
+  const [radius, setRadius] = useState(getPatchReportedRadius(patch).toFixed(2));
+  const [isSavingDimensions, setIsSavingDimensions] = useState(false);
+
+  useEffect(() => {
+    setDiameter(getPatchReportedDiameter(patch).toFixed(2));
+    setRadius(getPatchReportedRadius(patch).toFixed(2));
+  }, [patch]);
   // Fetch form data using the hook
   const { forms, isLoading, error, refresh } = useFormData({
     projectId,
@@ -211,6 +221,71 @@ const PatchSidebar: React.FC<PatchSidebarProps> = ({
                 <span className="font-medium text-gray-600">Date:</span>
                 <span className="text-gray-900">{patch.date}</span>
               </div>
+              <label className="block">
+                <span className="font-medium text-gray-600">Diameter (ft)</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={diameter}
+                  disabled={!onUpdate || isSavingDimensions}
+                  onChange={event => {
+                    const nextDiameter = event.target.value;
+                    const numeric = Number(nextDiameter);
+                    setDiameter(nextDiameter);
+                    if (Number.isFinite(numeric) && numeric > 0) {
+                      setRadius((numeric / 2).toFixed(2));
+                    }
+                  }}
+                  className="mt-1 w-full rounded border px-2 py-1"
+                />
+              </label>
+              <label className="block">
+                <span className="font-medium text-gray-600">Radius (ft)</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={radius}
+                  disabled={!onUpdate || isSavingDimensions}
+                  onChange={event => {
+                    const nextRadius = event.target.value;
+                    const numeric = Number(nextRadius);
+                    setRadius(nextRadius);
+                    if (Number.isFinite(numeric) && numeric > 0) {
+                      setDiameter((numeric * 2).toFixed(2));
+                    }
+                  }}
+                  className="mt-1 w-full rounded border px-2 py-1"
+                />
+              </label>
+              {onUpdate && (
+                <button
+                  type="button"
+                  className="w-full rounded bg-blue-600 px-3 py-2 text-white disabled:opacity-60"
+                  disabled={isSavingDimensions}
+                  onClick={async () => {
+                    const nextDiameter = Number(diameter);
+                    const nextRadius = Number(radius);
+                    if (
+                      !Number.isFinite(nextDiameter) ||
+                      nextDiameter <= 0 ||
+                      !Number.isFinite(nextRadius) ||
+                      nextRadius <= 0
+                    ) {
+                      return;
+                    }
+                    setIsSavingDimensions(true);
+                    try {
+                      await onUpdate(patch.id, { diameter: nextDiameter, radius: nextRadius });
+                    } finally {
+                      setIsSavingDimensions(false);
+                    }
+                  }}
+                >
+                  {isSavingDimensions ? 'Saving dimensions...' : 'Save dimensions'}
+                </button>
+              )}
               {patch.location && (
                 <div className="flex justify-between">
                   <span className="font-medium text-gray-600">Location:</span>

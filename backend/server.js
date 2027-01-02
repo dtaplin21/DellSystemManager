@@ -58,8 +58,11 @@ const defaultAllowedOrigins = [
 ];
 
 function resolveAllowedOrigins() {
+  const isolated = String(process.env.CORS_ISOLATED || '').trim() === '1';
+  const origins = new Set(
+    isolated ? ['http://localhost:3000', 'http://localhost:3001'] : defaultAllowedOrigins
+  );
   const configured = config.cors && config.cors.origin;
-  const origins = new Set(defaultAllowedOrigins);
   if (typeof configured === 'string' && configured.trim() && configured.trim() !== '*') {
     configured.split(',').forEach(value => {
       const origin = value.trim();
@@ -87,7 +90,13 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'x-vercel-protection-bypass',
+      'x-vercel-set-bypass-cookie',
+    ],
   })
 );
 

@@ -44,3 +44,27 @@ jobs:
         run: |
           node scripts/keep-alive-ping.js
 
+  ping-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping staging backend and AI
+        env:
+          STAGING_BACKEND_URL: ${{ secrets.PLAYWRIGHT_BACKEND_URL || secrets.STAGING_BACKEND_URL }}
+          STAGING_AI_URL: ${{ secrets.PLAYWRIGHT_AI_SERVICE_URL || secrets.STAGING_AI_SERVICE_URL }}
+        run: |
+          if [ -z "$STAGING_BACKEND_URL" ] || [ -z "$STAGING_AI_URL" ]; then
+            echo "Staging URLs are not configured; skipping staging keep-alive."
+            exit 0
+          fi
+          for CANDIDATE in "$STAGING_BACKEND_URL" "$STAGING_AI_URL"; do
+            case "$CANDIDATE" in
+              *dellsystemmanager.vercel.app*|*geosyntec-backend-ugea.onrender.com*|*geosyntec-backend.onrender.com*)
+                echo "Staging keep-alive refused the production host: $CANDIDATE"
+                exit 0
+                ;;
+            esac
+          done
+          curl -f --max-time 90 "${STAGING_BACKEND_URL%/}/health" || echo "Staging backend ping failed"
+          curl -f --max-time 90 "${STAGING_AI_URL%/}/health" || echo "Staging AI ping failed"
+

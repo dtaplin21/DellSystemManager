@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useMemo } from 'react';
 import { Panel } from '@/types/panel';
-import { Patch } from '@/types/patch';
+import { Patch, getPatchVisualRadius } from '@/types/patch';
 import { DestructiveTest } from '@/types/destructiveTest';
 import { logTelemetry } from '@/lib/telemetry';
 
@@ -284,7 +284,7 @@ export function useUnifiedMouseInteraction({
         const dy = worldPos.y - patch.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
-        if (distance <= patch.radius) {
+        if (distance <= getPatchVisualRadius()) {
           return patch;
         }
       }
@@ -574,7 +574,7 @@ export function useUnifiedMouseInteraction({
       drawY = currentState.dragCurrentY;
     }
 
-    const radius = patch.radius;
+    const radius = getPatchVisualRadius();
     const rotation = ((patch.rotation ?? 0) * Math.PI) / 180;
 
     // Patch colors - red to distinguish from panels

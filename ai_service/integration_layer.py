@@ -41,13 +41,17 @@ class AIServiceIntegration:
                 # Create Redis client first
                 import redis
                 try:
-                    redis_client = redis.Redis(
-                        host=self.redis_host,
-                        port=self.redis_port,
-                        decode_responses=True,
-                        socket_connect_timeout=5,
-                        socket_timeout=5
-                    )
+                    redis_kwargs = {
+                        'host': self.redis_host,
+                        'port': self.redis_port,
+                        'decode_responses': True,
+                        'socket_connect_timeout': 5,
+                        'socket_timeout': 5,
+                    }
+                    redis_password = os.getenv('REDIS_PASSWORD')
+                    if redis_password:
+                        redis_kwargs['password'] = redis_password
+                    redis_client = redis.Redis(**redis_kwargs)
                     # Test connection
                     redis_client.ping()
                     logger.info(f"✅ Redis connected to {self.redis_host}:{self.redis_port}")

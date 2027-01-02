@@ -1,75 +1,110 @@
-'use client'
+'use client';
 
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { PATCH_CONFIG } from '@/types/patch'
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { PATCH_CONFIG } from '@/types/patch';
 
 interface CreatePatchModalProps {
-  onClose: () => void
+  onClose: () => void;
   onCreatePatch: (patch: {
-    patchNumber: string
-    date: string
-    location: string
-    notes: string
-    x: number
-    y: number
-  }) => void
+    patchNumber: string;
+    date: string;
+    location: string;
+    notes: string;
+    x: number;
+    y: number;
+    radius: number;
+    diameter: number;
+  }) => void;
 }
 
-export default function CreatePatchModal({
-  onClose,
-  onCreatePatch
-}: CreatePatchModalProps) {
+export default function CreatePatchModal({ onClose, onCreatePatch }: CreatePatchModalProps) {
   const [patchData, setPatchData] = useState({
     patchNumber: '',
     date: new Date().toISOString().slice(0, 10),
     location: '',
     notes: '',
+    diameter: PATCH_CONFIG.DIAMETER.toFixed(2),
+    radius: PATCH_CONFIG.RADIUS.toFixed(2),
     x: 100,
-    y: 100
-  })
+    y: 100,
+  });
 
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   const validate = () => {
-    const newErrors: Record<string, string> = {}
-    
+    const newErrors: Record<string, string> = {};
+    const diameter = Number(patchData.diameter);
+    const radius = Number(patchData.radius);
+
     if (!patchData.patchNumber) {
-      newErrors.patchNumber = 'Patch number is required'
+      newErrors.patchNumber = 'Patch number is required';
+    }
+    if (!Number.isFinite(diameter) || diameter <= 0) {
+      newErrors.diameter = 'Enter a diameter greater than 0';
+    }
+    if (!Number.isFinite(radius) || radius <= 0) {
+      newErrors.radius = 'Enter a radius greater than 0';
     }
 
-    setErrors(newErrors)
-    return Object.keys(newErrors).length === 0
-  }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target
-    
+    const { name, value } = e.target;
+
+    if (name === 'diameter') {
+      const diameter = Number(value);
+      setPatchData({
+        ...patchData,
+        diameter: value,
+        radius:
+          Number.isFinite(diameter) && diameter > 0 ? (diameter / 2).toFixed(2) : patchData.radius,
+      });
+      return;
+    }
+
+    if (name === 'radius') {
+      const radius = Number(value);
+      setPatchData({
+        ...patchData,
+        radius: value,
+        diameter:
+          Number.isFinite(radius) && radius > 0 ? (radius * 2).toFixed(2) : patchData.diameter,
+      });
+      return;
+    }
+
     setPatchData({
       ...patchData,
-      [name]: value
-    })
-  }
+      [name]: value,
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    
+    e.preventDefault();
+
     if (validate()) {
       onCreatePatch({
-        ...patchData
-      })
+        patchNumber: patchData.patchNumber,
+        date: patchData.date,
+        location: patchData.location,
+        notes: patchData.notes,
+        x: patchData.x,
+        y: patchData.y,
+        diameter: Number(patchData.diameter),
+        radius: Number(patchData.radius),
+      });
     }
-  }
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-2xl font-bold">Add New Patch</h2>
-          <button
-            onClick={onClose}
-            className="text-gray-500 hover:text-gray-700"
-          >
+          <button onClick={onClose} className="text-gray-500 hover:text-gray-700">
             &times;
           </button>
         </div>
@@ -86,7 +121,7 @@ export default function CreatePatchModal({
                 className="w-full p-2 border rounded"
               />
             </div>
-            
+
             <div>
               <label className="block mb-1">
                 Patch Number *
@@ -103,19 +138,49 @@ export default function CreatePatchModal({
                 placeholder="e.g. PATCH-01"
               />
             </div>
-            
+
             <div>
-              <label className="block mb-1">Patch Dimensions</label>
-              <div className="bg-gray-50 p-3 rounded border">
-                <div className="text-sm text-gray-600">
-                  <div>Diameter: {PATCH_CONFIG.DIAMETER.toFixed(2)} ft</div>
-                  <div>Radius: {PATCH_CONFIG.RADIUS.toFixed(2)} ft</div>
-                  <div className="text-xs mt-1">Fixed size for 30 patches on 400ft panel</div>
-                </div>
-              </div>
+              <label className="block mb-1">
+                Diameter (ft)
+                {errors.diameter && (
+                  <span className="text-red-500 ml-1 text-sm">{errors.diameter}</span>
+                )}
+              </label>
+              <input
+                type="number"
+                name="diameter"
+                min="0.01"
+                step="0.01"
+                value={patchData.diameter}
+                onChange={handleChange}
+                className={`w-full p-2 border rounded ${errors.diameter ? 'border-red-500' : ''}`}
+              />
+            </div>
+
+            <div>
+              <label className="block mb-1">
+                Radius (ft)
+                {errors.radius && (
+                  <span className="text-red-500 ml-1 text-sm">{errors.radius}</span>
+                )}
+              </label>
+              <input
+                type="number"
+                name="radius"
+                min="0.01"
+                step="0.01"
+                value={patchData.radius}
+                onChange={handleChange}
+                className={`w-full p-2 border rounded ${errors.radius ? 'border-red-500' : ''}`}
+              />
             </div>
           </div>
-          
+
+          <p className="text-xs text-gray-500 mb-4">
+            These dimensions are saved with the patch details. Every patch is drawn at the same size
+            on the layout.
+          </p>
+
           <div className="mb-4">
             <label className="block mb-1">Patch Location / Comment</label>
             <textarea
@@ -144,13 +209,10 @@ export default function CreatePatchModal({
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit">
-              Create Patch
-            </Button>
+            <Button type="submit">Create Patch</Button>
           </div>
         </form>
       </div>
     </div>
-  )
+  );
 }
-

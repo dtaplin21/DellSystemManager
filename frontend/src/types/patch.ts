@@ -5,7 +5,8 @@ export interface Patch {
   id: string;
   x: number; // World units (feet) - real measurements
   y: number; // World units (feet) - real measurements
-  radius: number; // World units (feet) - for circle
+  radius: number; // Recorded radius in feet. Layout drawing uses PATCH_CONFIG.RADIUS.
+  diameter?: number; // Recorded diameter in feet, for display only
   rotation: number; // Rotation in degrees
   isValid: boolean;
   patchNumber: string; // NOT panelNumber - always use patchNumber
@@ -24,11 +25,32 @@ export interface Patch {
   panelId?: string; // Link to panel if patch is associated with a panel
 }
 
-// Patch dimensions - 3ft x 3ft patches
+// Default recorded dimensions, and the fixed size used to draw every patch
 export const PATCH_CONFIG = {
   DIAMETER: 3, // 3 feet diameter
   RADIUS: 1.5, // 1.5 feet radius
 } as const;
+
+export function getPatchVisualRadius(): number {
+  return PATCH_CONFIG.RADIUS;
+}
+
+export function getPatchReportedRadius(patch: Pick<Patch, 'radius' | 'diameter'>): number {
+  if (typeof patch.radius === 'number' && patch.radius > 0) {
+    return patch.radius;
+  }
+  if (typeof patch.diameter === 'number' && patch.diameter > 0) {
+    return patch.diameter / 2;
+  }
+  return PATCH_CONFIG.RADIUS;
+}
+
+export function getPatchReportedDiameter(patch: Pick<Patch, 'radius' | 'diameter'>): number {
+  if (typeof patch.diameter === 'number' && patch.diameter > 0) {
+    return patch.diameter;
+  }
+  return getPatchReportedRadius(patch) * 2;
+}
 
 // Utility function to create a patch with correct dimensions
 export function createPatch(id: string, x: number, y: number, patchNumber?: string): Patch {
@@ -37,6 +59,7 @@ export function createPatch(id: string, x: number, y: number, patchNumber?: stri
     x,
     y,
     radius: PATCH_CONFIG.RADIUS,
+    diameter: PATCH_CONFIG.DIAMETER,
     rotation: 0,
     isValid: true,
     patchNumber: patchNumber || `PATCH-${id.slice(0, 8)}`,
@@ -69,4 +92,3 @@ export interface PatchLayout {
   createdAt?: string;
   updatedAt?: string;
 }
-

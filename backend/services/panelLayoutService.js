@@ -1013,13 +1013,16 @@ class PanelLayoutService {
             }
           }
 
-          // Use radius from patchData if provided, otherwise default to 1.5 feet (3ft diameter)
-          const PATCH_RADIUS = patchData.radius !== undefined ? patchData.radius : 1.5;
+          // Recorded dimensions are informational. The layout always draws the default patch size.
+          const PATCH_RADIUS = patchData.radius !== undefined ? Number(patchData.radius) : 1.5;
+          const PATCH_DIAMETER =
+            patchData.diameter !== undefined ? Number(patchData.diameter) : PATCH_RADIUS * 2;
           const newPatch = {
             id: uuidv4(),
             x: patchData.x || currentPatches.length * 50 + 100,
             y: patchData.y || Math.floor(currentPatches.length / 5) * 50 + 100,
             radius: PATCH_RADIUS,
+            diameter: PATCH_DIAMETER,
             rotation: patchData.rotation || 0,
             isValid: true,
             patchNumber: patchData.patchNumber || `PATCH-${currentPatches.length + 1}`,

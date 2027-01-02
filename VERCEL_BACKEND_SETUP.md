@@ -1,6 +1,7 @@
 # Vercel Frontend → Render Backend Connection
 
 ## Problem
+
 The frontend deployed on Vercel needs to connect to the Node.js backend deployed on Render.
 
 ## Solution: Set `NEXT_PUBLIC_BACKEND_URL` in Vercel
@@ -19,7 +20,7 @@ The frontend deployed on Vercel needs to connect to the Node.js backend deployed
    - Click **Add New**
    - **Name**: `NEXT_PUBLIC_BACKEND_URL`
    - **Value**: `https://geosyntec-backend-ugea.onrender.com`
-   - **Environment**: Select all (Production, Preview, Development)
+   - **Environment**: Production only. Preview and Development must not reuse the production API URL. Staging uses the separate `geosynth-qc-staging` project.
    - Click **Save**
 
 4. **Redeploy**
@@ -74,4 +75,3 @@ If the frontend still can't connect:
    - Open DevTools → Network tab
    - Look for failed requests to the backend
    - Check error messages (CORS, 404, 500, etc.)
-

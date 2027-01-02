@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Patch } from '@/types/patch';
+import { Patch, getPatchReportedDiameter, getPatchReportedRadius } from '@/types/patch';
 import { useFormData } from '@/hooks/useFormData';
 import { useCanvasState } from '@/contexts/PanelContext';
 
@@ -21,21 +21,31 @@ interface PatchMiniSidebarContentProps {
   projectId: string;
   onClose: () => void;
   onDelete: () => Promise<void>;
+  onUpdate?: (patchId: string, updates: Partial<Patch>) => Promise<void>;
 }
 
 export function PatchMiniSidebarContent({
   patch,
   projectId,
   onClose,
-  onDelete
+  onDelete,
+  onUpdate,
 }: PatchMiniSidebarContentProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [diameter, setDiameter] = useState(getPatchReportedDiameter(patch).toFixed(2));
+  const [radius, setRadius] = useState(getPatchReportedRadius(patch).toFixed(2));
+  const [isSavingDimensions, setIsSavingDimensions] = useState(false);
+
+  useEffect(() => {
+    setDiameter(getPatchReportedDiameter(patch).toFixed(2));
+    setRadius(getPatchReportedRadius(patch).toFixed(2));
+  }, [patch]);
 
   const { forms, isLoading } = useFormData({
     projectId,
     asbuiltRecordId: patch.asbuiltRecordId,
-    panelId: patch.panelId
+    panelId: patch.panelId,
   });
 
   const { canvas, dispatchCanvas } = useCanvasState();
@@ -60,28 +70,31 @@ export function PatchMiniSidebarContent({
 
   // Extract panel numbers from ONLY the directly linked form (asbuiltRecordId)
   const panelNumbers = new Set<string>();
-  
+
   // Only get panel numbers from the form that created this patch
   if (primaryForm && primaryForm.id === patch.asbuiltRecordId) {
     const primaryFormData = primaryForm.mappedData || (primaryForm as any)?.mapped_data || {};
     const primaryRawData = (primaryForm as any)?.raw_data || {};
     const combinedFormData = { ...primaryRawData, ...primaryFormData };
-    
+
     // Check both panelNumber (singular) and panelNumbers (plural/comma-separated)
     const panelNumber = getFieldValue(combinedFormData, 'panelNumber', 'panel_number');
     const panelNumbersStr = getFieldValue(combinedFormData, 'panelNumbers', 'panel_numbers');
-    
+
     if (panelNumber) {
       panelNumbers.add(String(panelNumber));
     }
-    
+
     if (panelNumbersStr) {
       // Handle comma-separated panel numbers
-      const numbers = String(panelNumbersStr).split(',').map(n => n.trim()).filter(Boolean);
+      const numbers = String(panelNumbersStr)
+        .split(',')
+        .map(n => n.trim())
+        .filter(Boolean);
       numbers.forEach(n => panelNumbers.add(n));
     }
   }
-  
+
   const panelNumbersArray = Array.from(panelNumbers);
 
   // Handle delete button click - open confirmation dialog
@@ -109,16 +122,11 @@ export function PatchMiniSidebarContent({
         <h3 className="font-semibold text-gray-900 text-lg">
           Patch {patch.patchNumber || patch.id.slice(0, 8)}
         </h3>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onClose}
-          className="h-6 w-6 p-0"
-        >
+        <Button variant="ghost" size="sm" onClick={onClose} className="h-6 w-6 p-0">
           <X className="h-4 w-4" />
         </Button>
       </div>
-      
+
       <div className="space-y-3 text-sm">
         {/* Basic Info */}
         <div className="grid grid-cols-2 gap-2">
@@ -132,6 +140,75 @@ export function PatchMiniSidebarContent({
           </div>
         </div>
 
+        <div className="grid grid-cols-2 gap-2">
+          <label className="bg-gray-50 p-2 rounded">
+            <div className="text-gray-500 text-xs">Diameter (ft)</div>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={diameter}
+              disabled={!onUpdate || isSavingDimensions}
+              onChange={event => {
+                const nextDiameter = event.target.value;
+                const numeric = Number(nextDiameter);
+                setDiameter(nextDiameter);
+                if (Number.isFinite(numeric) && numeric > 0) {
+                  setRadius((numeric / 2).toFixed(2));
+                }
+              }}
+              className="mt-1 w-full rounded border px-2 py-1 font-medium"
+            />
+          </label>
+          <label className="bg-gray-50 p-2 rounded">
+            <div className="text-gray-500 text-xs">Radius (ft)</div>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={radius}
+              disabled={!onUpdate || isSavingDimensions}
+              onChange={event => {
+                const nextRadius = event.target.value;
+                const numeric = Number(nextRadius);
+                setRadius(nextRadius);
+                if (Number.isFinite(numeric) && numeric > 0) {
+                  setDiameter((numeric * 2).toFixed(2));
+                }
+              }}
+              className="mt-1 w-full rounded border px-2 py-1 font-medium"
+            />
+          </label>
+        </div>
+        {onUpdate && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full"
+            disabled={isSavingDimensions}
+            onClick={async () => {
+              const nextDiameter = Number(diameter);
+              const nextRadius = Number(radius);
+              if (
+                !Number.isFinite(nextDiameter) ||
+                nextDiameter <= 0 ||
+                !Number.isFinite(nextRadius) ||
+                nextRadius <= 0
+              ) {
+                return;
+              }
+              setIsSavingDimensions(true);
+              try {
+                await onUpdate(patch.id, { diameter: nextDiameter, radius: nextRadius });
+              } finally {
+                setIsSavingDimensions(false);
+              }
+            }}
+          >
+            {isSavingDimensions ? 'Saving dimensions...' : 'Save dimensions'}
+          </Button>
+        )}
+
         {/* Location */}
         {patch.location && (
           <div className="bg-gray-50 p-2 rounded">
@@ -143,8 +220,10 @@ export function PatchMiniSidebarContent({
         {/* Form Information */}
         {primaryForm && (
           <div className="space-y-2">
-            <div className="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-2">Form Information</div>
-            
+            <div className="text-gray-500 text-xs font-semibold uppercase tracking-wide mb-2">
+              Form Information
+            </div>
+
             {/* Repair ID - Show for repair forms */}
             {getFieldValue(formData, 'repairId', 'repair_id') && (
               <div className="bg-gray-50 p-2 rounded">
@@ -154,15 +233,15 @@ export function PatchMiniSidebarContent({
                 </div>
               </div>
             )}
-            
+
             {/* Welder/Operator */}
-            {(getFieldValue(formData, 'operatorInitials', 'operator_initials') || 
+            {(getFieldValue(formData, 'operatorInitials', 'operator_initials') ||
               getFieldValue(formData, 'seamerInitials', 'seamer_initials')) && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Welder/Operator</div>
                 <div className="font-medium">
-                  {getFieldValue(formData, 'operatorInitials', 'operator_initials') || 
-                   getFieldValue(formData, 'seamerInitials', 'seamer_initials')}
+                  {getFieldValue(formData, 'operatorInitials', 'operator_initials') ||
+                    getFieldValue(formData, 'seamerInitials', 'seamer_initials')}
                 </div>
               </div>
             )}
@@ -179,11 +258,11 @@ export function PatchMiniSidebarContent({
             {getFieldValue(formData, 'vboxPassFail', 'vbox_pass_fail') && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">VBox Result</div>
-                <Badge 
+                <Badge
                   className={
-                    getFieldValue(formData, 'vboxPassFail', 'vbox_pass_fail') === 'Pass' || 
+                    getFieldValue(formData, 'vboxPassFail', 'vbox_pass_fail') === 'Pass' ||
                     getFieldValue(formData, 'vboxPassFail', 'vbox_pass_fail') === 'pass'
-                      ? 'bg-green-100 text-green-800' 
+                      ? 'bg-green-100 text-green-800'
                       : 'bg-red-100 text-red-800'
                   }
                 >
@@ -203,39 +282,52 @@ export function PatchMiniSidebarContent({
             )}
 
             {/* Location Description - Show structured fields if available, otherwise show text */}
-            {(getFieldValue(formData, 'placementType', 'placement_type') || 
-              getFieldValue(formData, 'locationDistance', 'location_distance') || 
+            {(getFieldValue(formData, 'placementType', 'placement_type') ||
+              getFieldValue(formData, 'locationDistance', 'location_distance') ||
               getFieldValue(formData, 'locationDirection', 'location_direction') ||
               getFieldValue(formData, 'locationDescription', 'location_description')) && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Location Description</div>
-                {getFieldValue(formData, 'placementType', 'placement_type') || 
-                 getFieldValue(formData, 'locationDistance', 'location_distance') || 
-                 getFieldValue(formData, 'locationDirection', 'location_direction') ? (
+                {getFieldValue(formData, 'placementType', 'placement_type') ||
+                getFieldValue(formData, 'locationDistance', 'location_distance') ||
+                getFieldValue(formData, 'locationDirection', 'location_direction') ? (
                   // Show structured location fields
                   <div className="font-medium text-xs space-y-1">
                     {getFieldValue(formData, 'placementType', 'placement_type') && (
                       <div>
                         <span className="text-gray-500">Placement: </span>
-                        {getFieldValue(formData, 'placementType', 'placement_type') === 'single_panel' || 
-                         getFieldValue(formData, 'placementType', 'placement_type') === 'Single Panel' 
-                          ? 'Single Panel' 
-                          : getFieldValue(formData, 'placementType', 'placement_type') === 'seam' || 
-                            getFieldValue(formData, 'placementType', 'placement_type') === 'Seam Between Panels'
-                          ? 'Seam Between Panels'
-                          : getFieldValue(formData, 'placementType', 'placement_type')}
+                        {getFieldValue(formData, 'placementType', 'placement_type') ===
+                          'single_panel' ||
+                        getFieldValue(formData, 'placementType', 'placement_type') ===
+                          'Single Panel'
+                          ? 'Single Panel'
+                          : getFieldValue(formData, 'placementType', 'placement_type') === 'seam' ||
+                              getFieldValue(formData, 'placementType', 'placement_type') ===
+                                'Seam Between Panels'
+                            ? 'Seam Between Panels'
+                            : getFieldValue(formData, 'placementType', 'placement_type')}
                       </div>
                     )}
-                    {getFieldValue(formData, 'locationDistance', 'location_distance') && 
-                     getFieldValue(formData, 'locationDirection', 'location_direction') && (
-                      <div>
-                        <span className="text-gray-500">Position: </span>
-                        {Math.round(Number(getFieldValue(formData, 'locationDistance', 'location_distance')))} feet{' '}
-                        {String(getFieldValue(formData, 'locationDirection', 'location_direction'))
-                          .charAt(0).toUpperCase() + 
-                         String(getFieldValue(formData, 'locationDirection', 'location_direction')).slice(1).toLowerCase()}
-                      </div>
-                    )}
+                    {getFieldValue(formData, 'locationDistance', 'location_distance') &&
+                      getFieldValue(formData, 'locationDirection', 'location_direction') && (
+                        <div>
+                          <span className="text-gray-500">Position: </span>
+                          {Math.round(
+                            Number(getFieldValue(formData, 'locationDistance', 'location_distance'))
+                          )}{' '}
+                          feet{' '}
+                          {String(
+                            getFieldValue(formData, 'locationDirection', 'location_direction')
+                          )
+                            .charAt(0)
+                            .toUpperCase() +
+                            String(
+                              getFieldValue(formData, 'locationDirection', 'location_direction')
+                            )
+                              .slice(1)
+                              .toLowerCase()}
+                        </div>
+                      )}
                     {getFieldValue(formData, 'locationDescription', 'location_description') && (
                       <div className="text-gray-400 text-xs mt-1 italic">
                         {getFieldValue(formData, 'locationDescription', 'location_description')}
@@ -260,7 +352,7 @@ export function PatchMiniSidebarContent({
                 </div>
               </div>
             )}
-            
+
             {getFieldValue(formData, 'barrelTemp', 'barrel_temp') && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Barrel Temp</div>
@@ -269,7 +361,7 @@ export function PatchMiniSidebarContent({
                 </div>
               </div>
             )}
-            
+
             {getFieldValue(formData, 'preheatTemp', 'preheat_temp') && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Preheat Temp</div>
@@ -278,7 +370,7 @@ export function PatchMiniSidebarContent({
                 </div>
               </div>
             )}
-            
+
             {getFieldValue(formData, 'ambientTemp', 'ambient_temp') && (
               <div className="bg-gray-50 p-2 rounded">
                 <div className="text-gray-500 text-xs mb-1">Ambient Temp</div>
@@ -294,9 +386,7 @@ export function PatchMiniSidebarContent({
         <div className="bg-gray-50 p-2 rounded">
           <div className="text-gray-500 text-xs mb-1">Panel Number(s)</div>
           <div className="font-medium">
-            {panelNumbersArray.length > 0 
-              ? panelNumbersArray.join(', ') 
-              : 'N/A'}
+            {panelNumbersArray.length > 0 ? panelNumbersArray.join(', ') : 'N/A'}
           </div>
         </div>
 
@@ -320,19 +410,19 @@ export function PatchMiniSidebarContent({
                   // Center view on this patch
                   const centerX = patch.x;
                   const centerY = patch.y;
-                  dispatchCanvas({ 
-                    type: 'SET_WORLD_OFFSET', 
-                    payload: { 
-                      x: -centerX * canvas.worldScale + window.innerWidth / 2, 
-                      y: -centerY * canvas.worldScale + window.innerHeight / 2 
-                    } 
+                  dispatchCanvas({
+                    type: 'SET_WORLD_OFFSET',
+                    payload: {
+                      x: -centerX * canvas.worldScale + window.innerWidth / 2,
+                      y: -centerY * canvas.worldScale + window.innerHeight / 2,
+                    },
                   });
                 }}
               >
                 Center View
               </Button>
             </div>
-            
+
             <Button
               variant="default"
               size="sm"
@@ -351,7 +441,9 @@ export function PatchMiniSidebarContent({
           <DialogHeader>
             <DialogTitle>Delete Patch</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete Patch <strong>{patch.patchNumber || patch.id.slice(0, 8)}</strong>? This action cannot be undone.
+              Are you sure you want to delete Patch{' '}
+              <strong>{patch.patchNumber || patch.id.slice(0, 8)}</strong>? This action cannot be
+              undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -376,4 +468,3 @@ export function PatchMiniSidebarContent({
     </>
   );
 }
-

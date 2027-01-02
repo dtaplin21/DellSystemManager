@@ -539,6 +539,19 @@ export function FullscreenLayout({
               patch={fullscreen.selectedPatch}
               projectId={projectId}
               onClose={() => dispatchFullscreen({ type: 'SET_SELECTED_PATCH', payload: null })}
+              onUpdate={
+                onPatchUpdate
+                  ? async (patchId, updates) => {
+                      await onPatchUpdate(patchId, updates);
+                      if (fullscreen.selectedPatch?.id === patchId) {
+                        dispatchFullscreen({
+                          type: 'SET_SELECTED_PATCH',
+                          payload: { ...fullscreen.selectedPatch, ...updates },
+                        });
+                      }
+                    }
+                  : undefined
+              }
               onDelete={async () => {
                 if (onPatchDelete) {
                   await onPatchDelete(fullscreen.selectedPatch!.id);
@@ -640,7 +653,8 @@ export function FullscreenLayout({
             try {
               await onAddPatch({
                 ...patchData,
-                radius: PATCH_CONFIG.RADIUS,
+                radius: patchData.radius || PATCH_CONFIG.RADIUS,
+                diameter: patchData.diameter || PATCH_CONFIG.DIAMETER,
                 rotation: 0,
                 isValid: true,
                 fill: '#ef4444',
