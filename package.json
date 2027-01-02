@@ -25,6 +25,12 @@
     "dev": "nodemon --exec node backend/server.js",
     "start": "node backend/server.js",
     "migrate": "ts-node backend/scripts/migrate.js",
+    "db:baseline:validate": "node scripts/validate-supabase-baseline.js && node scripts/validate-supabase-baseline-auth.js && node scripts/validate-backend-schema-compat.js",
+    "db:migrate": "node scripts/apply-supabase-migrations.js",
+    "db:seed:staging": "node scripts/seed-staging-qc-data.js",
+    "supabase": "supabase",
+    "supabase:branches": "supabase branches list",
+    "supabase:staging-branch": "bash scripts/setup-supabase-staging-branch.sh",
     "build": "cd frontend && npm run build",
     "build:frontend": "cd frontend && npm run build",
     "build:backend": "echo 'Backend does not require a build step'",
@@ -121,6 +127,7 @@
     "nodemon": "^3.1.10",
     "postcss": "^8.5.4",
     "prettier": "^3.3.3",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4.1.8"
   }
 }
