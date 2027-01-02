@@ -14,34 +14,45 @@ if (fs.existsSync(playwrightEnvPath)) {
   loadEnv({ path: playwrightEnvPath });
 }
 
-const PRODUCTION_HOSTS = ['dellsystemmanager.vercel.app'];
+const PRODUCTION_MARKERS = [
+  'dellsystemmanager.vercel.app',
+  'geosyntec-backend-ugea.onrender.com',
+  'geosyntec-backend.onrender.com',
+  'chfdozvsvltdmglcuoqf',
+];
 const LOCAL_BASE_URL = 'http://localhost:3000';
 const configuredBaseURL =
   process.env.PLAYWRIGHT_TEST_BASE_URL || process.env.STAGING_BASE_URL || '';
 
 function isProductionUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname;
-    return PRODUCTION_HOSTS.includes(host);
-  } catch {
-    return PRODUCTION_HOSTS.some(host => url.includes(host));
-  }
+  const lowered = url.toLowerCase();
+  return PRODUCTION_MARKERS.some(marker => lowered.includes(marker));
 }
 
 if (configuredBaseURL && isProductionUrl(configuredBaseURL)) {
   throw new Error(
-    'Playwright refused the production host. Set PLAYWRIGHT_TEST_BASE_URL to the staging site.'
-  );
-}
-
-if (process.env.CI && !configuredBaseURL) {
-  throw new Error(
-    'CI browser tests require PLAYWRIGHT_TEST_BASE_URL or STAGING_BASE_URL pointing at staging, not production.'
+    'Playwright refused the production host. Point PLAYWRIGHT_TEST_BASE_URL at localhost or staging.'
   );
 }
 
 const baseURL = configuredBaseURL || LOCAL_BASE_URL;
 const useLocalWebServer = baseURL.includes('localhost') || baseURL.includes('127.0.0.1');
+const skipWebServer = process.env.PLAYWRIGHT_SKIP_WEBSERVER === '1';
+const configuredSupabaseUrls = [
+  process.env.PLAYWRIGHT_SUPABASE_URL,
+  process.env.STAGING_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.SUPABASE_URL,
+  process.env.DATABASE_URL,
+].filter((value): value is string => Boolean(value && value.trim()));
+
+for (const candidate of configuredSupabaseUrls) {
+  if (isProductionUrl(candidate)) {
+    throw new Error(
+      'Playwright refused the production Supabase host. Point Auth and database URLs at localhost or the staging branch.'
+    );
+  }
+}
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -64,6 +75,12 @@ export default defineConfig({
   use: {
     // Base URL for all tests
     baseURL,
+    extraHTTPHeaders: process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+      ? {
+          'x-vercel-protection-bypass': process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+          'x-vercel-set-bypass-cookie': 'true',
+        }
+      : undefined,
 
     // Trace and debugging
     trace: 'on-first-retry',
@@ -94,14 +111,14 @@ export default defineConfig({
     // },
   ],
 
-  // Web server configuration
-  ...(useLocalWebServer
+  // Web server configuration. CI boots the stack in the workflow, matching Procore.
+  ...(useLocalWebServer && !skipWebServer
     ? {
         webServer: {
           command: 'npm run dev:all',
           url: 'http://localhost:3000',
           reuseExistingServer: !process.env.CI,
-          timeout: 120 * 1000,
+          timeout: 180 * 1000,
           stdout: 'ignore',
           stderr: 'pipe',
         },

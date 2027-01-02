@@ -100,6 +100,11 @@ Thumbs.db
 *.sqlite3
 dump.rdb
 
+# Supabase local CLI state and uncommitted branch credentials
+supabase/.temp/
+supabase/.branches/
+.env.staging.branch
+
 # Uploads and temporary files
 uploads/
 temp/

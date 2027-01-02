@@ -26,12 +26,14 @@ tests/
 ### Prerequisites
 
 1. Install Playwright:
+
 ```bash
 npm install -D @playwright/test
 npx playwright install
 ```
 
 2. Start your development servers:
+
 ```bash
 npm run dev:all
 ```
@@ -178,9 +180,12 @@ await AuthHelpers.login(page, testUsers.admin.email, testUsers.admin.password);
 ## CI/CD Integration
 
 Tests run automatically on:
-- Pull requests to `main` or `develop` branches
-- Pushes to `main` or `develop` branches
+
+- Pull requests to `main`, `develop`, or `staging` branches
+- Pushes to `main`, `develop`, or `staging` branches
 - Manual workflow dispatch
+
+CI boots the stack on the GitHub runner and runs Playwright against `http://localhost:3000`. Production hosts stay refused. Staging URL secrets are not required for this merge gate.
 
 See `.github/workflows/e2e-tests.yml` for the CI/CD configuration.
 
@@ -188,4 +193,3 @@ See `.github/workflows/e2e-tests.yml` for the CI/CD configuration.
 
 - **Test Planning**: See `docs/qa/test-planning.md` for test case design and planning process
 - **Defect Tracking**: See `docs/qa/defect-tracking.md` for defect reporting and tracking workflow
-

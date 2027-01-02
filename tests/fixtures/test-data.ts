@@ -5,14 +5,12 @@
 const LOCAL_DEFAULT_BASE_URL = 'http://localhost:3000';
 const configuredBaseUrl =
   process.env.PLAYWRIGHT_TEST_BASE_URL || process.env.STAGING_BASE_URL || '';
-if (configuredBaseUrl.includes('dellsystemmanager.vercel.app')) {
+if (
+  configuredBaseUrl.includes('dellsystemmanager.vercel.app') ||
+  configuredBaseUrl.includes('chfdozvsvltdmglcuoqf')
+) {
   throw new Error(
-    'E2E tests refused the production host. Set PLAYWRIGHT_TEST_BASE_URL to the staging site.'
-  );
-}
-if (process.env.CI && !configuredBaseUrl) {
-  throw new Error(
-    'CI E2E tests require PLAYWRIGHT_TEST_BASE_URL or STAGING_BASE_URL pointing at staging.'
+    'E2E tests refused the production host. Point PLAYWRIGHT_TEST_BASE_URL at localhost or staging.'
   );
 }
 const baseUrlForTests = configuredBaseUrl || LOCAL_DEFAULT_BASE_URL;

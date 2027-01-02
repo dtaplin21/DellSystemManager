@@ -1,8 +1,9 @@
 # Service URLs Configuration
 
-## ✅ Correct Service URLs
+## ✅ Production Service URLs
 
 ### Backend Service (Node.js/Express)
+
 - **URL**: `https://geosyntec-backend-ugea.onrender.com`
 - **Purpose**: Main API server handling:
   - Authentication & authorization
@@ -14,6 +15,7 @@
   - Orchestrates AI service requests
 
 ### AI Service (Python/Flask)
+
 - **URL**: `https://geosyntec-backend.onrender.com`
 - **Purpose**: AI/ML processing service handling:
   - AI chat conversations
@@ -26,6 +28,7 @@
 ## 📝 Environment Variables
 
 ### Vercel (Frontend)
+
 Set these in Vercel Dashboard → Settings → Environment Variables:
 
 ```bash
@@ -34,6 +37,7 @@ NEXT_PUBLIC_AI_SERVICE_URL=https://geosyntec-backend.onrender.com
 ```
 
 ### Render (Backend Service)
+
 Set this in Render Dashboard → Backend Service → Environment Variables:
 
 ```bash
@@ -41,14 +45,16 @@ AI_SERVICE_URL=https://geosyntec-backend.onrender.com
 ```
 
 ### Render (AI Service)
+
 No special configuration needed - this is the service itself.
 
 ## 🔧 Files Updated
 
 ### ✅ Fixed Files
+
 1. **`tests/helpers/service-urls.ts`**
-   - Backend default: `geosyntec-backend-ugea.onrender.com` ✅
-   - AI Service default: `geosyntec-backend.onrender.com` ✅
+   - CI defaults to localhost backend and AI URLs
+   - Production hosts `geosyntec-backend-ugea.onrender.com` and `geosyntec-backend.onrender.com` are refused
 
 2. **`scripts/keep-alive-ping.js`**
    - Backend default: `geosyntec-backend-ugea.onrender.com` ✅
@@ -61,16 +67,19 @@ No special configuration needed - this is the service itself.
 ## 🚨 Important Notes
 
 ### Backend Service Configuration
+
 - The backend service uses `AI_SERVICE_URL` environment variable
 - Defaults to `http://localhost:5001` for local development
 - **Must be set to `https://geosyntec-backend.onrender.com` in Render**
 
 ### Frontend Configuration
+
 - Frontend uses `NEXT_PUBLIC_BACKEND_URL` for backend API calls
 - Frontend uses `NEXT_PUBLIC_AI_SERVICE_URL` for direct AI service calls (chat)
 - **Both must be set in Vercel environment variables**
 
 ### Keep-Alive Ping
+
 - Pings both services every 10 minutes via GitHub Actions
 - Prevents cold starts on Render free tier
 - Uses environment variables with fallback defaults
@@ -88,22 +97,26 @@ No special configuration needed - this is the service itself.
 ## 🔍 How to Verify URLs Are Correct
 
 ### Test Backend Service
+
 ```bash
 curl https://geosyntec-backend-ugea.onrender.com/health
 ```
 
 ### Test AI Service
+
 ```bash
 curl https://geosyntec-backend.onrender.com/health
 ```
 
 ### Check Playwright Configuration
+
 ```bash
 # Run tests and check logs for URLs
 npm run test:e2e
 ```
 
 ### Check Keep-Alive Status
+
 1. Go to GitHub Actions
 2. Check "Keep-Alive Ping" workflow
 3. Verify both services are being pinged successfully
@@ -113,4 +126,3 @@ npm run test:e2e
 - `VERCEL_BACKEND_SETUP.md` - Vercel environment variable setup
 - `TIMEOUT_RETRY_IMPLEMENTATION.md` - Timeout and retry configuration
 - `PRODUCTION_DEPLOYMENT_CHECKLIST.md` - Production deployment guide
-

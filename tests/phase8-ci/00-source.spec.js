@@ -32,18 +32,30 @@ describe('Phase 8 CI source contracts', () => {
     const playwright = read('playwright.config.ts');
     const e2e = read('.github/workflows/e2e-tests.yml');
     expect(playwright).not.toMatch(/PLAYWRIGHT_TEST_BASE_URL \|\| DEPLOYED_BASE_URL/);
-    expect(playwright).toMatch(/staging/);
+    expect(playwright).toMatch(/localhost:3000/);
     expect(e2e).toMatch(/refuse the production host/);
+    expect(e2e).toMatch(/chfdozvsvltdmglcuoqf/);
     expect(e2e).not.toMatch(
       /secrets\.PLAYWRIGHT_TEST_BASE_URL \|\| 'https:\/\/dellsystemmanager\.vercel\.app'/
     );
-    expect(e2e).toMatch(/PLAYWRIGHT_TEST_BASE_URL/);
+    expect(e2e).toMatch(/PLAYWRIGHT_TEST_BASE_URL: http:\/\/localhost:3000/);
+    expect(e2e).toMatch(/scripts\/ci-e2e-local\.sh/);
+    expect(e2e).toMatch(/supabase start|Boot localhost stack/);
     const helpers = read('tests/helpers/service-urls.ts');
     const fixtures = read('tests/fixtures/test-data.ts');
     expect(helpers).not.toMatch(/dellsystemmanager\.vercel\.app'\s*\)/);
     expect(helpers).toMatch(/refused the production host/);
+    expect(helpers).toMatch(/chfdozvsvltdmglcuoqf/);
+    expect(playwright).toMatch(/chfdozvsvltdmglcuoqf/);
     expect(fixtures).not.toMatch(/DEPLOYED_DEFAULT_BASE_URL/);
     expect(fixtures).toMatch(/localhost:3000/);
+    expect(fixtures).toMatch(/chfdozvsvltdmglcuoqf/);
+    const boot = read('scripts/ci-e2e-local.sh');
+    const createUser = read('backend/scripts/create-test-user.js');
+    expect(boot).toMatch(/npx supabase start/);
+    expect(boot).toMatch(/refused the production host/);
+    expect(createUser).toMatch(/CREATE_LOCAL_CI_TEST_USER/);
+    expect(createUser).toMatch(/chfdozvsvltdmglcuoqf/);
   });
 
   test('xlsx is removed from application manifests', () => {

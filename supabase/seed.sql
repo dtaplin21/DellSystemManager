@@ -1,0 +1,2 @@
+-- Staging branches start empty. Do not copy production rows here.
+-- Add staging-only seed data after the persistent branch exists.

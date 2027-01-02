@@ -18,6 +18,7 @@
     "test:e2e:chromium": "playwright test --project=chromium",
     "test:e2e:chromium:live": "RUN_LIVE_AI_TESTS=true playwright test --project=chromium",
     "test:regression": "playwright test --reporter=html,list",
+    "test:e2e:ci-local": "bash scripts/ci-e2e-local.sh && npm run test:regression",
     "lint": "eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0",
     "lint:fix": "eslint . --ext .js,.jsx,.ts,.tsx --fix",
     "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,scss,md}\"",
@@ -35,6 +36,7 @@
     "dev:backend": "cd backend && npm run dev",
     "dev:ai": "node scripts/start-ai-service.js",
     "setup:ai": "node scripts/setup-ai-service.js",
+    "supabase": "supabase",
     "dev:redis": "redis-server",
     "dev:worker": "node backend/workers/start-worker.js"
   },
@@ -121,6 +123,7 @@
     "nodemon": "^3.1.10",
     "postcss": "^8.5.4",
     "prettier": "^3.3.3",
+    "supabase": "^3.8.0",
     "tailwindcss": "^4.1.8"
   }
 }
