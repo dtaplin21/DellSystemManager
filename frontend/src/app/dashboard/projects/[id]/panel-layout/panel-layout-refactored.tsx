@@ -343,24 +343,6 @@ export default function PanelLayoutRefactored() {
     }
   };
 
-  // Handle adding test panels (for empty state)
-  const handleAddTestPanel = () => {
-    const testPanel: Omit<Panel, 'id'> = {
-      width: 2,
-      height: 1,
-      x: Math.random() * 20,
-      y: Math.random() * 20,
-      rotation: 0,
-      isValid: true,
-      type: 'test',
-      model: 'Test Panel',
-      manufacturer: 'Test Co',
-      power: 400,
-      efficiency: 0.22,
-    };
-    addPanel(testPanel);
-  };
-
   // Handle clearing localStorage and retrying
   const handleClearStorageAndRetry = async () => {
     clearLocalStorage();
@@ -445,7 +427,7 @@ export default function PanelLayoutRefactored() {
                   !error &&
                   panels.length === 0 &&
                   dataState.state === 'empty' && (
-                    <EmptyStateFallback onAddPanel={handleAddTestPanel} onImportLayout={() => {}} />
+                    <EmptyStateFallback onAddPanel={handleAddPanel} onImportLayout={() => {}} />
                   )}
 
                 {/* Empty state for patches tab */}

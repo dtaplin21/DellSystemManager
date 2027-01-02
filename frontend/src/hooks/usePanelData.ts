@@ -46,6 +46,19 @@ interface UsePanelDataReturn {
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:8003';
 
+function appendCreatedPanel(prev: PanelDataState, newPanel: Panel): PanelDataState {
+  if (prev.state !== 'loaded' && prev.state !== 'empty') {
+    return prev;
+  }
+
+  return {
+    ...prev,
+    state: 'loaded',
+    panels: [...prev.panels, newPanel],
+    lastUpdated: Date.now(),
+  };
+}
+
 async function resolvePanelAuthorizationHeader(): Promise<string> {
   const authHeaders = await getRequiredAuthHeaders();
   return authHeaders.Authorization;
@@ -647,16 +660,14 @@ export function usePanelData({
         };
 
         setDataState(prev => {
-          if (prev.state !== 'loaded') {
+          const next = appendCreatedPanel(prev, newPanel);
+          if (next === prev) {
             return prev;
           }
 
-          const updatedPanels = [...prev.panels, newPanel];
-
-          // Update localStorage
           if (flags.ENABLE_PERSISTENCE) {
             const positionMap: PanelPositionMap = {};
-            updatedPanels.forEach(panel => {
+            next.panels.forEach(panel => {
               positionMap[panel.id] = {
                 x: panel.x,
                 y: panel.y,
@@ -666,11 +677,7 @@ export function usePanelData({
             saveToLocalStorage(positionMap);
           }
 
-          return {
-            ...prev,
-            panels: updatedPanels,
-            lastUpdated: Date.now(),
-          };
+          return next;
         });
         return;
       }
@@ -729,16 +736,14 @@ export function usePanelData({
           };
 
           setDataState(prev => {
-            if (prev.state !== 'loaded') {
+            const next = appendCreatedPanel(prev, newPanel);
+            if (next === prev) {
               return prev;
             }
 
-            const updatedPanels = [...prev.panels, newPanel];
-
-            // Update localStorage
             if (flags.ENABLE_PERSISTENCE) {
               const positionMap: PanelPositionMap = {};
-              updatedPanels.forEach(panel => {
+              next.panels.forEach(panel => {
                 positionMap[panel.id] = {
                   x: panel.x,
                   y: panel.y,
@@ -750,11 +755,7 @@ export function usePanelData({
 
             debugLog('Successfully added panel to state', newPanel);
 
-            return {
-              ...prev,
-              panels: updatedPanels,
-              lastUpdated: Date.now(),
-            };
+            return next;
           });
         } else {
           throw new Error(apiResult.error || 'Failed to create panel');
@@ -771,16 +772,14 @@ export function usePanelData({
         };
 
         setDataState(prev => {
-          if (prev.state !== 'loaded') {
+          const next = appendCreatedPanel(prev, newPanel);
+          if (next === prev) {
             return prev;
           }
 
-          const updatedPanels = [...prev.panels, newPanel];
-
-          // Update localStorage
           if (flags.ENABLE_PERSISTENCE) {
             const positionMap: PanelPositionMap = {};
-            updatedPanels.forEach(panel => {
+            next.panels.forEach(panel => {
               positionMap[panel.id] = {
                 x: panel.x,
                 y: panel.y,
@@ -790,11 +789,7 @@ export function usePanelData({
             saveToLocalStorage(positionMap);
           }
 
-          return {
-            ...prev,
-            panels: updatedPanels,
-            lastUpdated: Date.now(),
-          };
+          return next;
         });
       }
     },
