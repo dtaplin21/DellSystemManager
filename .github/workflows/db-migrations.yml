@@ -1,0 +1,137 @@
+name: Database migrations
+
+on:
+  pull_request:
+    branches: [main, develop, staging]
+  push:
+    branches: [main, develop, staging]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Migration target
+        required: true
+        default: ci
+        type: choice
+        options: [ci, staging, production]
+
+jobs:
+  validate-baseline:
+    name: Fresh database baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: baseline
+          POSTGRES_PASSWORD: baseline
+          POSTGRES_DB: baseline
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U baseline -d baseline"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://baseline:baseline@127.0.0.1:5432/baseline
+      EXPECTED_DB_TARGET: ci
+      PGSSLMODE: disable
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Run schema-owner guard tests
+        run: npx jest --config tests/db-transition/jest.config.js --runInBand
+
+      - name: Validate migration files
+        run: |
+          test -f supabase/migrations/20270102010000_application_schema_baseline.sql
+          test -f supabase/migrations/20270102010100_supabase_auth_profiles.sql
+          test -f supabase/migrations/20270102010200_tenant_isolation.sql
+          if grep -R "chfdozvsvltdmglcuoqf" supabase/migrations; then
+            echo "Baseline must not contain the production project reference."
+            exit 1
+          fi
+          if grep -R "CREATE TABLE.*asbuilt_records_backup_20241003" supabase/migrations; then
+            echo "Baseline must not create the production backup table."
+            exit 1
+          fi
+
+      - name: Apply reviewed baseline to an empty database
+        run: node scripts/apply-supabase-migrations.js
+
+      - name: Re-apply baseline history without duplicating objects
+        run: node scripts/apply-supabase-migrations.js
+
+      - name: Verify schema completeness and isolation
+        run: node tests/db-transition/assert-ci-schema.js
+
+      - name: Seed synthetic QC fixtures
+        run: node scripts/seed-staging-qc-data.js
+        env:
+          EXPECTED_DB_TARGET: ci
+
+  staging-migrate:
+    name: Staging migration deployment
+    if: github.ref == 'refs/heads/staging' || (github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'staging')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Refuse missing or production staging credentials
+        env:
+          STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          STAGING_SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
+        run: |
+          if [ -z "$STAGING_DATABASE_URL" ] || [ -z "$STAGING_SUPABASE_PROJECT_REF" ]; then
+            echo "Staging database secrets are required."
+            exit 1
+          fi
+          case "$STAGING_DATABASE_URL$STAGING_SUPABASE_PROJECT_REF" in
+            *chfdozvsvltdmglcuoqf*)
+              echo "Staging migration refused the production project reference."
+              exit 1
+              ;;
+          esac
+
+      - name: Apply staging migrations
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          EXPECTED_DB_TARGET: staging
+          STAGING_SUPABASE_PROJECT_REF: ${{ secrets.STAGING_SUPABASE_PROJECT_REF }}
+        run: node scripts/apply-supabase-migrations.js
+
+  production-migrate:
+    name: Production migration gate
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'production'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - name: Require explicit production authorization
+        run: |
+          echo "Production migrations are blocked until an operator sets the protected environment approval."
+          echo "This job does not replay the empty-database baseline."
+          exit 1

@@ -15,6 +15,7 @@ const {
 const { attachRateLimitIdentity } = require('./middlewares/rateLimitIdentity');
 const { setupWebSocketServer } = require('./services/websocket');
 const { connectToDatabase, applyMigrations, pool } = require('./db');
+const { prepareSchemaForStartup } = require('./db/schemaOwner');
 const { isOpenAIConfigured, initAIServices } = require('./services/ai-connector');
 const ModelMonitor = require('./services/mlMonitor');
 
@@ -247,7 +248,8 @@ async function startServer() {
       await connectToDatabase();
       logger.info('Connected to PostgreSQL database');
 
-      await applyMigrations();
+      const schemaStartup = await prepareSchemaForStartup(pool, applyMigrations);
+      logger.info('Database schema owner resolved', { owner: schemaStartup.owner });
 
       if (!global.mlMonitor) {
         const mlMonitor = new ModelMonitor();

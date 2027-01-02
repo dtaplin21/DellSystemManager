@@ -1,0 +1,3 @@
+# Supabase CLI local state. Never commit linked-project credentials.
+.temp/
+.branches/

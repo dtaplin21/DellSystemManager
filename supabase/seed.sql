@@ -1,0 +1,3 @@
+-- Intentionally empty. Staging and local databases start without production rows.
+-- Synthetic QC fixtures are loaded by scripts/seed-staging-qc-data.js after the
+-- target database reference has been verified as non-production.
